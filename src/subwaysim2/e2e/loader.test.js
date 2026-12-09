@@ -275,6 +275,8 @@ test('amplitude gravity lab exposes positive-cell and model-difference diagnosti
   await page.locator('.amplitude-panel').waitFor();
   await page.locator('canvas').waitFor();
 
+  await page.getByRole('complementary').getByText('Orbital tracking', { exact: true }).click();
+  assert.match(await page.getByRole('combobox', { name: 'Scroll mode' }).textContent(), /Move camera/);
   const attractorModel = page.getByRole('combobox', { name: 'Attractor model' });
   assert.match(await attractorModel.textContent(), /Solar System/);
   await attractorModel.click();

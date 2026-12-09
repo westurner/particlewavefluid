@@ -239,7 +239,7 @@ export function OrbitCameraSettings({ configuration, onChange = () => {}, classN
   return <SimulatorParameterControls title="Camera" className={className} configuration={configuration} fields={fields} onChange={onChange} />;
 }
 
-export function OrbitalTrackingParameters({ configuration, onChange = () => {}, className = 'parameter-group', pathPrefix = '' }) {
+export function OrbitalTrackingParameters({ configuration, onChange = () => {}, className = 'parameter-group', pathPrefix = '', defaultScrollMode = DEFAULT_ORBITAL_TRACKING_CONFIGURATION.cameraWheelMode }) {
   return <SimulatorParameterControls title="Orbital tracking" className={className} configuration={configuration} onChange={onChange} fields={[
     { type: 'toggle', label: 'Enable camera controls', path: `${pathPrefix}cameraControlsEnabled`, checked: configuration.cameraControlsEnabled ?? DEFAULT_ORBITAL_TRACKING_CONFIGURATION.cameraControlsEnabled },
     { type: 'toggle', label: 'Allow orbital camera motion', path: `${pathPrefix}cameraOrbitOn`, checked: configuration.cameraOrbitOn ?? DEFAULT_ORBITAL_TRACKING_CONFIGURATION.cameraOrbitOn },
@@ -248,7 +248,7 @@ export function OrbitalTrackingParameters({ configuration, onChange = () => {}, 
     commonRangeField('replayCameraOrbitY', 'Orbit Y axis', `${pathPrefix}replayCameraOrbitY`, configuration.replayCameraOrbitY ?? DEFAULT_ORBITAL_TRACKING_CONFIGURATION.replayCameraOrbitY),
     commonRangeField('replayCameraOrbitZ', 'Orbit Z axis', `${pathPrefix}replayCameraOrbitZ`, configuration.replayCameraOrbitZ ?? DEFAULT_ORBITAL_TRACKING_CONFIGURATION.replayCameraOrbitZ),
     { type: 'toggle', label: 'Enable camera zoom', path: `${pathPrefix}cameraZoomEnabled`, checked: configuration.cameraZoomEnabled ?? DEFAULT_ORBITAL_TRACKING_CONFIGURATION.cameraZoomEnabled },
-    { type: 'select', label: 'Scroll mode', path: `${pathPrefix}cameraWheelMode`, value: configuration.cameraWheelMode ?? DEFAULT_ORBITAL_TRACKING_CONFIGURATION.cameraWheelMode, options: CAMERA_WHEEL_MODE_OPTIONS }
+    { type: 'select', label: 'Scroll mode', path: `${pathPrefix}cameraWheelMode`, value: configuration.cameraWheelMode ?? defaultScrollMode, options: CAMERA_WHEEL_MODE_OPTIONS }
   ]} />;
 }
 

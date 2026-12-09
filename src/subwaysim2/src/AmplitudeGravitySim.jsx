@@ -491,6 +491,7 @@ export default function AmplitudeGravitySim({ onBack }) {
   const [configuration, setConfiguration] = useState(() => ({
     ...DEFAULT_AMPLITUDE_GRAVITY,
     ...DEFAULT_ORBITAL_TRACKING_CONFIGURATION,
+    cameraWheelMode: 'dolly',
     mode: 'newtonian',
     attractorModel: 'solar-system',
     flightMode: 'explore',
@@ -788,7 +789,7 @@ export default function AmplitudeGravitySim({ onBack }) {
           <h3>Adding a future model</h3>
           <ol className="amplitude-extension-list">{ORBIT_VALIDATION_MODEL_EXTENSION_PLAN.map((step) => <li key={step}>{step}</li>)}</ol>
         </details>
-        <OrbitalTrackingParameters configuration={configuration} onChange={setConfiguration} className="amplitude-control-section" />
+        <OrbitalTrackingParameters configuration={configuration} onChange={setConfiguration} className="amplitude-control-section" defaultScrollMode="dolly" />
         <ParticleAppearanceSettings configuration={configuration} onChange={setConfiguration} className="amplitude-control-section" capabilities={{ shape: false, derivativeOrder: false, colorMode: false, color: false }} />
         <p className="amplitude-warning">{settings.mode === 'general-relativity' ? 'GR mode uses pairwise two-body 1PN acceleration in harmonic coordinates. It captures leading weak-field relativistic effects, including periapsis advance; it omits full N-body EIH cross-body terms.' : settings.mode === 'gr-normed-tensor-gaussian' ? 'Research variant: a trace-normalized velocity tensor and bounded Gaussian window modulate the pairwise 1PN correction. This is a visualization hypothesis, not a solution of Einstein’s field equations.' : FIELD_MODEL_DETAILS[settings.mode] ? `${FIELD_MODEL_DETAILS[settings.mode].description} In this lab it supplies pair-relative radial and spin-tangential responses, not a full fluid or pressure solver.` : physicalModel ? 'The ephemeris state vectors are observationally grounded; planetary motion uses an educational N-body integrator and moon motion uses parent-relative Kepler propagation. The selectable non-Newtonian models are explicitly approximate.' : 'QED photon exchange does not itself produce gravity. The gravity channel here is a spin-2 EFT proxy; “gravituhedron” is a testable visualization hypothesis.'}</p>
         <ParamSelect className="amplitude-select" label="Gravity model" value={settings.mode} options={AMPLITUDE_GRAVITY_MODES} onChange={(mode) => update({ mode })} />
