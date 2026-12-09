@@ -136,7 +136,7 @@
               "default": "#ffffff",
               "pattern": "^#[0-9a-fA-F]{6}$",
               "title": "Particle Appearance Color",
-              "description": "Color of particle appearance."
+              "description": "The text value associated with particle appearance color."
             },
             "opacity": {
               "type": "number",
@@ -722,7 +722,7 @@
               "default": "#ffffff",
               "pattern": "^#[0-9a-fA-F]{6}$",
               "title": "Particle Appearance Color",
-              "description": "Color of particle appearance."
+              "description": "The text value associated with particle appearance color."
             },
             "opacity": {
               "type": "number",
@@ -2631,7 +2631,7 @@
               "default": "#ffffff",
               "pattern": "^#[0-9a-fA-F]{6}$",
               "title": "Particle Appearance Color",
-              "description": "Color of particle appearance."
+              "description": "The text value associated with particle appearance color."
             },
             "opacity": {
               "type": "number",
@@ -2811,19 +2811,19 @@
           "type": "string",
           "default": "#e66b5d",
           "title": "Axes Color X",
-          "description": "Color of axes x."
+          "description": "The text value associated with axes color x."
         },
         "axesColorY": {
           "type": "string",
           "default": "#74d3c5",
           "title": "Axes Color Y",
-          "description": "Color of axes y."
+          "description": "The text value associated with axes color y."
         },
         "axesColorZ": {
           "type": "string",
           "default": "#f2c14e",
           "title": "Axes Color Z",
-          "description": "Color of axes z."
+          "description": "The text value associated with axes color z."
         },
         "colorA": {
           "type": "string",
@@ -2841,19 +2841,19 @@
           "type": "string",
           "default": "#e66b5d",
           "title": "Controls Color X",
-          "description": "Color of controls x."
+          "description": "The text value associated with controls color x."
         },
         "controlsColorY": {
           "type": "string",
           "default": "#74d3c5",
           "title": "Controls Color Y",
-          "description": "Color of controls y."
+          "description": "The text value associated with controls color y."
         },
         "controlsColorZ": {
           "type": "string",
           "default": "#f2c14e",
           "title": "Controls Color Z",
-          "description": "Color of controls z."
+          "description": "The text value associated with controls color z."
         },
         "controlsMode": {
           "type": "string",
@@ -3017,7 +3017,7 @@
           "type": "boolean",
           "default": true,
           "title": "Black Hole Streamlines",
-          "description": "Whether black hole streamlines are active."
+          "description": "Whether black hole streamlines is active."
         },
         "attractorPathsVisible": {
           "type": "boolean",
@@ -3038,7 +3038,7 @@
           "type": "string",
           "default": "#ffc85a",
           "title": "Attractor Path Color",
-          "description": "Color of attractor path."
+          "description": "The text value associated with attractor path color."
         },
         "attractorPathOpacity": {
           "type": "number",
@@ -3068,7 +3068,7 @@
           "type": "string",
           "default": "#7de3dc",
           "title": "Particle Path Color",
-          "description": "Color of particle path."
+          "description": "The text value associated with particle path color."
         },
         "particlePathOpacity": {
           "type": "number",
@@ -3089,7 +3089,7 @@
           "type": "string",
           "default": "#fff4d6",
           "title": "Black Hole Star Color",
-          "description": "Color of black hole star."
+          "description": "The text value associated with black hole star color."
         },
         "blackHoleStarOpacity": {
           "type": "number",
@@ -3786,7 +3786,7 @@
               "default": "#ffffff",
               "pattern": "^#[0-9a-fA-F]{6}$",
               "title": "Particle Appearance Color",
-              "description": "Color of particle appearance."
+              "description": "The text value associated with particle appearance color."
             },
             "opacity": {
               "type": "number",
@@ -3966,19 +3966,19 @@
           "type": "string",
           "default": "#e66b5d",
           "title": "Axes Color X",
-          "description": "Color of axes x."
+          "description": "The text value associated with axes color x."
         },
         "axesColorY": {
           "type": "string",
           "default": "#74d3c5",
           "title": "Axes Color Y",
-          "description": "Color of axes y."
+          "description": "The text value associated with axes color y."
         },
         "axesColorZ": {
           "type": "string",
           "default": "#f2c14e",
           "title": "Axes Color Z",
-          "description": "Color of axes z."
+          "description": "The text value associated with axes color z."
         },
         "colorA": {
           "type": "string",
@@ -3996,19 +3996,19 @@
           "type": "string",
           "default": "#e66b5d",
           "title": "Controls Color X",
-          "description": "Color of controls x."
+          "description": "The text value associated with controls color x."
         },
         "controlsColorY": {
           "type": "string",
           "default": "#74d3c5",
           "title": "Controls Color Y",
-          "description": "Color of controls y."
+          "description": "The text value associated with controls color y."
         },
         "controlsColorZ": {
           "type": "string",
           "default": "#f2c14e",
           "title": "Controls Color Z",
-          "description": "Color of controls z."
+          "description": "The text value associated with controls color z."
         },
         "controlsMode": {
           "type": "string",
@@ -4193,7 +4193,7 @@
           "type": "string",
           "default": "#ffc85a",
           "title": "Attractor Path Color",
-          "description": "Color of attractor path."
+          "description": "The text value associated with attractor path color."
         },
         "attractorPathOpacity": {
           "type": "number",
@@ -4223,7 +4223,7 @@
           "type": "string",
           "default": "#7de3dc",
           "title": "Particle Path Color",
-          "description": "Color of particle path."
+          "description": "The text value associated with particle path color."
         },
         "particlePathOpacity": {
           "type": "number",
@@ -4244,7 +4244,7 @@
           "type": "string",
           "default": "#fff4d6",
           "title": "Black Hole Star Color",
-          "description": "Color of black hole star."
+          "description": "The text value associated with black hole star color."
         },
         "blackHoleStarOpacity": {
           "type": "number",
@@ -4941,7 +4941,7 @@
               "default": "#ffffff",
               "pattern": "^#[0-9a-fA-F]{6}$",
               "title": "Particle Appearance Color",
-              "description": "Color of particle appearance."
+              "description": "The text value associated with particle appearance color."
             },
             "opacity": {
               "type": "number",
@@ -5121,19 +5121,19 @@
           "type": "string",
           "default": "#e66b5d",
           "title": "Axes Color X",
-          "description": "Color of axes x."
+          "description": "The text value associated with axes color x."
         },
         "axesColorY": {
           "type": "string",
           "default": "#74d3c5",
           "title": "Axes Color Y",
-          "description": "Color of axes y."
+          "description": "The text value associated with axes color y."
         },
         "axesColorZ": {
           "type": "string",
           "default": "#f2c14e",
           "title": "Axes Color Z",
-          "description": "Color of axes z."
+          "description": "The text value associated with axes color z."
         },
         "colorA": {
           "type": "string",
@@ -5151,19 +5151,19 @@
           "type": "string",
           "default": "#e66b5d",
           "title": "Controls Color X",
-          "description": "Color of controls x."
+          "description": "The text value associated with controls color x."
         },
         "controlsColorY": {
           "type": "string",
           "default": "#74d3c5",
           "title": "Controls Color Y",
-          "description": "Color of controls y."
+          "description": "The text value associated with controls color y."
         },
         "controlsColorZ": {
           "type": "string",
           "default": "#f2c14e",
           "title": "Controls Color Z",
-          "description": "Color of controls z."
+          "description": "The text value associated with controls color z."
         },
         "controlsMode": {
           "type": "string",
@@ -5348,7 +5348,7 @@
           "type": "string",
           "default": "#ffc85a",
           "title": "Attractor Path Color",
-          "description": "Color of attractor path."
+          "description": "The text value associated with attractor path color."
         },
         "attractorPathOpacity": {
           "type": "number",
@@ -5378,7 +5378,7 @@
           "type": "string",
           "default": "#7de3dc",
           "title": "Particle Path Color",
-          "description": "Color of particle path."
+          "description": "The text value associated with particle path color."
         },
         "particlePathOpacity": {
           "type": "number",
@@ -5399,7 +5399,7 @@
           "type": "string",
           "default": "#fff4d6",
           "title": "Black Hole Star Color",
-          "description": "Color of black hole star."
+          "description": "The text value associated with black hole star color."
         },
         "blackHoleStarOpacity": {
           "type": "number",
@@ -6096,7 +6096,7 @@
               "default": "#ffffff",
               "pattern": "^#[0-9a-fA-F]{6}$",
               "title": "Particle Appearance Color",
-              "description": "Color of particle appearance."
+              "description": "The text value associated with particle appearance color."
             },
             "opacity": {
               "type": "number",
@@ -7377,31 +7377,31 @@
           "type": "string",
           "default": "#ff4fa3",
           "title": "Plasma Color",
-          "description": "Color of plasma."
+          "description": "The text value associated with plasma color."
         },
         "vesselShellColor": {
           "type": "string",
           "default": "#a9d9dd",
           "title": "Vessel Shell Color",
-          "description": "Color of vessel shell."
+          "description": "The text value associated with vessel shell color."
         },
         "vesselShellEmissiveColor": {
           "type": "string",
           "default": "#000000",
           "title": "Vessel Shell Emissive Color",
-          "description": "Color of vessel shell emissive."
+          "description": "The text value associated with vessel shell emissive color."
         },
         "separatrixVolumeColor": {
           "type": "string",
           "default": "#ff4fa3",
           "title": "Separatrix Volume Color",
-          "description": "Color of separatrix volume."
+          "description": "The text value associated with separatrix volume color."
         },
         "separatrixVolumeEmissiveColor": {
           "type": "string",
           "default": "#ff4fa3",
           "title": "Separatrix Volume Emissive Color",
-          "description": "Color of separatrix volume emissive."
+          "description": "The text value associated with separatrix volume emissive color."
         },
         "plasmaRunning": {
           "type": "boolean",
@@ -7894,7 +7894,7 @@
               "default": "#ffffff",
               "pattern": "^#[0-9a-fA-F]{6}$",
               "title": "Particle Appearance Color",
-              "description": "Color of particle appearance."
+              "description": "The text value associated with particle appearance color."
             },
             "opacity": {
               "type": "number",
@@ -8160,7 +8160,7 @@
           "type": "string",
           "default": "#59dbe0",
           "title": "Streamline Color",
-          "description": "Color of streamline."
+          "description": "The text value associated with streamline color."
         },
         "streamlineOpacity": {
           "type": "number",
@@ -8209,7 +8209,7 @@
         },
         "ephemerisDate": {
           "type": "string",
-          "default": "2026-11-02",
+          "default": "2026-12-09",
           "title": "Ephemeris Date",
           "description": "The text value associated with ephemeris date."
         },
@@ -8538,7 +8538,7 @@
               "default": "#ffffff",
               "pattern": "^#[0-9a-fA-F]{6}$",
               "title": "Particle Appearance Color",
-              "description": "Color of particle appearance."
+              "description": "The text value associated with particle appearance color."
             },
             "opacity": {
               "type": "number",
@@ -8878,7 +8878,7 @@
               "default": "#ffffff",
               "pattern": "^#[0-9a-fA-F]{6}$",
               "title": "Particle Appearance Color",
-              "description": "Color of particle appearance."
+              "description": "The text value associated with particle appearance color."
             },
             "opacity": {
               "type": "number",
@@ -9165,7 +9165,7 @@
               "default": "#ffffff",
               "pattern": "^#[0-9a-fA-F]{6}$",
               "title": "Particle Appearance Color",
-              "description": "Color of particle appearance."
+              "description": "The text value associated with particle appearance color."
             },
             "opacity": {
               "type": "number",
@@ -10361,13 +10361,13 @@
                   "type": "string",
                   "default": "native",
                   "title": "View Settings Particle Appearance Color Mode",
-                  "description": "Color of view settings particle appearance mode."
+                  "description": "The text value associated with view settings particle appearance color mode."
                 },
                 "color": {
                   "type": "string",
                   "default": "#ffffff",
                   "title": "View Settings Particle Appearance Color",
-                  "description": "Color of view settings particle appearance."
+                  "description": "The text value associated with view settings particle appearance color."
                 },
                 "opacity": {
                   "type": "number",
@@ -10695,7 +10695,7 @@
               "default": "#ffffff",
               "pattern": "^#[0-9a-fA-F]{6}$",
               "title": "Particle Appearance Color",
-              "description": "Color of particle appearance."
+              "description": "The text value associated with particle appearance color."
             },
             "opacity": {
               "type": "number",
@@ -11026,7 +11026,7 @@
               "default": "#ffffff",
               "pattern": "^#[0-9a-fA-F]{6}$",
               "title": "Particle Appearance Color",
-              "description": "Color of particle appearance."
+              "description": "The text value associated with particle appearance color."
             },
             "opacity": {
               "type": "number",
@@ -11603,7 +11603,7 @@
               "default": "#ffffff",
               "pattern": "^#[0-9a-fA-F]{6}$",
               "title": "Particle Appearance Color",
-              "description": "Color of particle appearance."
+              "description": "The text value associated with particle appearance color."
             },
             "opacity": {
               "type": "number",
@@ -11954,7 +11954,7 @@
               "default": "#ffffff",
               "pattern": "^#[0-9a-fA-F]{6}$",
               "title": "Particle Appearance Color",
-              "description": "Color of particle appearance."
+              "description": "The text value associated with particle appearance color."
             },
             "opacity": {
               "type": "number",

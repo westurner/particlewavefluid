@@ -1,0 +1,587 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SubwaySim2 simulator parameters",
+  "description": "Complete SubwaySim2 parameter object. Property defaults are annotations; use the companion defaults JSON to initialize a configuration.",
+  "type": "object",
+  "properties": {
+    "cameraControlsEnabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Camera Controls Enabled",
+      "description": "Availability of camera controls."
+    },
+    "cameraOrbitOn": {
+      "type": "boolean",
+      "default": true,
+      "title": "Camera Orbit ON",
+      "description": "Whether camera orbit is on."
+    },
+    "cameraZoomEnabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Camera Zoom Enabled",
+      "description": "Availability of camera zoom."
+    },
+    "cameraWheelMode": {
+      "type": "string",
+      "default": "zoom",
+      "enum": [
+        "zoom",
+        "dolly"
+      ],
+      "title": "Camera Wheel Mode",
+      "description": "The selected camera wheel mode option."
+    },
+    "replayCameraOrbitSpeed": {
+      "type": "number",
+      "default": 0.55,
+      "minimum": 0.01,
+      "maximum": 2,
+      "x-step": 0.01,
+      "title": "Replay Camera Orbit Speed",
+      "description": "Numeric value for replay camera orbit speed."
+    },
+    "replayCameraOrbitX": {
+      "type": "number",
+      "default": 0,
+      "minimum": -1,
+      "maximum": 1,
+      "x-step": 0.01,
+      "title": "Replay Camera Orbit X",
+      "description": "Numeric value for replay camera orbit x."
+    },
+    "replayCameraOrbitY": {
+      "type": "number",
+      "default": 1,
+      "minimum": -1,
+      "maximum": 1,
+      "x-step": 0.01,
+      "title": "Replay Camera Orbit Y",
+      "description": "Numeric value for replay camera orbit y."
+    },
+    "replayCameraOrbitZ": {
+      "type": "number",
+      "default": 0,
+      "minimum": -1,
+      "maximum": 1,
+      "x-step": 0.01,
+      "title": "Replay Camera Orbit Z",
+      "description": "Numeric value for replay camera orbit z."
+    },
+    "particleAppearance": {
+      "type": "object",
+      "properties": {
+        "sizeScale": {
+          "type": "number",
+          "default": 1,
+          "minimum": 0.25,
+          "maximum": 8,
+          "x-step": 0.05,
+          "title": "Particle Appearance Size Scale",
+          "description": "Numeric value for particle appearance size scale."
+        },
+        "zoomSizeEnabled": {
+          "type": "boolean",
+          "default": false,
+          "title": "Particle Appearance Zoom Size Enabled",
+          "description": "Availability of particle appearance zoom size."
+        },
+        "zoomSizeSensitivity": {
+          "type": "number",
+          "default": 1,
+          "minimum": 0,
+          "maximum": 2,
+          "x-step": 0.05,
+          "title": "Particle Appearance Zoom Size Sensitivity",
+          "description": "Numeric value for particle appearance zoom size sensitivity."
+        },
+        "shape": {
+          "type": "string",
+          "default": "native",
+          "enum": [
+            "native",
+            "circle",
+            "square",
+            "sphere",
+            "vector"
+          ],
+          "title": "Particle Appearance Shape",
+          "description": "The selected particle appearance shape option."
+        },
+        "derivativeOrder": {
+          "type": "integer",
+          "default": 1,
+          "minimum": 0,
+          "maximum": 4,
+          "x-step": 1,
+          "title": "Particle Appearance Derivative Order",
+          "description": "Numeric value for particle appearance derivative order."
+        },
+        "colorMode": {
+          "type": "string",
+          "default": "native",
+          "enum": [
+            "native",
+            "custom"
+          ],
+          "title": "Particle Appearance Color Mode",
+          "description": "The selected particle appearance color mode option."
+        },
+        "color": {
+          "type": "string",
+          "default": "#ffffff",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "title": "Particle Appearance Color",
+          "description": "The text value associated with particle appearance color."
+        },
+        "opacity": {
+          "type": "number",
+          "default": 1,
+          "minimum": 0,
+          "maximum": 1,
+          "x-step": 0.01,
+          "title": "Particle Appearance Opacity",
+          "description": "Numeric value for particle appearance opacity."
+        }
+      },
+      "required": [
+        "sizeScale",
+        "zoomSizeEnabled",
+        "zoomSizeSensitivity",
+        "shape",
+        "derivativeOrder",
+        "colorMode",
+        "color",
+        "opacity"
+      ],
+      "additionalProperties": false,
+      "title": "Particle Appearance",
+      "description": "A group of related particle appearance settings."
+    },
+    "surfaceTemperature": {
+      "type": "number",
+      "default": 81.5,
+      "minimum": 60,
+      "maximum": 110,
+      "x-step": 0.5,
+      "title": "Surface Temperature",
+      "description": "Station-floor temperature in °F, which determines heat transfer to nearby air."
+    },
+    "roadSurfaceTemperature": {
+      "type": "number",
+      "default": 92,
+      "minimum": 45,
+      "maximum": 130,
+      "x-step": 0.5,
+      "title": "Road Surface Temperature",
+      "description": "Outdoor road temperature that drives convection above the street."
+    },
+    "ambientAirTemperature": {
+      "type": "number",
+      "default": 72,
+      "minimum": 40,
+      "maximum": 110,
+      "x-step": 0.5,
+      "title": "Ambient Air Temperature",
+      "description": "Outdoor air temperature approached by the upper part of the simulated field."
+    },
+    "passengerHeat": {
+      "type": "number",
+      "default": 0.75,
+      "minimum": 0,
+      "maximum": 1.5,
+      "x-step": 0.05,
+      "title": "Passenger Heat",
+      "description": "Heat released around the visible passengers."
+    },
+    "surfaceCrosswind": {
+      "type": "number",
+      "default": 3,
+      "minimum": -8,
+      "maximum": 8,
+      "x-step": 0.25,
+      "title": "Surface Crosswind",
+      "description": "Outdoor wind speed across the station along the Z axis; negative values reverse its direction."
+    },
+    "stairUndergroundOpeningHeight": {
+      "type": "number",
+      "default": 3.2,
+      "minimum": 2.2,
+      "maximum": 5,
+      "x-step": 0.1,
+      "title": "Stair Underground Opening Height",
+      "description": "Clear height of the underground tunnel and doorway, independent of stair and turnstile height."
+    },
+    "stairLandingHeight": {
+      "type": "number",
+      "default": 3.35,
+      "minimum": 1,
+      "maximum": 5,
+      "x-step": 0.05,
+      "title": "Stair Landing Height",
+      "description": "Elevation of the level landing between the lower and upper stair flights."
+    },
+    "stairSurfaceOpeningHeight": {
+      "type": "number",
+      "default": 10,
+      "minimum": 8.2,
+      "maximum": 10,
+      "x-step": 0.1,
+      "title": "Stair Surface Opening Height",
+      "description": "Elevation of the stair opening at street level, which also determines the street and shaft outlet heights."
+    },
+    "density": {
+      "type": "number",
+      "default": 1.18,
+      "minimum": 0.5,
+      "maximum": 3,
+      "x-step": 0.01,
+      "title": "Density",
+      "description": "Mass per simulated air volume."
+    },
+    "stiffness": {
+      "type": "number",
+      "default": 5,
+      "minimum": 1,
+      "maximum": 20,
+      "x-step": 0.5,
+      "title": "Stiffness",
+      "description": "Resistance of neighboring particles to compression."
+    },
+    "viscosity": {
+      "type": "number",
+      "default": 0.012,
+      "minimum": 0.001,
+      "maximum": 0.05,
+      "x-step": 0.001,
+      "title": "Viscosity",
+      "description": "Rate at which neighboring air velocities blend."
+    },
+    "constitutiveModel": {
+      "type": "string",
+      "default": "baseline",
+      "enum": [
+        "baseline",
+        "hbn-farnesane",
+        "ddf"
+      ],
+      "title": "Constitutive Model",
+      "description": "The selected constitutive model option."
+    },
+    "constitutiveStrength": {
+      "type": "number",
+      "default": 1,
+      "minimum": 0,
+      "maximum": 10,
+      "x-step": 0.05,
+      "title": "Constitutive Strength",
+      "description": "Strength of the selected experimental shear response."
+    },
+    "constitutiveSpeedLimit": {
+      "type": "number",
+      "default": 8,
+      "minimum": 0.1,
+      "maximum": 20,
+      "x-step": 0.1,
+      "title": "Constitutive Speed Limit",
+      "description": "Dimensionless speed threshold for the onset of the DDF viscosity increase."
+    },
+    "train": {
+      "type": "boolean",
+      "default": true,
+      "title": "Train",
+      "description": "Whether trains pass through the station at the configured interval."
+    },
+    "ac": {
+      "type": "boolean",
+      "default": true,
+      "title": "AC",
+      "description": "Whether the active train produces air-conditioning heat and lift."
+    },
+    "brakes": {
+      "type": "boolean",
+      "default": true,
+      "title": "Brakes",
+      "description": "Whether braking produces localized heat and turbulence."
+    },
+    "shaftExchange": {
+      "type": "number",
+      "default": 0.65,
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "title": "Shaft Exchange",
+      "description": "Strength of air capture toward the three passive vertical shafts."
+    },
+    "shaftControls": {
+      "type": "array",
+      "default": [
+        1,
+        1,
+        1
+      ],
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number",
+        "default": 1,
+        "minimum": -1,
+        "maximum": 1,
+        "x-step": 0.05,
+        "title": "Shaft Controls",
+        "description": "Signed ventilation speed for one shaft; negative values reverse vertical flow."
+      },
+      "title": "Shaft Controls",
+      "description": "An ordered collection of shaft controls values."
+    },
+    "shaftFans": {
+      "type": "boolean",
+      "default": true,
+      "title": "Shaft Fans",
+      "description": "Whether powered upward flow is applied in the three ventilation shafts."
+    },
+    "shaftFanVelocity": {
+      "type": "number",
+      "default": 2.5,
+      "minimum": 0,
+      "maximum": 8,
+      "x-step": 0.25,
+      "title": "Shaft Fan Velocity",
+      "description": "Upward air speed produced by the powered ventilation shafts."
+    },
+    "downFans": {
+      "type": "number",
+      "default": 0.45,
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "title": "Down Fans",
+      "description": "Downward airflow strength from the station ceiling fan banks."
+    },
+    "floorAirMovers": {
+      "type": "number",
+      "default": 0.5,
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "title": "Floor Air Movers",
+      "description": "Airflow strength across the platform floor toward the stair route."
+    },
+    "ceilingFans": {
+      "type": "number",
+      "default": 0.5,
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "title": "Ceiling Fans",
+      "description": "Airflow strength carrying the warm ceiling band toward the egress."
+    },
+    "grooves": {
+      "type": "number",
+      "default": 0.7,
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "title": "Grooves",
+      "description": "Strength of passive airflow guidance along the roof grooves."
+    },
+    "floodTunnels": {
+      "type": "boolean",
+      "default": true,
+      "title": "Flood Tunnels",
+      "description": "Whether the below-station cold-sink gallery is enabled."
+    },
+    "floodFlow": {
+      "type": "number",
+      "default": 0.55,
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "title": "Flood Flow",
+      "description": "Strength of warm lower-air flow into the gallery cold sink."
+    },
+    "floodPumpDirection": {
+      "type": "number",
+      "default": 1,
+      "minimum": -1,
+      "maximum": 1,
+      "x-step": 0.1,
+      "title": "Flood Pump Direction",
+      "description": "Direction of flood-gallery air pumping along the X axis."
+    },
+    "roofPitch": {
+      "type": "number",
+      "default": 14,
+      "minimum": -28,
+      "maximum": 28,
+      "x-step": 1,
+      "title": "Roof Pitch",
+      "description": "Roof angle, which determines the envelope slope and buoyant headroom."
+    },
+    "roofOffset": {
+      "type": "number",
+      "default": 0,
+      "minimum": -2,
+      "maximum": 2,
+      "x-step": 0.1,
+      "title": "Roof Offset",
+      "description": "Lateral position of the roof ridge across the station width."
+    },
+    "roofGapHorizontal": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 2.4,
+      "x-step": 0.1,
+      "title": "Roof Gap Horizontal",
+      "description": "Horizontal distance between the two roof panels."
+    },
+    "roofGapVertical": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 3,
+      "x-step": 0.1,
+      "title": "Roof Gap Vertical",
+      "description": "Vertical span bridged by each clerestory pane."
+    },
+    "clerestoryWindows": {
+      "type": "boolean",
+      "default": true,
+      "title": "Clerestory Windows",
+      "description": "Whether the roof-bridging clerestory panes and their airflow exchange are enabled."
+    },
+    "clerestoryOpen": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "title": "Clerestory Open",
+      "description": "Fraction of passive airflow exchange through the clerestory span."
+    },
+    "stackEffect": {
+      "type": "number",
+      "default": 0.65,
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "title": "Stack Effect",
+      "description": "Strength of passive warm-air lift through the shafts, separate from powered fans and crosswind."
+    },
+    "trainInterval": {
+      "type": "integer",
+      "default": 20,
+      "minimum": 8,
+      "maximum": 60,
+      "x-step": 1,
+      "title": "Train Interval",
+      "description": "Elapsed time between the starts of consecutive train passes."
+    },
+    "trainStopFrequency": {
+      "type": "number",
+      "default": 0.5,
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "title": "Train Stop Frequency",
+      "description": "Fraction of train passes that stop at the platform."
+    },
+    "trainStopDuration": {
+      "type": "integer",
+      "default": 6,
+      "minimum": 0,
+      "maximum": 30,
+      "x-step": 1,
+      "title": "Train Stop Duration",
+      "description": "Dwell time at the platform for a stopping train."
+    },
+    "particleCount": {
+      "type": "integer",
+      "default": 4096,
+      "minimum": 1024,
+      "maximum": 9216,
+      "x-step": 512,
+      "title": "Particle Count",
+      "description": "Number of particles rendered in the GPU simulation field."
+    },
+    "particleDiameter": {
+      "type": "number",
+      "default": 0.7,
+      "minimum": 0.2,
+      "maximum": 1.4,
+      "x-step": 0.05,
+      "title": "Particle Diameter",
+      "description": "Numeric value for particle diameter."
+    },
+    "particleMagnitudeScale": {
+      "type": "number",
+      "default": 0.6,
+      "minimum": 0,
+      "maximum": 2,
+      "x-step": 0.05,
+      "title": "Particle Magnitude Scale",
+      "description": "Change in particle diameter associated with velocity magnitude."
+    },
+    "windOcclusion": {
+      "type": "boolean",
+      "default": true,
+      "title": "Wind Occlusion",
+      "description": "Whether airflow is deflected by station columns, platforms, and the train."
+    }
+  },
+  "required": [
+    "cameraControlsEnabled",
+    "cameraOrbitOn",
+    "cameraZoomEnabled",
+    "cameraWheelMode",
+    "replayCameraOrbitSpeed",
+    "replayCameraOrbitX",
+    "replayCameraOrbitY",
+    "replayCameraOrbitZ",
+    "particleAppearance",
+    "surfaceTemperature",
+    "roadSurfaceTemperature",
+    "ambientAirTemperature",
+    "passengerHeat",
+    "surfaceCrosswind",
+    "stairUndergroundOpeningHeight",
+    "stairLandingHeight",
+    "stairSurfaceOpeningHeight",
+    "density",
+    "stiffness",
+    "viscosity",
+    "constitutiveModel",
+    "constitutiveStrength",
+    "constitutiveSpeedLimit",
+    "train",
+    "ac",
+    "brakes",
+    "shaftExchange",
+    "shaftControls",
+    "shaftFans",
+    "shaftFanVelocity",
+    "downFans",
+    "floorAirMovers",
+    "ceilingFans",
+    "grooves",
+    "floodTunnels",
+    "floodFlow",
+    "floodPumpDirection",
+    "roofPitch",
+    "roofOffset",
+    "roofGapHorizontal",
+    "roofGapVertical",
+    "clerestoryWindows",
+    "clerestoryOpen",
+    "stackEffect",
+    "trainInterval",
+    "trainStopFrequency",
+    "trainStopDuration",
+    "particleCount",
+    "particleDiameter",
+    "particleMagnitudeScale",
+    "windOcclusion"
+  ],
+  "additionalProperties": false
+}
