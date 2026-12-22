@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { getHomeUrl, getSimulationRoute, getSimulationUrl } from './lib/app-routing.js';
 import { ParameterDescriptionsProvider } from './lib/parameterDescriptions.jsx';
+import { SignalsSimulatorProvider } from './lib/SignalsBackendControl.jsx';
 
 const WaveInterferenceSim = lazy(() => import('./WaveInterferenceSim.jsx'));
 const LongitudinalLaserArraySim = lazy(() => import('./LongitudinalLaserArraySim.jsx'));
@@ -235,7 +236,7 @@ function SimulationLoader() {
   if (selectedSimulation === 'halbachlinearmotor') simulation = <HalbachLinearMotorSim onBack={onBack} />;
   if (selectedSimulation === 'quantumcircuitsim') simulation = <QuantumCircuitSim onBack={onBack} />;
   if (selectedSimulation === 'twistorspinortrainer') simulation = <TwistorSpinorTrainer onBack={onBack} />;
-  if (simulation) return <ParameterDescriptionsProvider simulationId={selectedSimulation}><Suspense fallback={<LoadingScreen />}>{simulation}</Suspense></ParameterDescriptionsProvider>;
+  if (simulation) return <ParameterDescriptionsProvider simulationId={selectedSimulation}><SignalsSimulatorProvider simulatorId={selectedSimulation}><Suspense fallback={<LoadingScreen />}>{simulation}</Suspense></SignalsSimulatorProvider></ParameterDescriptionsProvider>;
 
   return (
     <main className="sqg-loader">

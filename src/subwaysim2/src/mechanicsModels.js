@@ -1,4 +1,5 @@
 import { calculateDdfMobility, calculateTensorGaussianWeight, evaluateMechanicsResponse, evaluateGpeResponse, evaluateRadialGeneralRelativity, evaluateSpinPhaseResponse, evaluateSqgGpeResponse, GRAVITY_MODEL_LIBRARY } from './lib/simulationMechanics.js';
+import { evaluateTurnerGravityFactor, TURNER_GRAVITY_MODEL_IDS, TURNER_GRAVITY_MODEL_OPTIONS } from './lib/signalsSimultrWasmAdapter.js';
 
 export { evaluateGpeResponse } from './lib/simulationMechanics.js';
 
@@ -10,8 +11,10 @@ export const FIELD_MODEL_OPTIONS = [
   { value: 'sqg', label: GRAVITY_MODEL_LIBRARY.sqg.label },
   { value: 'sqg-tensor-gaussian', label: GRAVITY_MODEL_LIBRARY['sqg-tensor-gaussian'].label },
   { value: 'ddf', label: 'DDF hypothesis' },
-  { value: 'ddf-tensor-gaussian', label: GRAVITY_MODEL_LIBRARY['ddf-tensor-gaussian'].label },
-  { value: 'grassmannian-amplituhedron', label: GRAVITY_MODEL_LIBRARY['grassmannian-amplituhedron'].label }
+  { value: 'ddf-tensor-gaussian', label: 'DDF + normed tensor-Gaussian' },
+  { value: 'grassmannian-amplituhedron', label: GRAVITY_MODEL_LIBRARY['grassmannian-amplituhedron'].label },
+  { value: 'signals-ddf', label: 'Signals.DDF (MovingSheath + RiverExterior)' },
+  ...TURNER_GRAVITY_MODEL_OPTIONS.map(({ value, label }) => ({ value, label }))
 ];
 
 const SHARED_FIELD_SOLVER_DESCRIPTION = 'All choices use the same per-particle GPU compute passes: explicit Euler position and velocity updates, a speed cap, and configured damping. Particles do not exchange pressure or density with neighbors, so these are response-field experiments, not full fluid solvers.';
@@ -70,7 +73,26 @@ export const FIELD_MODEL_DETAILS = Object.freeze({
     description: 'Adds the bounded quadrupole (3(s·rhat)^2 - 1)/2 to the Gr(2,4)-motivated correction near a tensor-Gaussian splat; this axis term is exploratory and is not derived from amplituhedron theory.',
     equation: 'Newtonian × [1 + Gaussian × (Gr(2,4) weight + k_s(3(s·rhat)^2 - 1)/2)]',
     solver: SHARED_FIELD_SOLVER_DESCRIPTION
-  }
+  },
+  'signals-ddf': {
+    status: 'Lean-verified Signals.DDF constitutive model',
+    description: 'Implements actual Signals.DDF MovingSheath Lorentz jamming γ_φ(v) = (1 - v²/c²)^(-1/2), RiverExterior Painlevé-Gullstrand inflow v_φ = -√(2GM/r), acoustic horizon r_H = 2GM/c², and ActiveRadiationSourcing discriminator η_act^γ = 0.',
+    equation: 'a_r = -(GM/r²)·√(1 - v²/c²), r_H = 2GM/c², η_act^γ = 0',
+    solver: SHARED_FIELD_SOLVER_DESCRIPTION
+  },
+  ...Object.fromEntries(
+    TURNER_GRAVITY_MODEL_OPTIONS.map((m) => [
+      m.value,
+      {
+        status: `Signals.QuantumGravitySufficiency (score ${m.score}/10)`,
+        description: m.desc,
+        equation: m.value.startsWith('turner-17')
+          ? 'F_17(α; c_2) = (1 + (41/(10π))α) / (1 + c_2 α²)' + (m.hasDdf ? ' × m_DDF' : '')
+          : 'Spin-2 EFT × Turner transfer factor' + (m.hasDdf ? ' × m_DDF' : ''),
+        solver: SHARED_FIELD_SOLVER_DESCRIPTION
+      }
+    ])
+  )
 });
 
 export const FIELD_MECHANICS_PARAMETER_FIELDS = Object.freeze({
@@ -97,7 +119,16 @@ export const FIELD_MODEL_PARAMETER_DEPENDENCIES = Object.freeze({
   'sqg-tensor-gaussian': ['coreRadius', 'compressibility', 'quantumPressure', 'grSpeedOfLight', 'tensorGaussianWaist', 'spinPhaseCoupling'],
   ddf: ['coreRadius', 'compressibility', 'quantumPressure', 'grSpeedOfLight', 'baseViscosity', 'dilatancy', 'speedLimit', 'spinPhaseCoupling'],
   'ddf-tensor-gaussian': ['coreRadius', 'compressibility', 'quantumPressure', 'grSpeedOfLight', 'baseViscosity', 'dilatancy', 'speedLimit', 'tensorGaussianWaist', 'spinPhaseCoupling'],
-  'grassmannian-amplituhedron': ['tensorGaussianWaist', 'grassmannianPoleWeight', 'geometryCoupling', 'geometrySpinCoupling']
+  'grassmannian-amplituhedron': ['tensorGaussianWaist', 'grassmannianPoleWeight', 'geometryCoupling', 'geometrySpinCoupling'],
+  'signals-ddf': ['coreRadius', 'speedLimit', 'grSpeedOfLight', 'baseViscosity', 'dilatancy'],
+  ...Object.fromEntries(
+    TURNER_GRAVITY_MODEL_OPTIONS.map((m) => [
+      m.value,
+      m.hasDdf
+        ? ['coreRadius', 'speedLimit', 'grSpeedOfLight', 'baseViscosity', 'dilatancy', 'geometryCoupling']
+        : ['coreRadius', 'grSpeedOfLight', 'geometryCoupling']
+    ])
+  )
 });
 
 export const FLUID_MODEL_OPTIONS = [
@@ -292,6 +323,61 @@ export function evaluateFieldModel(model, state = {}, mechanics = DEFAULT_FIELD_
       divergence: null,
       volumeChangeRate: null,
       tensorGaussian: model === 'ddf-tensor-gaussian' ? response.splatWeight : 0
+    };
+  }
+
+  if (model === 'signals-ddf') {
+    const cRef = Math.max(0.5, settings.speedLimit);
+    const beta = Math.min(0.99, speed / cRef);
+    const gammaPhi = 1 / Math.sqrt(1 - beta * beta);
+    const mobility = 1 / gammaPhi; // exact reciprocal of MovingSheath Lorentz jamming
+    const riverInflowSpeed = Math.sqrt(2 * magnitude / radius);
+    const bernoulliPotential = -0.5 * riverInflowSpeed * riverInflowSpeed;
+    const acousticHorizonRadius = (2 * magnitude) / (cRef * cRef);
+    const grAcceleration = evaluateRadialGeneralRelativity({ radius, speed, magnitude, grSpeedOfLight: settings.grSpeedOfLight });
+    return {
+      radialAcceleration: grAcceleration * mobility,
+      tangentialAcceleration: tangentialAcceleration * mobility,
+      generalRelativityAcceleration: grAcceleration,
+      gammaPhi,
+      riverInflowSpeed,
+      bernoulliPotential,
+      acousticHorizonRadius,
+      activeRadiationEta: 0,
+      quantumPressure: 0,
+      effectiveViscosity: gammaPhi - 1,
+      mobility,
+      ddfMobility: mobility,
+      divergence: null,
+      volumeChangeRate: null,
+      tensorGaussian: 0
+    };
+  }
+
+  if (TURNER_GRAVITY_MODEL_IDS.has(model)) {
+    const spec = TURNER_GRAVITY_MODEL_OPTIONS.find(({ value }) => value === model);
+    const alphaQg = settings.geometryCoupling / Math.max(radius, 0.05);
+    const kappaIr = radius / Math.max(settings.tensorGaussianWaist * 10, 1);
+    const turnerFactor = evaluateTurnerGravityFactor(model, alphaQg, 1.0, kappaIr);
+    const ddfMobility = spec?.hasDdf
+      ? calculateDdfMobility({ radiusM: radius, speedMS: speed, coreRadiusM: settings.coreRadius, speedLimitMS: settings.speedLimit, dilatancy: settings.dilatancy, baseViscosity: settings.baseViscosity })
+      : 1;
+    const scale = turnerFactor * ddfMobility;
+    const grAcceleration = evaluateRadialGeneralRelativity({ radius, speed, magnitude, grSpeedOfLight: settings.grSpeedOfLight });
+    return {
+      radialAcceleration: grAcceleration * scale,
+      tangentialAcceleration: tangentialAcceleration * scale,
+      generalRelativityAcceleration: grAcceleration,
+      turnerFactor,
+      quantumPressure: 0,
+      effectiveViscosity: spec?.hasDdf ? 1 / ddfMobility - 1 : 0,
+      mobility: scale,
+      ddfMobility,
+      geometricCorrection: scale - 1,
+      activeRadiationEta: spec?.hasDdf ? 0 : 1,
+      divergence: null,
+      volumeChangeRate: null,
+      tensorGaussian: 0
     };
   }
 

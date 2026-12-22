@@ -89,6 +89,31 @@ test('system invariant comparison reports no drift for identical states', () => 
   });
 });
 
+test('all 11 Turner gravity models through 17a and 17b are registered and evaluate cleanly', () => {
+  const modeValues = new Set(AMPLITUDE_GRAVITY_MODES.map(({ value }) => value));
+  for (const id of [
+    'turner-3-6',
+    'turner-12',
+    'turner-13',
+    'turner-14a',
+    'turner-14b',
+    'turner-15a',
+    'turner-15b',
+    'turner-16a',
+    'turner-16b',
+    'turner-17a',
+    'turner-17b'
+  ]) {
+    assert.ok(modeValues.has(id), `missing Turner mode ${id} in AMPLITUDE_GRAVITY_MODES`);
+    const ch = evaluateAmplitudeChannels({ distance: 2.0, massProduct: 4.0, speedMS: 1.5 }, { mode: id });
+    assert.ok(Number.isFinite(ch.selectedKernel) && ch.selectedKernel > 0, `invalid kernel for ${id}`);
+  }
+  const m17a = evaluateAmplitudeChannels({ distance: 2.0, massProduct: 4.0, speedMS: 1.5 }, { mode: 'turner-17a' });
+  const m17b = evaluateAmplitudeChannels({ distance: 2.0, massProduct: 4.0, speedMS: 1.5 }, { mode: 'turner-17b' });
+  assert.equal(m17a.ddfMobility, 1);
+  assert.ok(m17b.ddfMobility <= 1 && m17b.ddfMobility > 0);
+});
+
 test('Newtonian mode matches the spin-2 reference kernel', () => {
   const channels = evaluateAmplitudeChannels(
     { distance: 2, massProduct: 6, chargeProduct: -2 },

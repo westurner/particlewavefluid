@@ -25,9 +25,35 @@ test('field model indices stay synchronized with shader selectors', () => {
   assert.equal(fieldModelIndex('ddf'), 6);
   assert.equal(fieldModelIndex('ddf-tensor-gaussian'), 7);
   assert.equal(fieldModelIndex('grassmannian-amplituhedron'), 8);
+  assert.equal(fieldModelIndex('signals-ddf'), 9);
+  assert.ok(fieldModelIndex('turner-17a') > 9);
+  assert.ok(fieldModelIndex('turner-17b') > fieldModelIndex('turner-17a'));
   assert.equal(fluidModelIndex('hbn-farnesane'), 1);
   assert.equal(quantumTransportIndex('gpe'), 1);
   assert.ok(Object.values(FIELD_MODEL_DETAILS).every(({ description, solver }) => description && solver));
+});
+
+test('Signals.DDF and all 11 Turner models evaluate inside shared FIELD_MODEL_OPTIONS', () => {
+  const state = { radius: 2, speed: 4.8, magnitude: 4, rotation: 0.2 };
+  const ddf = evaluateFieldModel('signals-ddf', state, { ...DEFAULT_FIELD_MECHANICS, speedLimit: 8 });
+  assert.ok(Math.abs(ddf.gammaPhi - 1.25) < 1e-12); // (1 - 0.6^2)^(-1/2) = 1.25
+  assert.ok(Math.abs(ddf.mobility - 0.8) < 1e-12);
+  assert.ok(Math.abs(ddf.riverInflowSpeed - 2.0) < 1e-12);
+  assert.ok(Math.abs(ddf.bernoulliPotential - (-2.0)) < 1e-12);
+  assert.ok(Math.abs(ddf.acousticHorizonRadius - 0.125) < 1e-12);
+  assert.equal(ddf.activeRadiationEta, 0);
+
+  for (const id of ['turner-3-6', 'turner-12', 'turner-13', 'turner-14a', 'turner-14b', 'turner-15a', 'turner-15b', 'turner-16a', 'turner-16b', 'turner-17a', 'turner-17b']) {
+    const out = evaluateFieldModel(id, state, DEFAULT_FIELD_MECHANICS);
+    assert.ok(Number.isFinite(out.radialAcceleration), `non-finite accel for ${id}`);
+    assert.ok(Number.isFinite(out.turnerFactor) && out.turnerFactor > 0);
+  }
+  const m17a = evaluateFieldModel('turner-17a', state, DEFAULT_FIELD_MECHANICS);
+  const m17b = evaluateFieldModel('turner-17b', state, DEFAULT_FIELD_MECHANICS);
+  assert.equal(m17a.ddfMobility, 1);
+  assert.equal(m17a.activeRadiationEta, 1);
+  assert.ok(m17b.ddfMobility > 0 && m17b.ddfMobility <= 1);
+  assert.equal(m17b.activeRadiationEta, 0);
 });
 
 test('mechanics parameter dependencies expose only inputs consumed by each active model', () => {

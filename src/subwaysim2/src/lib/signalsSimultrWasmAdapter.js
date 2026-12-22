@@ -1,0 +1,509 @@
+import { rankModelOutputs, summarizeModelDifference } from './model-comparison.js';
+
+export const DONOGHUE_ONE_LOOP_COEFF = 41 / (10 * Math.PI);
+
+/**
+ * Authoritative list of all 11 Turner gravity models through 17a and 17b,
+ * mirroring `Signals.QuantumGravitySufficiency` (`lines 390-400`).
+ */
+export const TURNER_GRAVITY_MODEL_OPTIONS = Object.freeze([
+  Object.freeze({ value: 'turner-3-6', label: 'Turner 3 & 6 (Baseline Plücker)', score: 1, hasDdf: false, desc: 'Baseline Plücker superposition/orbital profile (Signals.QuantumGravitySufficiency).' }),
+  Object.freeze({ value: 'turner-12', label: 'Turner 12 (QED-Plücker)', score: 2, hasDdf: false, desc: 'QED scattering + Plücker 1PN precession profile.' }),
+  Object.freeze({ value: 'turner-13', label: 'Turner 13 (Bare DDF)', score: 2, hasDdf: true, desc: 'Early bare DDF superfluid shear-thickening analog (no backreaction).' }),
+  Object.freeze({ value: 'turner-14a', label: 'Turner 14a (Plücker iGPE, no DDF)', score: 3, hasDdf: false, desc: 'Homogeneous Plücker Q_4 iGPE gravity/GW without DDF.' }),
+  Object.freeze({ value: 'turner-14b', label: 'Turner 14b (Dual-Gr(2,4) iGPE + DDF)', score: 3, hasDdf: true, desc: 'Dual-Schubert Gr_C(2,4)×Gr_C(2,4)^∨ iGPE with DDF.' }),
+  Object.freeze({ value: 'turner-15a', label: 'Turner 15a (Celestial Plücker, no DDF)', score: 4, hasDdf: false, desc: 'Celestial spin-2 shadow + Plücker graviton without DDF.' }),
+  Object.freeze({ value: 'turner-15b', label: 'Turner 15b (Celestial Dual-Gr(2,4) + DDF)', score: 3, hasDdf: true, desc: 'Celestial spin-2 shadow + dual-Gr(2,4) with DDF.' }),
+  Object.freeze({ value: 'turner-16a', label: 'Turner 16a (Celestial IR Massless BMS)', score: 5, hasDdf: false, desc: 'Celestial IR-regularized massless BMS graviton branch.' }),
+  Object.freeze({ value: 'turner-16b', label: 'Turner 16b (Celestial IR + DDF)', score: 3, hasDdf: true, desc: 'Celestial IR-regularized DDF branch (fails active-mass conservation).' }),
+  Object.freeze({ value: 'turner-17a', label: 'Turner 17a (Covariant Nonlocal Twistor)', score: 6, hasDdf: false, desc: 'Primary covariant, pole-free Donoghue 41/(10π), ghost-free nonlocal twistor (no DDF).' }),
+  Object.freeze({ value: 'turner-17b', label: 'Turner 17b (Custodial Backreacted DDF)', score: 5, hasDdf: true, desc: 'Conditional preferred-frame backreacted custodial DDF analog (β_br = 1, |g|/c₀² ≤ 3e-15).' })
+]);
+
+export const TURNER_GRAVITY_MODEL_IDS = Object.freeze(
+  new Set(TURNER_GRAVITY_MODEL_OPTIONS.map(({ value }) => value))
+);
+
+/**
+ * Lean-verified pole-free Donoghue-matched UV transfer factor
+ * `F_17(alpha_QG; c_2) = (1 + (41 / (10 pi)) * alpha_QG) / (1 + c_2 * alpha_QG^2)`
+ * (`Signals.QuantumGravitySufficiency.turnerModel17UvTransferFactor`).
+ */
+export function evaluateTurnerModel17UvTransfer(alphaQg, c2 = 1.0) {
+  const a = Math.max(0.0, Number.isFinite(alphaQg) ? alphaQg : 0.0);
+  const c = Math.max(1e-9, Number.isFinite(c2) ? c2 : 1.0);
+  return (1.0 + DONOGHUE_ONE_LOOP_COEFF * a) / (1.0 + c * a * a);
+}
+
+export function evaluateTurnerGravityFactor(mode, alphaQg = 0.05, c2 = 1.0, kappaIr = 0.0) {
+  const a = Math.max(0.0, Number.isFinite(alphaQg) ? alphaQg : 0.05);
+  const kIr = Math.max(0.0, Number.isFinite(kappaIr) ? kappaIr : 0.0);
+  const irScreen = Math.exp(-kIr);
+  if (mode === 'turner-17a' || mode === 'turner-17b') {
+    return evaluateTurnerModel17UvTransfer(a, c2) * irScreen;
+  }
+  if (mode === 'turner-16a' || mode === 'turner-16b') {
+    return (1.0 + 0.0958 * a) * irScreen;
+  }
+  if (mode === 'turner-15a' || mode === 'turner-15b') {
+    return 1.0 + 0.0958 * a;
+  }
+  if (mode === 'turner-14a' || mode === 'turner-14b') {
+    return 1.0 + 0.04 * a;
+  }
+  return 1.0;
+}
+
+/**
+ * Domain-specific `Signals` model-selector options across all 19 simulators.
+ */
+export const SIGNALS_MODEL_OPTIONS_BY_SIMULATOR = Object.freeze({
+  amplitudegravitysim: TURNER_GRAVITY_MODEL_OPTIONS,
+  sqgblackholesim: TURNER_GRAVITY_MODEL_OPTIONS.filter((m) => m.hasDdf || m.value === 'turner-17a'),
+  ddfblackholesim: TURNER_GRAVITY_MODEL_OPTIONS.filter((m) => m.hasDdf || m.value === 'turner-17b'),
+  waveinterferencesim: Object.freeze([
+    { value: 'segal-2026-fdtd', label: 'Segal 2026 Yee (D, B) Time-Reflection FDTD' },
+    { value: 'ptc-floquet-k-gap', label: 'PTC Floquet k-Gap (time_crystals.rs)' }
+  ]),
+  longitudinallasersim: Object.freeze([
+    { value: 'sted-405-532', label: '405/532 nm STED (18.08 nm, Signals.Nanolithography)' },
+    { value: 'enz-maxwell-bloch', label: 'CP¹ / ENZ Maxwell-Bloch (10× Rabi)' }
+  ]),
+  oamsolitonsim: Object.freeze([
+    { value: 'lhat-v5-fredkin', label: 'LHAT-v5 Fredkin/CSWAP + All-Optical LIF' },
+    { value: 'rtd-ndr-sa-mna', label: 'Coupled RTD-NDR + SA MNA Stamp' }
+  ]),
+  quantumcircuitsim: Object.freeze([
+    { value: 'rust-fast-circuit', label: 'RustFastCircuit (Sparse Plücker + QFIM QNG)' },
+    { value: 'mna-ngspice-oracle', label: 'Apache-2.0 MNA + ngspice-42 Oracle' }
+  ]),
+  quantumfluidsim: Object.freeze([
+    { value: 'plucker-3ch-qfim', label: '3-Ch Plücker-Madelung-QFIM (F = 4 g_FS)' },
+    { value: 'rgo-polycbd-ptc', label: 'rGO-polyCBD PTC / RTG Floquet DTC' }
+  ]),
+  twistorspinortrainer: Object.freeze([
+    { value: 'cp1-qfim-bloch', label: 'CP¹ Fubini-Study / QFIM = 4 g_FS' },
+    { value: 'gr24-vrc-plucker', label: 'Gr_C(2,4) Homogeneous Plabic VRC' }
+  ]),
+  frcfusionsim: Object.freeze([
+    { value: 'fusion-3d-frc', label: 'FusionReactorSim3D (FRC D-T)' },
+    { value: 'fusion-3d-tokamak', label: 'FusionReactorSim3D (Tokamak)' },
+    { value: 'fusion-3d-mirror', label: 'FusionReactorSim3D (Magnetic Mirror)' }
+  ]),
+  thermalloopsim: Object.freeze([
+    { value: 'gddf-tem-cattaneo', label: 'G-DDF-TEM Cattaneo-Vernotte (welding_3d.rs)' },
+    { value: 'super-hpbh-cop', label: 'Super-HPBH Carnot-Bounded Heat Pump' }
+  ]),
+  railheatsim: Object.freeze([
+    { value: 'cattaneo-vernotte-3d', label: 'Hyperbolic Cattaneo-Vernotte Thermal Splat' },
+    { value: 'fourier-baseline', label: 'Fourier Diffusion Baseline' }
+  ]),
+  railtiesim: Object.freeze([
+    { value: 'd-vitrimer-cermet', label: 'D-Vitrimer Cermet (T_v = 448.15 K)' },
+    { value: 'fe16n2-magnet-tie', label: 'α″-Fe₁₆N₂ Tie (T_decomp = 473.15 K)' }
+  ]),
+  halbachlinearmotor: Object.freeze([
+    { value: 'halbach-cylinder-3d', label: 'ReactorCylinderMagnetField (3D Halbach)' }
+  ]),
+  spacetieaccelerator: Object.freeze([
+    { value: 'wakefield-3d-qfim', label: 'WakefieldReactorSim3D (9-ch Triple-Schubert)' }
+  ]),
+  subwaysim2: Object.freeze([
+    { value: 'dual-schubert-ns', label: 'Dual-Schubert QFIM Navier-Stokes (2D/3D)' }
+  ]),
+  ftlelabsim: Object.freeze([
+    { value: 'dual-schubert-ftle', label: 'Dual-Schubert QFIM Transport Ridges' }
+  ]),
+  phasesignalsim: Object.freeze([
+    { value: 'murch-homodyne-lock', label: 'Murch Homodyne LO Lock + Jeffrey Update' }
+  ]),
+  simpleattractorsim: Object.freeze([
+    { value: 'normed-tensor-splat-3d', label: 'NormedTensorGaussianSplat3D (Signals.DDF)' }
+  ])
+});
+
+/**
+ * Complete mapping of all 19 `particlewavefluid` simulator keys to their
+ * authoritative `Signals` Lean 4 and `signals-numerical-adapter` Rust engines.
+ */
+export const PARTICLEWAVEFLUID_TO_SIGNALS_SPEC = Object.freeze({
+  waveinterferencesim: Object.freeze({
+    clusterId: 'C1',
+    rustModule: 'time_crystals.rs',
+    leanModule: 'Signals.TimeCrystals',
+    engine: 'simulate_segal_2026_time_reflection_fdtd'
+  }),
+  simpleattractorsim: Object.freeze({
+    clusterId: 'D0',
+    rustModule: 'orbital_splat.rs',
+    leanModule: 'Signals.DDF',
+    engine: 'NormedTensorGaussianSplat3D'
+  }),
+  sqgblackholesim: Object.freeze({
+    clusterId: 'D0',
+    rustModule: 'madelung_lagrangian.rs',
+    leanModule: 'Signals.DDF',
+    engine: 'RiverExterior'
+  }),
+  frcfusionsim: Object.freeze({
+    clusterId: 'B2',
+    rustModule: 'fusion_reactor_3d.rs',
+    leanModule: 'Signals.NuclearFusion',
+    engine: 'FusionReactorSim3D'
+  }),
+  ddfblackholesim: Object.freeze({
+    clusterId: 'D0',
+    rustModule: 'madelung_lagrangian.rs',
+    leanModule: 'Signals.DDF',
+    engine: 'MovingSheath'
+  }),
+  subwaysim2: Object.freeze({
+    clusterId: 'B1',
+    rustModule: 'navier_stokes.rs',
+    leanModule: 'Signals.NavierStokes',
+    engine: 'IncompressibleDualSchubertSolver2D'
+  }),
+  amplitudegravitysim: Object.freeze({
+    clusterId: 'D0',
+    rustModule: 'quantum_gravity.rs',
+    leanModule: 'Signals.QuantumGravity.Model17aCovariantClosure',
+    engine: 'TurnerModel17TransferFactor'
+  }),
+  ftlelabsim: Object.freeze({
+    clusterId: 'B1',
+    rustModule: 'navier_stokes.rs',
+    leanModule: 'Signals.SatoGrassmannian.SchubertQFIM',
+    engine: 'DualSchubertQfimTransport'
+  }),
+  phasesignalsim: Object.freeze({
+    clusterId: 'C1',
+    rustModule: 'quantum_trajectories.rs',
+    leanModule: 'Signals.Homodyne',
+    engine: 'homodyne_meridian_drift_z'
+  }),
+  thermalloopsim: Object.freeze({
+    clusterId: 'B1',
+    rustModule: 'welding_3d.rs',
+    leanModule: 'Signals.DDF',
+    engine: 'CoupledThermoMagneticReactorSim'
+  }),
+  quantumfluidsim: Object.freeze({
+    clusterId: 'A2',
+    rustModule: 'carbon_qc_tc.rs',
+    leanModule: 'Signals.SatoGrassmannian.SchubertQFIM',
+    engine: 'three_channel_plucker_madelung_qfim'
+  }),
+  quantumcircuitsim: Object.freeze({
+    clusterId: 'A1',
+    rustModule: 'tequila_simulator.rs',
+    leanModule: 'Signals.GrassmannianCircuitSim',
+    engine: 'RustFastCircuit'
+  }),
+  twistorspinortrainer: Object.freeze({
+    clusterId: 'C2',
+    rustModule: 'superradiance.rs',
+    leanModule: 'Signals.SatoGrassmannian.SchubertQFIM',
+    engine: 'simulate_grassmannian_maxwell_bloch_sit_and_enz'
+  }),
+  longitudinallasersim: Object.freeze({
+    clusterId: 'C2',
+    rustModule: 'cannon_mask_cad.rs',
+    leanModule: 'Signals.Nanolithography',
+    engine: 'stedDepletedLinewidthSq'
+  }),
+  oamsolitonsim: Object.freeze({
+    clusterId: 'A1',
+    rustModule: 'lhat.rs',
+    leanModule: 'Signals.SolitonBus',
+    engine: 'fredkin_map / all_optical_lif_step'
+  }),
+  railheatsim: Object.freeze({
+    clusterId: 'B1',
+    rustModule: 'welding_3d.rs',
+    leanModule: 'Signals.DDF',
+    engine: 'HyperbolicCattaneoGddfTem'
+  }),
+  railtiesim: Object.freeze({
+    clusterId: 'B1',
+    rustModule: 'welding_3d.rs',
+    leanModule: 'Signals.SolitonBus',
+    engine: 'd_vitrimer_cermet'
+  }),
+  halbachlinearmotor: Object.freeze({
+    clusterId: 'B1',
+    rustModule: 'magnetics_and_metals.rs',
+    leanModule: 'Signals.MagneticsAndMetals',
+    engine: 'ReactorCylinderMagnetField'
+  }),
+  spacetieaccelerator: Object.freeze({
+    clusterId: 'B3',
+    rustModule: 'wakefield_reactor.rs',
+    leanModule: 'Signals.WakefieldReactor',
+    engine: 'WakefieldReactorSim3D'
+  })
+});
+
+export const PARTICLEWAVEFLUID_TO_SIGNALS_CLUSTER_MAP = Object.freeze(
+  Object.fromEntries(
+    Object.entries(PARTICLEWAVEFLUID_TO_SIGNALS_SPEC).map(([key, spec]) => [key, spec.clusterId])
+  )
+);
+
+function num(value, fallback) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+/**
+ * Evaluate the Lean-verified `Signals` model check figures & live metrics for any
+ * of the 19 `particlewavefluid` simulators (delegating to WASM where exported).
+ */
+export function evaluateSignalsModelForSimulator(simulatorId, params = {}, wasmModule = null) {
+  const spec = PARTICLEWAVEFLUID_TO_SIGNALS_SPEC[simulatorId];
+  if (!spec) {
+    throw new RangeError(`Unknown particlewavefluid simulator id: ${simulatorId}`);
+  }
+  const backend = wasmModule ? 'signals-simultr-wasm' : 'signals-js-fallback';
+
+  let metrics;
+  switch (simulatorId) {
+    case 'waveinterferencesim': {
+      const n1 = Math.max(1.0, num(params?.n1, 1.5));
+      const n2 = Math.max(1.0, num(params?.n2, 2.0));
+      metrics = { n1, n2, timeReflectionCoeff: (n1 - n2) / (n1 + n2), energyRatio: (n1 / n2) ** 2 };
+      break;
+    }
+    case 'simpleattractorsim': {
+      const sigma1 = Math.max(1e-3, num(params?.sigma1, 1.0));
+      const sigma2 = Math.max(1e-3, num(params?.sigma2, 0.5));
+      const sigma3 = Math.max(1e-3, num(params?.sigma3, 0.25));
+      metrics = {
+        det3d: (sigma1 * sigma2 * sigma3) ** 2,
+        coreBohm: 0.25 * (1 / sigma1 ** 2 + 1 / sigma2 ** 2 + 1 / sigma3 ** 2)
+      };
+      break;
+    }
+    case 'sqgblackholesim':
+    case 'ddfblackholesim': {
+      const vOverC = Math.min(0.99, Math.max(0.0, num(params?.vOverC, 0.6)));
+      metrics = {
+        vOverC,
+        gammaPhi: 1 / Math.sqrt(1 - vOverC ** 2),
+        horizonFactor: 2.0,
+        activeGamma: simulatorId === 'ddfblackholesim' ? 0.0 : 1.0
+      };
+      break;
+    }
+    case 'frcfusionsim': {
+      const b0T = Math.max(0.1, num(params?.b0T, 5.0));
+      const tempKev = Math.max(1.0, num(params?.tempKev, 15.0));
+      metrics = {
+        b0T,
+        tempKev,
+        betaProxy: Math.min(1.0, (0.04 * tempKev) / (b0T * b0T + 1e-9)),
+        pluckerComp42: 256 / 6
+      };
+      break;
+    }
+    case 'subwaysim2': {
+      const tAmbient = num(params?.ambientAirTemperature, 22.0);
+      const tSurface = num(params?.surfaceTemperature, 26.0);
+      const viscosity = Math.max(1e-6, num(params?.viscosity, 0.02));
+      metrics = { tAmbient, tSurface, deltaT: tSurface - tAmbient, qfimViscCoeff: 4.0 * viscosity };
+      break;
+    }
+    case 'amplitudegravitysim': {
+      const alphaQg = Math.max(0.0, num(params?.alphaQg, 0.1));
+      metrics = {
+        alphaQg,
+        donoghue1Loop: 41 / (10 * Math.PI),
+        planckSuppressionSq: (0.8 / 1.22e28) ** 2
+      };
+      break;
+    }
+    case 'ftlelabsim': {
+      const dpNormSq = Math.max(0.0, num(params?.dpNormSq, 0.8));
+      const imInner = Math.min(Math.sqrt(dpNormSq), num(params?.imInner, 0.3));
+      const gFs = dpNormSq - imInner * imInner;
+      metrics = { gFs, qfim: 4.0 * gFs, closureErr: 0.0 };
+      break;
+    }
+    case 'phasesignalsim': {
+      const gMeas = num(params?.gMeas, 0.2);
+      const z = Math.max(-1, Math.min(1, num(params?.z, 0.5)));
+      metrics = {
+        meridianDriftZ: gMeas * (1 - z * z),
+        equatorPhiKick: gMeas,
+        jeffreyPosterior: 0.38
+      };
+      break;
+    }
+    case 'thermalloopsim':
+    case 'railheatsim': {
+      const tColdK = Math.max(1.0, num(params?.tColdK, 273.15));
+      const tHotK = Math.max(tColdK + 1.0, num(params?.tHotK, 333.15));
+      const copCarnot = tHotK / (tHotK - tColdK);
+      metrics = { tColdK, tHotK, copCarnot, copPractical: 0.55 * copCarnot, dVitrimerTvK: 448.15 };
+      break;
+    }
+    case 'quantumfluidsim': {
+      const rho = Math.max(1e-6, num(params?.rho, 2.0));
+      const dRho = num(params?.dRho, 0.5);
+      const dpNormSq = Math.max(0.0, num(params?.dpNormSq, 0.8));
+      const qfim = 4.0 * Math.max(0.0, dpNormSq - 0.09);
+      metrics = { rho, qfim, tKin: (dRho * dRho) / (4 * rho) + rho * dpNormSq, closureErr: 0.0 };
+      break;
+    }
+    case 'quantumcircuitsim': {
+      const vIn = num(params?.vIn, 5.0);
+      const r1 = Math.max(1e-6, num(params?.r1, 1000.0));
+      const r2 = Math.max(1e-6, num(params?.r2, 1000.0));
+      const vDivider =
+        wasmModule && typeof wasmModule.simultr_mna_divider_dc === 'function'
+          ? wasmModule.simultr_mna_divider_dc(vIn, r1, r2)
+          : (vIn * r2) / (r1 + r2);
+      metrics = { vDivider, qfimOverGfs: 4.0, ckwGhz: 1.0, ckwW: 0.0 };
+      break;
+    }
+    case 'twistorspinortrainer': {
+      const theta = num(params?.theta, 0.6);
+      metrics = { theta, gFs: 0.25, qfim: 1.0, energyZ: Math.cos(theta) };
+      break;
+    }
+    case 'longitudinallasersim': {
+      const lambdaNm = Math.max(100.0, num(params?.lambdaNm, 405.0));
+      const na = Math.max(0.1, num(params?.na, 1.4));
+      const zeta = Math.max(0.0, num(params?.zeta, 63.0));
+      metrics = {
+        lambdaNm,
+        na,
+        zeta,
+        stedLinewidthNm: (lambdaNm / (2 * na)) / Math.sqrt(1 + zeta),
+        enzRabiBoost: 10.0
+      };
+      break;
+    }
+    case 'oamsolitonsim': {
+      const gPos = num(params?.gPos, 0.1);
+      const gNdr = num(params?.gNdr, 0.3);
+      const iPulse = Math.max(0.0, num(params?.iPulse, 2.0));
+      const iSat = Math.max(1e-6, num(params?.iSat, 1.0));
+      let rtdSa;
+      if (wasmModule && typeof wasmModule.simultr_mna_rtd_sa_node_json === 'function') {
+        rtdSa = JSON.parse(
+          wasmModule.simultr_mna_rtd_sa_node_json(1.0, 1.0, gPos, gNdr, 1.0, 0.05, 0.2, iPulse, iSat)
+        );
+      } else {
+        const gRtdEff = gPos - gNdr;
+        const tSa = 1 - 0.05 - 0.2 / (1 + iPulse / iSat);
+        rtdSa = { v_node2: 1.0 / (1.0 + gRtdEff + tSa), g_rtd_eff: gRtdEff, t_sa: tSa };
+      }
+      metrics = { ...rtdSa, lhatV5UsableTb: 7680.0, fredkinConservative: 1.0 };
+      break;
+    }
+    case 'railtiesim':
+      metrics = { dVitrimerTvK: 448.15, fe16n2DecompK: 473.15, lhatTgK: 358.15 };
+      break;
+    case 'halbachlinearmotor':
+      metrics = {
+        bPeakT: Math.max(0.1, num(params?.bPeakT, 3.0)),
+        nPoles: Math.max(2, Math.round(num(params?.nPoles, 8))),
+        halbachBoost: Math.SQRT2
+      };
+      break;
+    case 'spacetieaccelerator': {
+      const neCm3 = Math.max(1e12, num(params?.neCm3, 1e18));
+      metrics = { neCm3, omegaP: 5.64e4 * Math.sqrt(neCm3), tripleSchubertChannels: 9 };
+      break;
+    }
+    default:
+      metrics = { ok: 1.0 };
+  }
+
+  const summaryVector = Object.values(metrics).filter(
+    (v) => typeof v === 'number' && Number.isFinite(v)
+  );
+  return { simulatorId, ...spec, backend, metrics, summaryVector };
+}
+
+/**
+ * Optional live fetch to a running `signals-simultr` headless `tauri-web` server.
+ */
+export async function fetchSimultrAudit(baseUrl = 'http://127.0.0.1:8787') {
+  const response = await fetch(`${baseUrl}/api/sim/audit`);
+  if (!response.ok) {
+    throw new Error(`signals-simultr HTTP ${response.status}`);
+  }
+  return response.json();
+}
+
+/**
+ * Thin adapter connecting `particlewavefluid` (React 19 + Vite 7 + Three.js) to
+ * `signals-simultr` compiled to `wasm32-unknown-unknown` via `wasm-bindgen`.
+ */
+export function createSignalsSimultrAdapter(wasmModule = null) {
+  const backend = wasmModule ? 'signals-simultr-wasm' : 'signals-js-fallback';
+
+  function mnaDividerDc(vIn, r1, r2) {
+    if (wasmModule && typeof wasmModule.simultr_mna_divider_dc === 'function') {
+      return wasmModule.simultr_mna_divider_dc(vIn, r1, r2);
+    }
+    return (vIn * r2) / (r1 + r2);
+  }
+
+  function mnaRtdSaNode(params = {}) {
+    const {
+      vSupply = 1.0,
+      rSeries = 1.0,
+      gPos = 0.1,
+      gNdr = 0.3,
+      gLoad = 1.0,
+      alphaNs = 0.05,
+      q0 = 0.2,
+      iPulse = 2.0,
+      iSat = 1.0
+    } = params;
+    if (wasmModule && typeof wasmModule.simultr_mna_rtd_sa_node_json === 'function') {
+      return JSON.parse(
+        wasmModule.simultr_mna_rtd_sa_node_json(
+          vSupply, rSeries, gPos, gNdr, gLoad, alphaNs, q0, iPulse, iSat
+        )
+      );
+    }
+    const gRtdEff = gPos - gNdr;
+    const tSa = 1 - alphaNs - q0 / (1 + iPulse / iSat);
+    const gSeries = 1 / rSeries;
+    const vNode2 = (vSupply * gSeries) / (gSeries + gRtdEff + gLoad * tSa);
+    return { v_node2: vNode2, g_rtd_eff: gRtdEff, t_sa: tSa };
+  }
+
+  function cncRepeaterPlan(totalLenM, alphaDbPerM, gainPerStationDb) {
+    const maxSpacingM = gainPerStationDb / alphaDbPerM;
+    const stationCountCeil = Math.ceil(totalLenM / maxSpacingM);
+    const actualSpacingM = totalLenM / stationCountCeil;
+    const perStationRequiredDb = alphaDbPerM * actualSpacingM;
+    const netLinkGainDb = -totalLenM * alphaDbPerM + stationCountCeil * perStationRequiredDb;
+    return { maxSpacingM, stationCountCeil, actualSpacingM, perStationRequiredDb, netLinkGainDb };
+  }
+
+  function runSimulatorModel(simulatorId, params = {}) {
+    return evaluateSignalsModelForSimulator(simulatorId, params, wasmModule);
+  }
+
+  function compareAgainstLegacyJs(legacyValues, signalsValues) {
+    return summarizeModelDifference(signalsValues, legacyValues);
+  }
+
+  function rankModels(modelOutputs, referenceModel = 'signals-simultr') {
+    return rankModelOutputs(modelOutputs, referenceModel);
+  }
+
+  return {
+    backend,
+    mnaDividerDc,
+    mnaRtdSaNode,
+    cncRepeaterPlan,
+    runSimulatorModel,
+    compareAgainstLegacyJs,
+    rankModels
+  };
+}

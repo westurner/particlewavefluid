@@ -6,6 +6,7 @@ import { NumericParamControl } from './ParamControls.jsx';
 import { changedParameterPaths, cloneState, getAtPath, resetStatePaths, statesEqual } from './simulation-state.js';
 import { appendJournalEntry, CAMERA_WHEEL_MODE_OPTIONS, createCameraViews, createOrbitCameraParams, DEFAULT_CAMERA_VIEWS, DEFAULT_ORBITAL_TRACKING_CONFIGURATION, DEFAULT_PARTICLE_APPEARANCE_CONFIGURATION, easeCameraFocus, getCameraFocusPose, rewindJournal, snapshotAtJournalTime } from './simulator-base.js';
 import { COMMON_SIMULATOR_PARAMETER_META } from '../simulatorParameterSchema.js';
+import { SignalsBackendDrawer, SignalsBackendToggleButton } from './SignalsBackendControl.jsx';
 import { Euler, Vector3 } from 'three';
 import ConfirmButton from './ConfirmButton.jsx';
 
@@ -413,6 +414,7 @@ export function SimulatorBase({ children, className, headerClassName, title, sub
         <div className={`simulator-base-meta ${metaClassName}`}>
           {meta && <span className={metaContentClassName}>{meta}</span>}
           {parameterValue && presetValue && onParameterChange && <PresetChangeSummary value={parameterValue} preset={presetValue} onChange={onParameterChange} />}
+          <SignalsBackendToggleButton />
           {actions}
           <a className={`simulator-base-home ${homeClassName}`} href={homeUrl} onClick={(event) => {
             if (!onHome) return;
@@ -421,6 +423,7 @@ export function SimulatorBase({ children, className, headerClassName, title, sub
           }}>Lab menu</a>
         </div>
       </header>
+      <SignalsBackendDrawer parameterValue={parameterValue} />
       {parameterValue && presetValue && onParameterChange
         ? <PresetParametersProvider value={parameterValue} preset={presetValue} onChange={onParameterChange}>{children}</PresetParametersProvider>
         : children}

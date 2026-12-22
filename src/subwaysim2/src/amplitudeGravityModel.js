@@ -1,5 +1,6 @@
 import { calculateDdfMobility, calculateTensorGaussianWeight, evaluateGeneralRelativityPair as evaluateSharedGeneralRelativityPair, evaluateMechanicsResponse, evaluateRotationalGravityPair, GRAVITY_MODEL_LIBRARY } from './lib/simulationMechanics.js';
 import { DEFAULT_FIELD_MECHANICS, evaluateFieldModel, FIELD_MODEL_OPTIONS, sanitizeFieldMechanics } from './mechanicsModels.js';
+import { evaluateTurnerGravityFactor, TURNER_GRAVITY_MODEL_IDS, TURNER_GRAVITY_MODEL_OPTIONS } from './lib/signalsSimultrWasmAdapter.js';
 
 export const AMPLITUDE_GRAVITY_MODES = [
   ...FIELD_MODEL_OPTIONS,
@@ -325,6 +326,15 @@ export function evaluateAmplitudeChannels({
   const ddfResponse = settings.mode === 'ddf' || settings.mode === 'ddf-tensor-gaussian'
     ? evaluateMechanicsResponse({ regime: 'ddf-tensor-gaussian', gaussianWeight, ddfMobility })
     : null;
+  const turnerSpec = TURNER_GRAVITY_MODEL_IDS.has(settings.mode)
+    ? TURNER_GRAVITY_MODEL_OPTIONS.find(({ value }) => value === settings.mode)
+    : null;
+  const turnerFactor = turnerSpec
+    ? evaluateTurnerGravityFactor(settings.mode, settings.coupling / Math.max(radius, 1e-6), 1.0, radius / Math.max(settings.correctionRange * 10, 1.0))
+    : 1;
+  const turnerDdfMobility = turnerSpec?.hasDdf
+    ? calculateDdfMobility({ radiusM: radius, speedMS, coreRadiusM: settings.softening, speedLimitMS: settings.ddfSpeedLimitMS, dilatancy: settings.ddfStrength, baseViscosity: settings.ddfBaseViscosity })
+    : 1;
   const geometricResponse = settings.mode === 'gravituhedron'
     ? evaluateMechanicsResponse({ regime: 'grassmannian-amplituhedron', gaussianWeight, grassmannianWeight: cell.canonicalPoleWeight, geometryCoupling: settings.coupling, geometryCouplingMax: 4 })
     : null;
@@ -341,16 +351,18 @@ export function evaluateAmplitudeChannels({
     }, amplitudeFieldMechanics(settings))
     : null;
   const geometricCorrection = fieldResponse?.geometricCorrection
-    ?? (geometricResponse ? geometricResponse.accelerationScale - 1 : 0);
+    ?? (turnerSpec ? turnerFactor * turnerDdfMobility - 1 : geometricResponse ? geometricResponse.accelerationScale - 1 : 0);
   const selectedKernel = settings.mode === 'newtonian'
     ? spin2Tree
     : settings.mode === 'spin2-tree'
       ? spin2Tree * (1 + settings.coupling / radius)
-      : settings.mode === 'gravituhedron'
-        ? spin2Tree * (1 + geometricCorrection)
-        : fieldResponse
-          ? -fieldResponse.radialAcceleration * Math.max(0, reducedMass)
-          : spin2Tree;
+      : turnerSpec
+        ? spin2Tree * turnerFactor * turnerDdfMobility
+        : settings.mode === 'gravituhedron'
+          ? spin2Tree * (1 + geometricCorrection)
+          : fieldResponse
+            ? -fieldResponse.radialAcceleration * Math.max(0, reducedMass)
+            : spin2Tree;
   const selectedTangentialKernel = fieldResponse
     ? fieldResponse.tangentialAcceleration * Math.max(0, reducedMass)
     : 0;
@@ -364,7 +376,7 @@ export function evaluateAmplitudeChannels({
     selectedTangentialKernel,
     fieldResponse,
     geometricCorrection,
-    ddfMobility: fieldResponse?.ddfMobility ?? ddfMobility,
+    ddfMobility: fieldResponse?.ddfMobility ?? (turnerSpec ? turnerDdfMobility : ddfMobility),
     tensorGaussian: fieldResponse?.tensorGaussian ?? ddfResponse?.splatWeight ?? geometricResponse?.splatWeight ?? 0,
     relativeDifference: spin2Tree === 0 ? 0 : Math.hypot(selectedKernel - spin2Tree, selectedTangentialKernel) / Math.abs(spin2Tree)
   };
