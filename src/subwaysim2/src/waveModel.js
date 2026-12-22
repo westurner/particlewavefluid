@@ -54,6 +54,10 @@ export const PHASE_MODES = [
   'Helical-Left',
   'Helical-Right'
 ];
+export const WAVE_SIGNALS_MODELS = Object.freeze([
+  Object.freeze({ value: 'segal-2026-fdtd', label: 'Signals: Segal 2026 Yee (D, B) Time-Reflection FDTD' }),
+  Object.freeze({ value: 'ptc-floquet-k-gap', label: 'Signals: PTC Floquet k-Gap (time_crystals.rs)' })
+]);
 export const WIGNER_MECHANICS_QUANTITIES = Object.freeze(['position', 'momentum', 'rotation', 'shear']);
 export const WIGNER_TRANSVERSE_INTEGRATION_RANGE = 2;
 export const WIGNER_TRANSVERSE_INTEGRATION_INTERVALS = 8;

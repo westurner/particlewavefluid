@@ -261,6 +261,46 @@ export const FRC_CONFIGURATIONS = {
     nitrogenPurgeSLM: 6,
     mhdMode: 'nozzle',
     mhdGridOptimized: true
+  },
+  signalsFusionFrc3d: {
+    label: 'Signals: FusionReactorSim3D (FRC D-T)',
+    description: 'Signals.NuclearFusion / fusion_reactor_3d.rs 3D Field-Reversed Configuration benchmark operating point (5 T, 15 keV).',
+    shape: 'elongated',
+    magneticField: 5.0,
+    density: 2.2,
+    ionTemperature: 15.0,
+    axialFieldRatio: -0.5,
+    rotation: 0.25,
+    confinement: 0.85,
+    energyCaptureEfficiency: 0.72,
+    nitrogenPurgeSLM: 12
+  },
+  signalsFusionTokamak3d: {
+    label: 'Signals: FusionReactorSim3D (Tokamak)',
+    description: 'Signals.NuclearFusion / fusion_reactor_3d.rs axisymmetric tokamak benchmark operating point.',
+    shape: 'tokamak',
+    deviceTopology: 'tokamak',
+    magneticField: 5.3,
+    density: 1.8,
+    ionTemperature: 12.0,
+    axialFieldRatio: 0.25,
+    rotation: 0.15,
+    confinement: 0.88,
+    energyCaptureEfficiency: 0.68,
+    nitrogenPurgeSLM: 10
+  },
+  signalsFusionMirror3d: {
+    label: 'Signals: FusionReactorSim3D (Magnetic Mirror)',
+    description: 'Signals.NuclearFusion / fusion_reactor_3d.rs magnetic mirror benchmark operating point.',
+    shape: 'compact',
+    magneticField: 4.0,
+    density: 1.4,
+    ionTemperature: 10.0,
+    axialFieldRatio: -0.2,
+    rotation: 0.2,
+    confinement: 0.74,
+    energyCaptureEfficiency: 0.6,
+    nitrogenPurgeSLM: 10
   }
 };
 

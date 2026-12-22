@@ -3,7 +3,8 @@ export const FTLE_FLOW_PRESETS = [
   { value: 'rotation', label: 'Rigid rotation' },
   { value: 'source', label: 'Expanding source' },
   { value: 'sink', label: 'Compressing sink' },
-  { value: 'double-gyre', label: 'Time-dependent double gyre' }
+  { value: 'double-gyre', label: 'Time-dependent double gyre' },
+  { value: 'dual-schubert-qfim', label: 'Signals: Dual-Schubert QFIM ridges (F = 4 g_FS)' }
 ];
 
 export function velocityAt(flow, point, time = 0, parameters = {}) {
@@ -13,6 +14,12 @@ export function velocityAt(flow, point, time = 0, parameters = {}) {
   if (flow === 'rotation') return [-rate * y, rate * x];
   if (flow === 'source') return [rate * x, rate * y];
   if (flow === 'sink') return [-rate * x, -rate * y];
+  if (flow === 'dual-schubert-qfim') {
+    const rSq = x * x + y * y;
+    const gFs = 1 / (1 + rSq);
+    const qfimScale = 4 * gFs;
+    return [rate * x * qfimScale, -rate * y * qfimScale];
+  }
   if (flow === 'double-gyre') {
     const amplitude = Number.isFinite(parameters.amplitude) ? parameters.amplitude : 0.35;
     const epsilon = Number.isFinite(parameters.epsilon) ? parameters.epsilon : 0.25;

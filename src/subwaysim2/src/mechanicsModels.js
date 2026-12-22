@@ -134,18 +134,22 @@ export const FIELD_MODEL_PARAMETER_DEPENDENCIES = Object.freeze({
 export const FLUID_MODEL_OPTIONS = [
   { value: 'baseline', label: 'Baseline Newtonian' },
   { value: 'hbn-farnesane', label: 'h-BN farnesane hypothesis' },
-  { value: 'ddf', label: 'DDF dilatant hypothesis' }
+  { value: 'ddf', label: 'DDF dilatant hypothesis' },
+  { value: 'dual-schubert-ns', label: 'Signals: Dual-Schubert QFIM NS (navier_stokes.rs)' }
 ];
 
 export const QUANTUM_TRANSPORT_OPTIONS = [
   { value: 'classical', label: 'Classical transport' },
   { value: 'gpe', label: 'GPE / Euler-Korteweg response' },
-  { value: 'ddf', label: 'DDF dilatant response' }
+  { value: 'ddf', label: 'DDF dilatant response' },
+  { value: 'plucker-3ch-qfim', label: 'Signals: 3-Ch Plücker-Madelung-QFIM (F = 4 g_FS)' },
+  { value: 'rgo-polycbd-ptc', label: 'Signals: rGO-polyCBD PTC / RTG Floquet DTC' }
 ];
 
 export const WAVE_EVOLUTION_OPTIONS = [
   { value: 'linear', label: 'Linear superposition' },
-  { value: 'gpe', label: 'GPE response hypothesis' }
+  { value: 'gpe', label: 'GPE response hypothesis' },
+  { value: 'signals-ptc-floquet', label: 'Signals: PTC Floquet k-Gap (time_crystals.rs)' }
 ];
 
 export const DEFAULT_FIELD_MECHANICS = Object.freeze({

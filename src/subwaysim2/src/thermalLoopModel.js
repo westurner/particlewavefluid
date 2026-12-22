@@ -20,6 +20,16 @@ export const THERMAL_FLUIDS = {
     label: 'h-BN farnesane hypothesis', density: 830, specificHeat: 2100, viscosity: 0.0035, conductivity: 0.32,
     uncertainty: 0.35, status: 'hypothesis', temperatureRangeC: null, citation: null,
     source: 'Exploratory values from the attached agent session; laboratory property curves are required.'
+  },
+  gddfTemCattaneo: {
+    label: 'Signals: G-DDF-TEM Cattaneo-Vernotte (welding_3d.rs)', density: 910, specificHeat: 2650, viscosity: 0.0021, conductivity: 0.48,
+    uncertainty: 0.2, status: 'hypothesis', temperatureRangeC: [20, 175], citation: 'Signals.DDF / welding_3d.rs (CoupledThermoMagneticReactorSim)',
+    source: 'Hyperbolic Cattaneo-Vernotte thermal loop profile aligned with D-Vitrimer T_v = 448.15 K.'
+  },
+  superHpbhCop: {
+    label: 'Signals: Super-HPBH Carnot-Bounded Loop (Signals.DDF)', density: 997, specificHeat: 4182, viscosity: 0.00089, conductivity: 0.65,
+    uncertainty: 0.1, status: 'hypothesis', temperatureRangeC: [0, 60], citation: 'Signals.DDF (Super-HPBH Carnot-bounded heat pump)',
+    source: 'Carnot-bounded baseline (COP_practical = 0.55 × T_hot / (T_hot - T_cold)); verify fluid curves experimentally.'
   }
 };
 

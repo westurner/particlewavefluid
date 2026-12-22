@@ -6,7 +6,9 @@ export const RAIL_TIE_FORMULATIONS = [
   { value: 'lvh-hemp', label: 'LVH / hemp', modulusGPa: 9.5, tanDelta: 0.08, abrasion: 'Medium-high', serviceLifeYears: 35, referenceCostPerTie: 307, endOfLifeCreditPerTie: 45, circularity: 0.8, confidence: 'concept estimate' },
   { value: 'hybrid-lvh-lvcf', label: 'Hybrid LVH core / LVCF skin', modulusGPa: 15, tanDelta: 0.05, abrasion: 'High', serviceLifeYears: 60, referenceCostPerTie: 464.33, endOfLifeCreditPerTie: 110, circularity: 0.92, confidence: 'concept estimate' },
   { value: 'recycled-polyolefin', label: 'Recycled polyolefin / glass or basalt', modulusGPa: 8, tanDelta: 0.09, abrasion: 'Textured shell required', serviceLifeYears: null, referenceCostPerTie: null, endOfLifeCreditPerTie: null, circularity: null, confidence: 'properties not costed' },
-  { value: 'basalt-geopolymer', label: 'Basalt geopolymer / rubber', modulusGPa: 37.5, tanDelta: 0.04, abrasion: 'High', serviceLifeYears: null, referenceCostPerTie: null, endOfLifeCreditPerTie: null, circularity: null, confidence: 'properties not costed' }
+  { value: 'basalt-geopolymer', label: 'Basalt geopolymer / rubber', modulusGPa: 37.5, tanDelta: 0.04, abrasion: 'High', serviceLifeYears: null, referenceCostPerTie: null, endOfLifeCreditPerTie: null, circularity: null, confidence: 'properties not costed' },
+  { value: 'd-vitrimer-cermet', label: 'Signals: D-Vitrimer cermet (T_v = 448.15 K)', modulusGPa: 22, tanDelta: 0.032, abrasion: 'High', serviceLifeYears: 60, referenceCostPerTie: null, endOfLifeCreditPerTie: null, circularity: 0.94, confidence: 'Signals.SolitonBus / welding_3d.rs anchor' },
+  { value: 'fe16n2-magnet-tie', label: 'Signals: α″-Fe₁₆N₂ magnet tie (T_decomp = 473.15 K)', modulusGPa: 185, tanDelta: 0.012, abrasion: 'High', serviceLifeYears: 50, referenceCostPerTie: null, endOfLifeCreditPerTie: null, circularity: 0.88, confidence: 'Signals.MagneticsAndMetals anchor' }
 ];
 
 export const RAIL_HARVEST_MODES = [

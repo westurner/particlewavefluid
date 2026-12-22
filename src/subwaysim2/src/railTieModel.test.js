@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { calculateRailHarvestYield, calculateRailTieEconomics, estimateRailTieResponse, RAIL_TIE_FORMULATIONS } from './railTieModel.js';
 
 test('formulation library exposes distinct reference and concept materials', () => {
-  assert.equal(RAIL_TIE_FORMULATIONS.length, 8);
+  assert.equal(RAIL_TIE_FORMULATIONS.length, 10);
   assert.ok(RAIL_TIE_FORMULATIONS.some((material) => material.value === 'hybrid-lvh-lvcf'));
+  assert.ok(RAIL_TIE_FORMULATIONS.some((material) => material.value === 'd-vitrimer-cermet'));
+  assert.ok(RAIL_TIE_FORMULATIONS.some((material) => material.value === 'fe16n2-magnet-tie'));
   assert.equal(RAIL_TIE_FORMULATIONS.find((material) => material.value === 'recycled-polyolefin').referenceCostPerTie, null);
 });
 

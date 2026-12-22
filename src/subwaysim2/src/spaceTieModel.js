@@ -90,7 +90,8 @@ export const SPACE_TIE_DESTINATIONS = [
 export const SPACE_TIE_OPERATOR_OPTIONS = [
   { value: 'classical', label: 'Classical coilgun / Maxwell-energy baseline' },
   { value: 'ddf', label: 'DDF / normalized tensor-Gaussian hypothesis' },
-  { value: 'grassmannian', label: 'Gr(2,4) / twistor-Gaussian hypothesis' }
+  { value: 'grassmannian', label: 'Gr(2,4) / twistor-Gaussian hypothesis' },
+  { value: 'wakefield-3d-qfim', label: 'Signals: WakefieldReactorSim3D (9-ch Triple-Schubert)' }
 ];
 
 export const SPACE_TIE_DEFAULTS = Object.freeze({
@@ -421,6 +422,14 @@ export function evaluateSpaceTieOperator({ operator = 'classical', radiusM = 0, 
     const geometryWeight = cell.canonicalPoleWeight * (1 - normalizedRadius * 0.25);
     const response = evaluateMechanicsResponse({ regime: 'grassmannian-amplituhedron', gaussianWeight: gaussian, grassmannianWeight: geometryWeight, geometryCoupling: settings.geometryAccelerationCoupling });
     return { ...response, gaussian, cell, status: 'Gr(2,4) / twistor overlay is exploratory; coupling defaults to zero' };
+  }
+  if (operator === 'wakefield-3d-qfim') {
+    const cell = createPositiveGrassmannianCell({ cellGaps: settings.grassmannianCellGaps, fourthColumnWeight: settings.grassmannianFourthWeight });
+    const neCm3 = Math.max(1e12, 1e18);
+    const omegaP = 5.64e4 * Math.sqrt(neCm3);
+    const geometryWeight = cell.canonicalPoleWeight * (1 - normalizedRadius * 0.25);
+    const response = evaluateMechanicsResponse({ regime: 'grassmannian-amplituhedron', gaussianWeight: gaussian, grassmannianWeight: geometryWeight, geometryCoupling: settings.geometryAccelerationCoupling });
+    return { ...response, gaussian, cell, omegaP, tripleSchubertChannels: 9, status: 'WakefieldReactorSim3D 9-channel Triple-Schubert QFIM envelope' };
   }
   return { ...evaluateMechanicsResponse({ regime: 'classical', gaussianWeight: gaussian }), gaussian, status: 'classical energy-transfer baseline' };
 }

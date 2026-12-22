@@ -1,6 +1,12 @@
 const ZERO = { real: 0, imaginary: 0 };
 const IMAGINARY_UNIT = { real: 0, imaginary: 1 };
 
+export const TWISTOR_MODEL_OPTIONS = Object.freeze([
+  Object.freeze({ value: 'penrose-incidence', label: 'Penrose twistor incidence (baseline)' }),
+  Object.freeze({ value: 'cp1-qfim-bloch', label: 'Signals: CP¹ Fubini-Study / QFIM = 4 g_FS' }),
+  Object.freeze({ value: 'gr24-vrc-plucker', label: 'Signals: Gr_C(2,4) Homogeneous Plabic VRC' })
+]);
+
 export const DEFAULT_TWISTOR_PARAMETERS = {
   scale: 1,
   polar: 1.05,

@@ -70,7 +70,9 @@ export const OAM_OPERATOR_OPTIONS = Object.freeze([
   defineQuantumOperator({ value: 'controlled-oam-phase', label: '2R · Controlled OAM phase', shortName: 'C-PHASE', type: 'binary', registers: hybridRegisters, controls: ['dual-rail qubit = 1'], targets: ['OAM level phase'], parameter: angleParameter('controlled phase', 'θ'), matrixDimension: '2m×2m', matrixKind: 'controlled diagonal phase' }),
   defineQuantumOperator({ value: 'cnot', label: '2Q · CNOT / CX', shortName: 'CNOT', type: 'binary', registers: hybridRegisters, controls: ['dual-rail qubit = 1'], targets: ['encoded OAM bit 0 (levels 0/1)'], matrixDimension: '2m×2m', matrixKind: 'controlled bit flip', minimumQuditDimension: 2 }),
   defineQuantumOperator({ value: 'cz', label: '2Q · CZ', shortName: 'CZ', type: 'binary', registers: hybridRegisters, controls: ['dual-rail qubit = 1'], targets: ['OAM level 1 phase'], matrixDimension: '2m×2m', matrixKind: 'controlled sign phase', minimumQuditDimension: 2 }),
-  defineQuantumOperator({ value: 'toffoli', label: '3Q · Toffoli / CCNOT / CCX', shortName: 'TOFFOLI', type: 'ternary', registers: hybridRegisters, controls: ['dual-rail qubit = 1', 'encoded OAM bit 1 = 1'], targets: ['encoded OAM bit 0'], matrixDimension: '2m×2m', matrixKind: 'encoded controlled-controlled bit flip', minimumQuditDimension: 4 })
+  defineQuantumOperator({ value: 'toffoli', label: '3Q · Toffoli / CCNOT / CCX', shortName: 'TOFFOLI', type: 'ternary', registers: hybridRegisters, controls: ['dual-rail qubit = 1', 'encoded OAM bit 1 = 1'], targets: ['encoded OAM bit 0'], matrixDimension: '2m×2m', matrixKind: 'encoded controlled-controlled bit flip', minimumQuditDimension: 4 }),
+  defineQuantumOperator({ value: 'fredkin-cswap', label: '3Q · Signals: Fredkin / CSWAP (LHAT-v5)', shortName: 'FREDKIN', type: 'ternary', registers: hybridRegisters, controls: ['dual-rail qubit = 1'], targets: ['encoded OAM bits 0 ↔ 1'], matrixDimension: '2m×2m', matrixKind: 'Hamming-weight-conserving controlled swap', minimumQuditDimension: 4 }),
+  defineQuantumOperator({ value: 'all-optical-lif', label: '1Q · Signals: All-Optical LIF (RTD-NDR + SA)', shortName: 'OPT-LIF', registers: qubitRegister, targets: ['spiking soliton gate'], parameter: angleParameter('threshold phase', 'θ'), matrixDimension: '2×2', matrixKind: 'bounded saturable-absorber phase gate' })
 ]);
 const ZERO = Object.freeze({ re: 0, im: 0 });
 const UNIT = Object.freeze({ re: 1, im: 0 });
@@ -161,6 +163,10 @@ export function getOamOperatorMatrix(operator, angleRadians = Math.PI / 4, orbit
       return [[UNIT, ZERO], [ZERO, IMAGINARY_UNIT]];
     case 'phase-t':
       return [[UNIT, ZERO], [ZERO, polar(1, Math.PI / 4)]];
+    case 'all-optical-lif':
+      return [[UNIT, ZERO], [ZERO, polar(1, Math.tanh(angleRadians))]];
+    case 'fredkin-cswap':
+      return [[UNIT, ZERO], [ZERO, UNIT]];
     case 'controlled-oam-sum':
     case 'controlled-oam-phase':
     case 'toffoli':
@@ -194,6 +200,7 @@ export function getQuantumOperatorMatrix(operator, { angleRadians = Math.PI / 4,
         if (operator === 'cnot' && level < 2) outputLevel = 1 - level;
         if (operator === 'cz' && level === 1) phase = { re: -1, im: 0 };
         if (operator === 'toffoli' && (level === 2 || level === 3)) outputLevel = level === 2 ? 3 : 2;
+        if (operator === 'fredkin-cswap' && (level === 1 || level === 2)) outputLevel = level === 1 ? 2 : 1;
       }
       matrix[control * quditDimension + outputLevel][control * quditDimension + level] = phase;
     }

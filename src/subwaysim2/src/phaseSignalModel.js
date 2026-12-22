@@ -2,7 +2,8 @@ export const SIGNAL_EVENT_PRESETS = [
   { value: 'clean', label: 'Clean carrier' },
   { value: 'phase-slip', label: 'Single phase slip' },
   { value: 'fracture', label: 'Fracture burst' },
-  { value: 'coupled', label: 'Slip and fracture cascade' }
+  { value: 'coupled', label: 'Slip and fracture cascade' },
+  { value: 'murch-homodyne-lock', label: 'Signals: Murch Homodyne LO Lock (φ_LO = π/2)' }
 ];
 
 function seededNoise(index, seed = 1) {
@@ -33,12 +34,17 @@ export function generateIqSignal({ sampleRate = 1000, duration = 2, carrierHz = 
       amplitude += envelope * 1.5;
       phase += envelope * Math.sin(2 * Math.PI * 140 * (t - center)) * 0.7;
     }
+    if (preset === 'murch-homodyne-lock') {
+      const z = Math.sin(2 * Math.PI * 0.5 * t);
+      phase += Math.PI / 2 + 0.2 * (1 - z * z); // meridian φ_LO = π/2 backaction drift
+    }
     time[index] = t;
     inPhase[index] = amplitude * Math.cos(phase) + seededNoise(index, seed) * noise;
     quadrature[index] = amplitude * Math.sin(phase) + seededNoise(index, seed + 9) * noise;
   }
   if (preset === 'phase-slip' || preset === 'coupled') truth.push({ type: 'phase-slip', time: duration * 0.48 });
   if (preset === 'fracture' || preset === 'coupled') truth.push({ type: 'fracture', time: duration * 0.7 });
+  if (preset === 'murch-homodyne-lock') truth.push({ type: 'murch-homodyne-lock', time: duration * 0.5 });
   return { sampleRate, duration, carrierHz, time, inPhase, quadrature, truth };
 }
 

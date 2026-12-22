@@ -9,7 +9,8 @@ export const DDF_PAPER_REFERENCE = Object.freeze({
 export const RAIL_HEAT_MODELS = [
   { value: 'fourier', label: "Fourier's law", description: 'Baseline conduction model: heat flux follows the local temperature gradient immediately, q = -k grad(T), producing classical parabolic diffusion.' },
   { value: 'cattaneo', label: 'Cattaneo-Vernotte', description: 'Finite-speed conduction model: heat flux relaxes toward the Fourier flux over the configured relaxation time τ, producing damped hyperbolic thermal waves.' },
-  { value: 'ddf', label: 'DDF / Fedi hypothesis', description: 'Exploratory thermal adaptation of Marco Fedi’s Dilatant Dark Fluid (SSRN 7406660) in a normed tensor-Gaussian splatter space: high temperature gradients and phonon drift trigger Lorentz-like shear-thickening mobility reduction while deforming the rail metric under det(C) = 1 and tr(T̂) = 3.' }
+  { value: 'ddf', label: 'DDF / Fedi hypothesis', description: 'Exploratory thermal adaptation of Marco Fedi’s Dilatant Dark Fluid (SSRN 7406660) in a normed tensor-Gaussian splatter space: high temperature gradients and phonon drift trigger Lorentz-like shear-thickening mobility reduction while deforming the rail metric under det(C) = 1 and tr(T̂) = 3.' },
+  { value: 'signals-cattaneo-gddf-tem', label: 'Signals: Cattaneo-Vernotte G-DDF-TEM (welding_3d.rs)', description: 'Couples hyperbolic Cattaneo-Vernotte thermal flux relaxation with DDF tensor-Gaussian mobility from CoupledThermoMagneticReactorSim (welding_3d.rs).' }
 ];
 
 export const RAIL_HEAT_CONSTRAINTS = Object.freeze([
@@ -396,7 +397,7 @@ export function stepRailHeatState(state, elapsedSeconds, configuration = {}) {
   const maxDiffusionStep = 0.42 * dx * dx / diffusivity;
   const waveSpeed = Math.sqrt(diffusivity / Math.max(1e-4, relaxationTime));
   const maxWaveStep = 0.42 * dx / waveSpeed;
-  const stableStep = Math.min(2.5, model === 'cattaneo' ? Math.min(maxDiffusionStep, maxWaveStep) : maxDiffusionStep);
+  const stableStep = Math.min(2.5, (model === 'cattaneo' || model === 'signals-cattaneo-gddf-tem') ? Math.min(maxDiffusionStep, maxWaveStep) : maxDiffusionStep);
   const substeps = Math.max(1, Math.min(240, Math.ceil(elapsedSeconds / stableStep)));
   const dt = elapsedSeconds / substeps;
   const temperatures = state.temperatures;
@@ -419,7 +420,7 @@ export function stepRailHeatState(state, elapsedSeconds, configuration = {}) {
       if (model === 'cattaneo') {
         const relaxationFraction = 1 - Math.exp(-dt / Math.max(1e-4, relaxationTime));
         state.heatFluxes[edge] += relaxationFraction * (fourierFlux - state.heatFluxes[edge]);
-      } else if (model === 'ddf') {
+      } else if (model === 'ddf' || model === 'signals-cattaneo-gddf-tem') {
         const edgeX = (edge + 0.5) * dx - state.length / 2;
         const tensorGaussianWeight = gaussianSplatters !== false
           ? normalizedTensorGaussian({
@@ -446,7 +447,13 @@ export function stepRailHeatState(state, elapsedSeconds, configuration = {}) {
           1 + deformationScale * tensorGaussianWeight * (0.16 * edgeExcess + 0.18 * (1 - mobility))
         );
         const metricConductivityScale = 1 / (edgeAxialStretch * edgeAxialStretch);
-        state.heatFluxes[edge] = fourierFlux * mobility * metricConductivityScale;
+        const targetFlux = fourierFlux * mobility * metricConductivityScale;
+        if (model === 'signals-cattaneo-gddf-tem') {
+          const relaxationFraction = 1 - Math.exp(-dt / Math.max(1e-4, relaxationTime));
+          state.heatFluxes[edge] += relaxationFraction * (targetFlux - state.heatFluxes[edge]);
+        } else {
+          state.heatFluxes[edge] = targetFlux;
+        }
       } else {
         state.heatFluxes[edge] = fourierFlux;
       }

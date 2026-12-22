@@ -6,7 +6,8 @@ const MU_0 = 1.25663706212e-6;
 
 export const HALBACH_ARRANGEMENT_OPTIONS = [
   { value: 'alternating', label: 'Standard alternating' },
-  { value: 'halbach', label: 'Halbach sequence' }
+  { value: 'halbach', label: 'Halbach sequence' },
+  { value: 'halbach-cylinder-3d', label: 'Signals: ReactorCylinderMagnetField (3D Halbach, √2 boost)' }
 ];
 
 export const DEFAULT_HALBACH_MOTOR_SETTINGS = Object.freeze({
@@ -72,7 +73,7 @@ export function sanitizeHalbachMotorSettings(value = {}) {
 }
 
 function magnetAngle(index, arrangement) {
-  if (arrangement === 'halbach') return index * Math.PI / 2;
+  if (arrangement === 'halbach' || arrangement === 'halbach-cylinder-3d') return index * Math.PI / 2;
   return index % 2 === 0 ? 0 : Math.PI;
 }
 
@@ -80,7 +81,8 @@ function calculateDipoleField(settings, x, y, z = 0) {
   let fieldX = 0;
   let fieldY = 0;
   let fieldZ = 0;
-  const moment = settings.magnetFluxT * settings.arraySpacingM ** 3;
+  const cylinderBoost = settings.arrangement === 'halbach-cylinder-3d' ? Math.SQRT2 : 1;
+  const moment = settings.magnetFluxT * cylinderBoost * settings.arraySpacingM ** 3;
   for (let index = 0; index < settings.magnetCount; index += 1) {
     const magnetX = (index - (settings.magnetCount - 1) / 2) * settings.arraySpacingM;
     const dx = x - magnetX;
