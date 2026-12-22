@@ -63,6 +63,21 @@ export const SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL = `
       float ddfSplatWeight = gaussianWeight * (0.25 + 0.75 * mobility);
       return vec4((grAcceleration + sqgCorrection) * ddfSplatScale, tangent * ddfSplatScale, viscosity, ddfSplatWeight);
     }
+    if (model > 8.5 && model < 9.5) {
+      float cRef = max(0.5, uSpeedLimit);
+      float ddfBeta = clamp(speed / cRef, 0.0, 0.99);
+      float ddfMobility = sqrt(1.0 - ddfBeta * ddfBeta);
+      float gammaPhi = 1.0 / max(ddfMobility, 0.01);
+      return vec4(grAcceleration * ddfMobility, 0.0, gammaPhi - 1.0, 0.0);
+    }
+    if (model >= 9.5) {
+      float cGr = max(1.0, uGravitySpeedOfLight);
+      float grBeta = clamp(speed / cGr, 0.0, 0.99);
+      bool isDdfTurner = abs(model - 12.0) < 0.25 || abs(model - 14.0) < 0.25 || abs(model - 16.0) < 0.25 || abs(model - 18.0) < 0.25 || abs(model - 20.0) < 0.25;
+      float ddfMobility = isDdfTurner ? sqrt(1.0 - grBeta * grBeta) : 1.0;
+      float effVisc = isDdfTurner ? (1.0 / max(ddfMobility, 0.01) - 1.0) : 0.0;
+      return vec4(grAcceleration * ddfMobility, 0.0, effVisc, 0.0);
+    }
     float geometryWeight = clamp(uGrassmannianPoleWeight, 0.0, 1.0);
     float radialMagnitude = length(radialDirection);
     vec3 radialAxis = radialMagnitude > 0.00000001 ? radialDirection / radialMagnitude : vec3(1.0, 0.0, 0.0);

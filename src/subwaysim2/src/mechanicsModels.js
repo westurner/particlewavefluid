@@ -347,7 +347,7 @@ export function evaluateFieldModel(model, state = {}, mechanics = DEFAULT_FIELD_
     const grAcceleration = evaluateRadialGeneralRelativity({ radius, speed, magnitude, grSpeedOfLight: settings.grSpeedOfLight });
     return {
       radialAcceleration: grAcceleration * mobility,
-      tangentialAcceleration: tangentialAcceleration * mobility,
+      tangentialAcceleration: 0,
       generalRelativityAcceleration: grAcceleration,
       gammaPhi,
       riverInflowSpeed,
@@ -380,7 +380,7 @@ export function evaluateFieldModel(model, state = {}, mechanics = DEFAULT_FIELD_
     const grAcceleration = evaluateRadialGeneralRelativity({ radius, speed, magnitude, grSpeedOfLight: settings.grSpeedOfLight });
     return {
       radialAcceleration: grAcceleration * scale,
-      tangentialAcceleration: tangentialAcceleration * scale,
+      tangentialAcceleration: 0,
       generalRelativityAcceleration: grAcceleration,
       turnerFactor,
       quantumPressure: 0,

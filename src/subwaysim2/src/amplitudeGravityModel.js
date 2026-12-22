@@ -10,6 +10,14 @@ export const AMPLITUDE_GRAVITY_MODES = [
   { value: 'gravituhedron', label: GRAVITY_MODEL_LIBRARY.gravituhedron.label }
 ];
 
+export const DIFFERENCE_REFERENCE_OPTIONS = Object.freeze([
+  Object.freeze({ value: 'none', label: 'Off' }),
+  Object.freeze({ value: 'newtonian', label: 'Show acceleration difference from Newtonian' }),
+  Object.freeze({ value: 'gr-1-5pn', label: 'Show acceleration difference from GR 1.5 PN' })
+]);
+
+const DIFFERENCE_REFERENCE_IDS = new Set(DIFFERENCE_REFERENCE_OPTIONS.map(({ value }) => value));
+
 export const DEFAULT_AMPLITUDE_GRAVITY = Object.freeze({
   mode: 'spin2-tree',
   cellGaps: [0.8, 1.1, 0.9],
@@ -37,6 +45,7 @@ export const DEFAULT_AMPLITUDE_GRAVITY = Object.freeze({
   grTensorGaussianWaist: 0.75,
   includeRotationalEffects: false,
   showDifference: false,
+  differenceReference: 'none',
   showStreamlines: false,
   streamlineLength: 9,
   streamlineColor: '#59dbe0',
@@ -108,7 +117,7 @@ function amplitudeFieldMechanics(settings) {
     quantumPressure: settings.quantumPressure,
     compressibility: settings.compressibility,
     dilatancy: settings.ddfStrength,
-    speedLimit: settings.ddfSpeedLimitMS,
+    speedLimit: settings.mode === 'signals-ddf' ? settings.grSpeedOfLight : settings.ddfSpeedLimitMS,
     baseViscosity: settings.ddfBaseViscosity,
     grSpeedOfLight: settings.grSpeedOfLight,
     tensorGaussianWaist: settings.tensorGaussianWaist,
@@ -149,7 +158,16 @@ export function sanitizeAmplitudeGravity(value = {}) {
     grSpeedOfLight: clamp(finiteOr(value.grSpeedOfLight, DEFAULT_AMPLITUDE_GRAVITY.grSpeedOfLight), 1, 1e9),
     grTensorGaussianWaist: positive(value.grTensorGaussianWaist, DEFAULT_AMPLITUDE_GRAVITY.grTensorGaussianWaist),
     includeRotationalEffects: Boolean(value.includeRotationalEffects),
-    showDifference: Boolean(value.showDifference),
+    ...(() => {
+      const explicitRef = DIFFERENCE_REFERENCE_IDS.has(value.differenceReference)
+        ? value.differenceReference
+        : null;
+      const differenceReference = explicitRef ?? (value.showDifference ? 'newtonian' : DEFAULT_AMPLITUDE_GRAVITY.differenceReference);
+      return {
+        differenceReference,
+        showDifference: differenceReference !== 'none'
+      };
+    })(),
     showStreamlines: Boolean(value.showStreamlines),
     streamlineLength: clamp(finiteOr(value.streamlineLength, DEFAULT_AMPLITUDE_GRAVITY.streamlineLength), 1, 24),
     streamlineColor: typeof value.streamlineColor === 'string' && /^#[\da-f]{6}$/i.test(value.streamlineColor)
@@ -375,6 +393,65 @@ export function evaluateAmplitudeChannels({
     tensorGaussian: fieldResponse?.tensorGaussian ?? ddfResponse?.splatWeight ?? geometricResponse?.splatWeight ?? 0,
     relativeDifference: spin2Tree === 0 ? 0 : Math.hypot(selectedKernel - spin2Tree, selectedTangentialKernel) / Math.abs(spin2Tree)
   };
+}
+
+/**
+ * Pairwise GR 1PN + 1.5PN Kidder (1995) spin-orbit reference accelerations for the
+ * "Show acceleration difference from GR 1.5 PN" overlay in AmplitudeGravitySim.
+ */
+export function evaluateNBodyGr15PnReference(bodies, configuration = DEFAULT_AMPLITUDE_GRAVITY) {
+  const settings = sanitizeAmplitudeGravity({
+    ...configuration,
+    mode: 'general-relativity',
+    includeRotationalEffects: true
+  });
+  return evaluateGeneralRelativityNBody(bodies, settings);
+}
+
+/**
+ * Quantitative model-comparison scorer ranking gravity models against the
+ * pairwise GR 1PN + 1.5PN Kidder (1995) spin-orbit reference across real N-body states.
+ * Returns entries sorted best-first by `maxRelativeError`.
+ */
+export function scoreGravityModelsAgainstGr15Pn(bodies, modelIds = [], configuration = DEFAULT_AMPLITUDE_GRAVITY) {
+  const reference = evaluateNBodyGr15PnReference(bodies, configuration);
+  const candidates = modelIds.length > 0
+    ? modelIds
+    : ['general-relativity', 'newtonian', 'signals-ddf', ...TURNER_GRAVITY_MODEL_OPTIONS.map(({ value }) => value)];
+
+  return candidates.map((mode) => {
+    const out = evaluateNBodyAmplitudeGravity(bodies, { ...configuration, mode });
+    let maxRelativeError = 0;
+    let sumSq = 0;
+    let count = 0;
+    let worstBody = null;
+    for (let i = 0; i < bodies.length; i += 1) {
+      const refMag = Math.hypot(...reference.accelerations[i]);
+      if (refMag < 1e-18) continue;
+      const diff = Math.hypot(
+        out.accelerations[i][0] - reference.accelerations[i][0],
+        out.accelerations[i][1] - reference.accelerations[i][1],
+        out.accelerations[i][2] - reference.accelerations[i][2]
+      );
+      const rel = diff / refMag;
+      sumSq += rel * rel;
+      count += 1;
+      if (rel >= maxRelativeError) {
+        maxRelativeError = rel;
+        worstBody = bodies[i].name ?? `body-${i}`;
+      }
+    }
+    const rmsRelativeError = count > 0 ? Math.sqrt(sumSq / count) : 0;
+    const scoreLog10 = -Math.log10(Math.max(maxRelativeError, 1e-16));
+    return {
+      mode,
+      maxRelativeError,
+      rmsRelativeError,
+      worstBody,
+      scoreLog10,
+      forceResidualNorm: Math.hypot(...out.forceResidual)
+    };
+  }).sort((a, b) => a.maxRelativeError - b.maxRelativeError);
 }
 
 export function evaluateNBodyAmplitudeGravity(bodies, configuration = DEFAULT_AMPLITUDE_GRAVITY) {

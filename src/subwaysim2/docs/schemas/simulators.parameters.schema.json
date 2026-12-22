@@ -8283,6 +8283,12 @@
           "title": "Show Difference",
           "description": "Whether show difference is active."
         },
+        "differenceReference": {
+          "type": "string",
+          "default": "none",
+          "title": "Difference Reference",
+          "description": "The text value associated with difference reference."
+        },
         "showStreamlines": {
           "type": "boolean",
           "default": false,
@@ -8524,6 +8530,7 @@
         "grTensorGaussianWaist",
         "includeRotationalEffects",
         "showDifference",
+        "differenceReference",
         "showStreamlines",
         "streamlineLength",
         "streamlineColor",

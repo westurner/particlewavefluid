@@ -7,6 +7,7 @@ import {
   AMPLITUDE_GRAVITY_STREAMLINE_SEGMENTS,
   AMPLITUDE_GRAVITY_STREAMLINES_PER_BODY,
   AMPLITUDE_GRAVITY_MODES,
+  DIFFERENCE_REFERENCE_OPTIONS,
   calculateSystemInvariants,
   calculateWeakFieldObservables,
   compareSystemInvariants,
@@ -15,6 +16,7 @@ import {
   appendAmplitudeGravityPathSample,
   evaluateAmplitudeChannels,
   evaluateNBodyAmplitudeGravity,
+  evaluateNBodyGr15PnReference,
   integrateNBodyVelocityVerlet,
   sanitizeAmplitudeGravity,
   writeAmplitudeGravityPathSegments,
@@ -264,9 +266,16 @@ function NBodyField({ configuration, running, resetToken, initialBodies, onTelem
     const invariants = calculateSystemInvariants(bodies, selected.potential);
     if (!invariantBaselineRef.current) invariantBaselineRef.current = invariants;
     const invariantResiduals = compareSystemInvariants(invariants, invariantBaselineRef.current);
-    const reference = evaluateNBodyAmplitudeGravity(bodies, { ...configuration, mode: 'newtonian' });
-    const differences = compareModelVectors(reference.accelerations, selected.accelerations)
-      .map(({ relativeDifference }) => relativeDifference);
+    const diffRef = configuration.differenceReference ?? (configuration.showDifference ? 'newtonian' : 'none');
+    const differences = diffRef === 'none'
+      ? bodies.map(() => 0)
+      : compareModelVectors(
+        (diffRef === 'gr-1-5pn'
+          ? evaluateNBodyGr15PnReference(bodies, configuration)
+          : evaluateNBodyAmplitudeGravity(bodies, { ...configuration, mode: 'newtonian' })
+        ).accelerations,
+        selected.accelerations
+      ).map(({ relativeDifference }) => relativeDifference);
 
     if (running && frameDelta > 0) {
       const startYears = simulationYearsRef.current;
@@ -291,7 +300,7 @@ function NBodyField({ configuration, running, resetToken, initialBodies, onTelem
       if (halo) {
         const scale = 1.25 + Math.min(2.5, differences[index] * 5);
         halo.scale.setScalar(scale);
-        halo.visible = configuration.showDifference && index > 0;
+        halo.visible = diffRef !== 'none' && index > 0;
       }
     });
 
@@ -796,7 +805,13 @@ export default function AmplitudeGravitySim({ onBack }) {
         <ParamSelect className="amplitude-select" label="Gravity model" value={settings.mode} options={AMPLITUDE_GRAVITY_MODES} onChange={(mode) => update({ mode })} />
         <label className="amplitude-toggle"><input type="checkbox" checked={settings.includeRotationalEffects} onChange={(event) => update({ includeRotationalEffects: event.target.checked })} /><span>Include sourced J2 and GR spin corrections</span></label>
         {settings.includeRotationalEffects && <p className="amplitude-note">J2 acts in every N-body mode when cataloged. Spin-orbit and spin-spin terms act only in GR modes; spin axes are fixed, and noncataloged J2 values remain off.</p>}
-        <label className="amplitude-toggle"><input type="checkbox" checked={settings.showDifference} onChange={(event) => update({ showDifference: event.target.checked })} /><span>Show acceleration difference from Newtonian</span></label>
+        <ParamSelect
+          className="amplitude-select"
+          label="Acceleration difference overlay"
+          value={settings.differenceReference}
+          options={DIFFERENCE_REFERENCE_OPTIONS}
+          onChange={(differenceReference) => update({ differenceReference, showDifference: differenceReference !== 'none' })}
+        />
         <label className="amplitude-toggle"><input type="checkbox" checked={settings.showStreamlines} onChange={(event) => update({ showStreamlines: event.target.checked })} /><span>Show gravitational streamlines</span></label>
         <Slider label="Streamline length" value={settings.streamlineLength} min={1} max={24} step={0.1} onChange={(streamlineLength) => update({ streamlineLength })} />
         <label className="amplitude-toggle"><input type="checkbox" checked={settings.showAttractorPaths} onChange={(event) => update({ showAttractorPaths: event.target.checked })} /><span>Show attractor paths</span></label>

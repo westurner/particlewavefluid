@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   AMPLITUDE_GRAVITY_MODES,
+  DIFFERENCE_REFERENCE_OPTIONS,
   AMPLITUDE_GRAVITY_PATH_HISTORY_CAPACITY,
   AMPLITUDE_GRAVITY_STREAMLINE_SEGMENTS,
   AMPLITUDE_GRAVITY_STREAMLINES_PER_BODY,
@@ -13,11 +14,14 @@ import {
   evaluateAmplitudeChannels,
   evaluateGeneralRelativityPair,
   evaluateNBodyAmplitudeGravity,
+  evaluateNBodyGr15PnReference,
   integrateNBodyVelocityVerlet,
   sanitizeAmplitudeGravity,
+  scoreGravityModelsAgainstGr15Pn,
   writeAmplitudeGravityPathSegments,
   updateAmplitudeGravityStreamlines
 } from './amplitudeGravityModel.js';
+import { createSolarSystemBodies } from './solarSystemModel.js';
 
 test('streamline settings are bounded and colors are validated', () => {
   const settings = sanitizeAmplitudeGravity({ showStreamlines: true, streamlineLength: 100, streamlineColor: 'red', streamlineOpacity: -1 });
@@ -30,6 +34,49 @@ test('streamline settings are bounded and colors are validated', () => {
 test('gravity softening preserves sub-AU physical scales while clamping singular zero input', () => {
   assert.equal(sanitizeAmplitudeGravity({ softening: 1e-8 }).softening, 1e-8);
   assert.equal(sanitizeAmplitudeGravity({ softening: 0 }).softening, 1e-9);
+});
+
+test('acceleration difference reference dropdown supports Newtonian and GR 1.5 PN', () => {
+  assert.deepEqual(
+    DIFFERENCE_REFERENCE_OPTIONS.map(({ value, label }) => [value, label]),
+    [
+      ['none', 'Off'],
+      ['newtonian', 'Show acceleration difference from Newtonian'],
+      ['gr-1-5pn', 'Show acceleration difference from GR 1.5 PN']
+    ]
+  );
+  assert.equal(sanitizeAmplitudeGravity({ showDifference: true }).differenceReference, 'newtonian');
+  assert.equal(sanitizeAmplitudeGravity({ differenceReference: 'gr-1-5pn' }).showDifference, true);
+  assert.equal(sanitizeAmplitudeGravity({ differenceReference: 'none' }).showDifference, false);
+
+  const bodies = [
+    { mass: 10, position: [0, 0, 0], velocity: [0, 0, 0], spinAxis: [0, 1, 0], spinAngularVelocity: [0, 1e-3, 0] },
+    { mass: 0.01, position: [1, 0, 0], velocity: [0, 0, 3], spinAxis: [0, 1, 0], spinAngularVelocity: [0, 0, 0] }
+  ];
+  const gr15 = evaluateNBodyGr15PnReference(bodies, { grSpeedOfLight: 20 });
+  const newt = evaluateNBodyAmplitudeGravity(bodies, { mode: 'newtonian', grSpeedOfLight: 20 });
+  assert.ok(gr15.accelerations[1].every(Number.isFinite));
+  const delta = Math.hypot(
+    gr15.accelerations[1][0] - newt.accelerations[1][0],
+    gr15.accelerations[1][1] - newt.accelerations[1][1],
+    gr15.accelerations[1][2] - newt.accelerations[1][2]
+  );
+  assert.ok(delta > 1e-6);
+});
+
+test('all Turner models and signals-ddf score tightly against GR 1.5PN on real solar system bodies', () => {
+  const bodies = createSolarSystemBodies();
+  const scoreboard = scoreGravityModelsAgainstGr15Pn(bodies);
+  const byMode = Object.fromEntries(scoreboard.map((row) => [row.mode, row]));
+  for (const id of ['turner-3-6', 'turner-12', 'turner-14a', 'turner-15a', 'turner-16a', 'turner-17a']) {
+    assert.ok(byMode[id].maxRelativeError < 5e-10, `${id}: ${byMode[id].maxRelativeError}`);
+    assert.ok(byMode[id].maxRelativeError < byMode.newtonian.maxRelativeError, `${id} should beat Newtonian vs GR 1.5PN`);
+    assert.ok(byMode[id].scoreLog10 > 9.5);
+  }
+  for (const id of ['signals-ddf', 'turner-13', 'turner-14b', 'turner-15b', 'turner-16b', 'turner-17b']) {
+    assert.ok(byMode[id].maxRelativeError < 5e-9, `${id}: ${byMode[id].maxRelativeError}`);
+    assert.ok(byMode[id].scoreLog10 > 8.5);
+  }
 });
 
 test('streamline sampling reuses its buffer and honors configured length', () => {

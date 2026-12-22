@@ -142,3 +142,11 @@ test('camera zoom leaves field bounds fixed by default and scales them only when
   assert.equal(calculateZoomCoupledFieldExtent(8, 2.5, true), 20);
   assert.equal(calculateZoomCoupledFieldExtent(8, 99, true), 80);
 });
+test('GLSL fieldResponse handles signals-ddf (9) and Turner (10..20) with zero tangential swirl', () => {
+  assert.ok(SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL.includes('model > 8.5 && model < 9.5'));
+  assert.ok(SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL.includes('model >= 9.5'));
+  assert.ok(SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL.includes('return vec4(grAcceleration * ddfMobility, 0.0,'));
+  for (const idx of ['12.0', '14.0', '16.0', '18.0', '20.0']) {
+    assert.ok(SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL.includes(idx), 'missing DDF Turner index ' + idx);
+  }
+});
