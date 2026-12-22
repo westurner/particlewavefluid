@@ -3290,6 +3290,18 @@
               "x-step": 0.005,
               "title": "Field Mechanics Geometry Spin Coupling",
               "description": "Numeric value for field mechanics geometry spin coupling."
+            },
+            "turnerAlphaQg": {
+              "type": "number",
+              "default": 0,
+              "title": "Field Mechanics Turner Alpha QG",
+              "description": "Effective dimensionless quantum-gravity coupling (E/M_Pl)². Defaults to 0 so planetary orbits match GR 1PN identically; raise to explore UV transfer deviations."
+            },
+            "turnerKappaIr": {
+              "type": "number",
+              "default": 0,
+              "title": "Field Mechanics Turner Kappa IR",
+              "description": "Dimensionless IR screening exponent r/L_IR for Turner 16a/16b/17a/17b. Defaults to 0 at planetary scale; raise to explore horizon-scale Yukawa screening."
             }
           },
           "required": [
@@ -3309,7 +3321,9 @@
             "grassmannianPoleWeight",
             "geometryCoupling",
             "spinPhaseCoupling",
-            "geometrySpinCoupling"
+            "geometrySpinCoupling",
+            "turnerAlphaQg",
+            "turnerKappaIr"
           ],
           "additionalProperties": false,
           "title": "Field Mechanics",
@@ -4469,6 +4483,18 @@
               "x-step": 0.005,
               "title": "Field Mechanics Geometry Spin Coupling",
               "description": "Numeric value for field mechanics geometry spin coupling."
+            },
+            "turnerAlphaQg": {
+              "type": "number",
+              "default": 0,
+              "title": "Field Mechanics Turner Alpha QG",
+              "description": "Effective dimensionless quantum-gravity coupling (E/M_Pl)². Defaults to 0 so planetary orbits match GR 1PN identically; raise to explore UV transfer deviations."
+            },
+            "turnerKappaIr": {
+              "type": "number",
+              "default": 0,
+              "title": "Field Mechanics Turner Kappa IR",
+              "description": "Dimensionless IR screening exponent r/L_IR for Turner 16a/16b/17a/17b. Defaults to 0 at planetary scale; raise to explore horizon-scale Yukawa screening."
             }
           },
           "required": [
@@ -4488,7 +4514,9 @@
             "grassmannianPoleWeight",
             "geometryCoupling",
             "spinPhaseCoupling",
-            "geometrySpinCoupling"
+            "geometrySpinCoupling",
+            "turnerAlphaQg",
+            "turnerKappaIr"
           ],
           "additionalProperties": false,
           "title": "Field Mechanics",
@@ -5648,6 +5676,18 @@
               "x-step": 0.005,
               "title": "Field Mechanics Geometry Spin Coupling",
               "description": "Numeric value for field mechanics geometry spin coupling."
+            },
+            "turnerAlphaQg": {
+              "type": "number",
+              "default": 0,
+              "title": "Field Mechanics Turner Alpha QG",
+              "description": "Effective dimensionless quantum-gravity coupling (E/M_Pl)². Defaults to 0 so planetary orbits match GR 1PN identically; raise to explore UV transfer deviations."
+            },
+            "turnerKappaIr": {
+              "type": "number",
+              "default": 0,
+              "title": "Field Mechanics Turner Kappa IR",
+              "description": "Dimensionless IR screening exponent r/L_IR for Turner 16a/16b/17a/17b. Defaults to 0 at planetary scale; raise to explore horizon-scale Yukawa screening."
             }
           },
           "required": [
@@ -5667,7 +5707,9 @@
             "grassmannianPoleWeight",
             "geometryCoupling",
             "spinPhaseCoupling",
-            "geometrySpinCoupling"
+            "geometrySpinCoupling",
+            "turnerAlphaQg",
+            "turnerKappaIr"
           ],
           "additionalProperties": false,
           "title": "Field Mechanics",
@@ -8139,6 +8181,18 @@
           "title": "Geometry Spin Coupling",
           "description": "Numeric value for geometry spin coupling."
         },
+        "turnerAlphaQg": {
+          "type": "number",
+          "default": 0,
+          "title": "Turner Alpha QG",
+          "description": "Numeric value for turner alpha qg."
+        },
+        "turnerKappaIr": {
+          "type": "number",
+          "default": 0,
+          "title": "Turner Kappa IR",
+          "description": "Numeric value for turner kappa ir."
+        },
         "fieldSpinStrength": {
           "type": "number",
           "default": 0.02,
@@ -8457,6 +8511,8 @@
         "grassmannianPoleWeight",
         "spinPhaseCoupling",
         "geometrySpinCoupling",
+        "turnerAlphaQg",
+        "turnerKappaIr",
         "fieldSpinStrength",
         "ddfStrength",
         "ddfSpeedLimitMS",
@@ -9608,6 +9664,18 @@
               "default": 0.1,
               "title": "Field Mechanics Geometry Spin Coupling",
               "description": "Numeric value for field mechanics geometry spin coupling."
+            },
+            "turnerAlphaQg": {
+              "type": "number",
+              "default": 0,
+              "title": "Field Mechanics Turner Alpha QG",
+              "description": "Effective dimensionless quantum-gravity coupling (E/M_Pl)². Defaults to 0 so planetary orbits match GR 1PN identically; raise to explore UV transfer deviations."
+            },
+            "turnerKappaIr": {
+              "type": "number",
+              "default": 0,
+              "title": "Field Mechanics Turner Kappa IR",
+              "description": "Dimensionless IR screening exponent r/L_IR for Turner 16a/16b/17a/17b. Defaults to 0 at planetary scale; raise to explore horizon-scale Yukawa screening."
             }
           },
           "required": [
@@ -9627,7 +9695,9 @@
             "grassmannianPoleWeight",
             "geometryCoupling",
             "spinPhaseCoupling",
-            "geometrySpinCoupling"
+            "geometrySpinCoupling",
+            "turnerAlphaQg",
+            "turnerKappaIr"
           ],
           "additionalProperties": false,
           "title": "Field Mechanics",

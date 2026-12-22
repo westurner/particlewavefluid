@@ -54,6 +54,19 @@ test('Signals.DDF and all 11 Turner models evaluate inside shared FIELD_MODEL_OP
   assert.equal(m17a.activeRadiationEta, 1);
   assert.ok(m17b.ddfMobility > 0 && m17b.ddfMobility <= 1);
   assert.equal(m17b.activeRadiationEta, 0);
+
+  // Physical planetary-orbit limit: even with exploratory geometryCoupling = 0.15,
+  // all 11 Turner models match GR 1PN when turnerAlphaQg = 0 and turnerKappaIr = 0.
+  const earthState = { radius: 1.0, speed: 6.2831853, magnitude: 39.4784176, rotation: 0 };
+  const grEarthMech = { ...DEFAULT_FIELD_MECHANICS, grSpeedOfLight: 63241.077, geometryCoupling: 0.15 };
+  for (const id of ['turner-3-6', 'turner-12', 'turner-13', 'turner-14a', 'turner-14b', 'turner-15a', 'turner-15b', 'turner-16a', 'turner-16b', 'turner-17a', 'turner-17b']) {
+    const out = evaluateFieldModel(id, earthState, grEarthMech);
+    const relErr = Math.abs(out.radialAcceleration - out.generalRelativityAcceleration) / Math.abs(out.generalRelativityAcceleration);
+    assert.ok(relErr < 1e-7, `${id} deviated from GR 1PN at 1 AU: relErr=${relErr}`);
+    assert.match(FIELD_MODEL_DETAILS[id].description, /GR 1PN planetary orbits/i);
+  }
+  const m17aUv = evaluateFieldModel('turner-17a', earthState, { ...grEarthMech, turnerAlphaQg: 0.05 });
+  assert.ok(m17aUv.turnerFactor > 1.05);
 });
 
 test('mechanics parameter dependencies expose only inputs consumed by each active model', () => {

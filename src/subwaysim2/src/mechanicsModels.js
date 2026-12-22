@@ -76,8 +76,8 @@ export const FIELD_MODEL_DETAILS = Object.freeze({
   },
   'signals-ddf': {
     status: 'Lean-verified Signals.DDF constitutive model',
-    description: 'Implements actual Signals.DDF MovingSheath Lorentz jamming γ_φ(v) = (1 - v²/c²)^(-1/2), RiverExterior Painlevé-Gullstrand inflow v_φ = -√(2GM/r), acoustic horizon r_H = 2GM/c², and ActiveRadiationSourcing discriminator η_act^γ = 0.',
-    equation: 'a_r = -(GM/r²)·√(1 - v²/c²), r_H = 2GM/c², η_act^γ = 0',
+    description: 'Implements actual Signals.DDF MovingSheath Lorentz jamming γ_φ(v) = (1 - v²/c²)^(-1/2), RiverExterior Painlevé-Gullstrand inflow v_φ = -√(2GM/r), acoustic horizon r_H = 2GM/c², and ActiveRadiationSourcing discriminator η_act^γ = 0. Uses speedLimit as the fluid acoustic speed c (lower than grSpeedOfLight for visible jamming).',
+    equation: 'a_r = a_GR,1PN · √(1 - v²/c²), r_H = 2GM/c², η_act^γ = 0',
     solver: SHARED_FIELD_SOLVER_DESCRIPTION
   },
   ...Object.fromEntries(
@@ -85,10 +85,10 @@ export const FIELD_MODEL_DETAILS = Object.freeze({
       m.value,
       {
         status: `Signals.QuantumGravitySufficiency (score ${m.score}/10)`,
-        description: m.desc,
+        description: `${m.desc} Reproduces GR 1PN planetary orbits exactly when UV coupling turnerAlphaQg = 0 and IR screening turnerKappaIr = 0 (physical planetary limit (E/M_Pl)² ≈ 0, r/L_IR ≈ 0).${m.hasDdf ? ' Applies relativistic DDF jamming via grSpeedOfLight (η_act^γ = 0).' : ' Active-radiation branch (η_act^γ = 1).'}`,
         equation: m.value.startsWith('turner-17')
-          ? 'F_17(α; c_2) = (1 + (41/(10π))α) / (1 + c_2 α²)' + (m.hasDdf ? ' × m_DDF' : '')
-          : 'Spin-2 EFT × Turner transfer factor' + (m.hasDdf ? ' × m_DDF' : ''),
+          ? 'a_r = a_GR,1PN · [(1 + (41/(10π))α_QG)/(1 + α_QG²)] · e^(-κ_IR)' + (m.hasDdf ? ' · √(1 - v²/c_GR²)' : '')
+          : 'a_r = a_GR,1PN · F_Turner(α_QG, κ_IR)' + (m.hasDdf ? ' · √(1 - v²/c_GR²)' : ''),
         solver: SHARED_FIELD_SOLVER_DESCRIPTION
       }
     ])
@@ -107,7 +107,9 @@ export const FIELD_MECHANICS_PARAMETER_FIELDS = Object.freeze({
   grassmannianPoleWeight: { label: 'Positive-cell pole weight', min: 0, max: 1, step: 0.01 },
   geometryCoupling: { label: 'Amplituhedron acceleration coupling', min: 0, max: 0.25, step: 0.005 },
   spinPhaseCoupling: { label: 'SQG phase/vorticity spin coupling', min: 0, max: 1, step: 0.01, description: 'Strength of the bounded spin-axis projection of phase-gradient and vorticity alignment in the SQG response.' },
-  geometrySpinCoupling: { label: 'Gr(2,4) spin-axis coupling', min: 0, max: 0.25, step: 0.005 }
+  geometrySpinCoupling: { label: 'Gr(2,4) spin-axis coupling', min: 0, max: 0.25, step: 0.005 },
+  turnerAlphaQg: { label: 'Turner UV coupling α_QG', min: 0, max: 1, step: 0.001, description: 'Effective dimensionless quantum-gravity coupling (E/M_Pl)². Defaults to 0 so planetary orbits match GR 1PN identically; raise to explore UV transfer deviations.' },
+  turnerKappaIr: { label: 'Turner IR screening κ_IR', min: 0, max: 1, step: 0.001, description: 'Dimensionless IR screening exponent r/L_IR for Turner 16a/16b/17a/17b. Defaults to 0 at planetary scale; raise to explore horizon-scale Yukawa screening.' }
 });
 
 export const FIELD_MODEL_PARAMETER_DEPENDENCIES = Object.freeze({
@@ -120,13 +122,13 @@ export const FIELD_MODEL_PARAMETER_DEPENDENCIES = Object.freeze({
   ddf: ['coreRadius', 'compressibility', 'quantumPressure', 'grSpeedOfLight', 'baseViscosity', 'dilatancy', 'speedLimit', 'spinPhaseCoupling'],
   'ddf-tensor-gaussian': ['coreRadius', 'compressibility', 'quantumPressure', 'grSpeedOfLight', 'baseViscosity', 'dilatancy', 'speedLimit', 'tensorGaussianWaist', 'spinPhaseCoupling'],
   'grassmannian-amplituhedron': ['tensorGaussianWaist', 'grassmannianPoleWeight', 'geometryCoupling', 'geometrySpinCoupling'],
-  'signals-ddf': ['coreRadius', 'speedLimit', 'grSpeedOfLight', 'baseViscosity', 'dilatancy'],
+  'signals-ddf': ['coreRadius', 'speedLimit', 'grSpeedOfLight'],
   ...Object.fromEntries(
     TURNER_GRAVITY_MODEL_OPTIONS.map((m) => [
       m.value,
-      m.hasDdf
-        ? ['coreRadius', 'speedLimit', 'grSpeedOfLight', 'baseViscosity', 'dilatancy', 'geometryCoupling']
-        : ['coreRadius', 'grSpeedOfLight', 'geometryCoupling']
+      m.value.startsWith('turner-16') || m.value.startsWith('turner-17')
+        ? ['grSpeedOfLight', 'turnerAlphaQg', 'turnerKappaIr']
+        : ['grSpeedOfLight', 'turnerAlphaQg']
     ])
   )
 });
@@ -169,7 +171,9 @@ export const DEFAULT_FIELD_MECHANICS = Object.freeze({
   grassmannianPoleWeight: 0.72,
   geometryCoupling: 0.15,
   spinPhaseCoupling: 0.15,
-  geometrySpinCoupling: 0.1
+  geometrySpinCoupling: 0.1,
+  turnerAlphaQg: 0,
+  turnerKappaIr: 0
 });
 
 const MODEL_IDS = new Set(FIELD_MODEL_OPTIONS.map(({ value }) => value));
@@ -200,7 +204,9 @@ export function sanitizeFieldMechanics(value = {}, defaults = DEFAULT_FIELD_MECH
     grassmannianPoleWeight: clamp(finiteOr(value.grassmannianPoleWeight, defaults.grassmannianPoleWeight), 0, 1),
     geometryCoupling: clamp(finiteOr(value.geometryCoupling, defaults.geometryCoupling), 0, 0.25),
     spinPhaseCoupling: clamp(finiteOr(value.spinPhaseCoupling, defaults.spinPhaseCoupling), 0, 1),
-    geometrySpinCoupling: clamp(finiteOr(value.geometrySpinCoupling, defaults.geometrySpinCoupling), 0, 0.25)
+    geometrySpinCoupling: clamp(finiteOr(value.geometrySpinCoupling, defaults.geometrySpinCoupling), 0, 0.25),
+    turnerAlphaQg: clamp(finiteOr(value.turnerAlphaQg, defaults.turnerAlphaQg), 0, 10),
+    turnerKappaIr: clamp(finiteOr(value.turnerKappaIr, defaults.turnerKappaIr), 0, 10)
   };
 }
 
@@ -360,12 +366,16 @@ export function evaluateFieldModel(model, state = {}, mechanics = DEFAULT_FIELD_
 
   if (TURNER_GRAVITY_MODEL_IDS.has(model)) {
     const spec = TURNER_GRAVITY_MODEL_OPTIONS.find(({ value }) => value === model);
-    const alphaQg = settings.geometryCoupling / Math.max(radius, 0.05);
-    const kappaIr = radius / Math.max(settings.tensorGaussianWaist * 10, 1);
+    // Physical planetary limit: turnerAlphaQg = (E/M_Pl)^2 = 0 and turnerKappaIr = r/L_IR = 0
+    // reproduce GR 1PN identically; never substitute exploratory geometryCoupling/correctionRange.
+    const alphaQg = settings.turnerAlphaQg;
+    const kappaIr = settings.turnerKappaIr;
     const turnerFactor = evaluateTurnerGravityFactor(model, alphaQg, 1.0, kappaIr);
-    const ddfMobility = spec?.hasDdf
-      ? calculateDdfMobility({ radiusM: radius, speedMS: speed, coreRadiusM: settings.coreRadius, speedLimitMS: settings.speedLimit, dilatancy: settings.dilatancy, baseViscosity: settings.baseViscosity })
-      : 1;
+    // Relativistic DDF jamming uses grSpeedOfLight (NOT non-relativistic fluid speedLimit = 8)
+    // so planetary orbits (e.g. Earth v ≈ 6.28 AU/yr << c_GR ≈ 63,241 AU/yr) match GR 1PN.
+    const cGr = Math.max(1, settings.grSpeedOfLight);
+    const beta = Math.min(0.99, speed / cGr);
+    const ddfMobility = spec?.hasDdf ? Math.sqrt(1 - beta * beta) : 1;
     const scale = turnerFactor * ddfMobility;
     const grAcceleration = evaluateRadialGeneralRelativity({ radius, speed, magnitude, grSpeedOfLight: settings.grSpeedOfLight });
     return {

@@ -559,7 +559,9 @@
       "grassmannianPoleWeight": 0.72,
       "geometryCoupling": 0.15,
       "spinPhaseCoupling": 0.15,
-      "geometrySpinCoupling": 0.1
+      "geometrySpinCoupling": 0.1,
+      "turnerAlphaQg": 0,
+      "turnerKappaIr": 0
     },
     "attractors": [
       {
@@ -749,7 +751,9 @@
       "grassmannianPoleWeight": 0.72,
       "geometryCoupling": 0.15,
       "spinPhaseCoupling": 0.15,
-      "geometrySpinCoupling": 0.1
+      "geometrySpinCoupling": 0.1,
+      "turnerAlphaQg": 0,
+      "turnerKappaIr": 0
     },
     "attractors": [
       {
@@ -939,7 +943,9 @@
       "grassmannianPoleWeight": 0.72,
       "geometryCoupling": 0.15,
       "spinPhaseCoupling": 0.15,
-      "geometrySpinCoupling": 0.1
+      "geometrySpinCoupling": 0.1,
+      "turnerAlphaQg": 0,
+      "turnerKappaIr": 0
     },
     "attractors": [
       {
@@ -1300,6 +1306,8 @@
     "grassmannianPoleWeight": 0.72,
     "spinPhaseCoupling": 0.15,
     "geometrySpinCoupling": 0.1,
+    "turnerAlphaQg": 0,
+    "turnerKappaIr": 0,
     "fieldSpinStrength": 0.02,
     "ddfStrength": 0.5,
     "ddfSpeedLimitMS": 8,
@@ -1458,7 +1466,9 @@
       "grassmannianPoleWeight": 0.72,
       "geometryCoupling": 0.15,
       "spinPhaseCoupling": 0.15,
-      "geometrySpinCoupling": 0.1
+      "geometrySpinCoupling": 0.1,
+      "turnerAlphaQg": 0,
+      "turnerKappaIr": 0
     }
   },
   "quantumcircuitsim": {
