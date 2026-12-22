@@ -267,7 +267,8 @@
           "enum": [
             "baseline",
             "hbn-farnesane",
-            "ddf"
+            "ddf",
+            "dual-schubert-ns"
           ],
           "title": "Constitutive Model",
           "description": "The selected constitutive model option."
@@ -3121,7 +3122,19 @@
                 "sqg-tensor-gaussian",
                 "ddf",
                 "ddf-tensor-gaussian",
-                "grassmannian-amplituhedron"
+                "grassmannian-amplituhedron",
+                "signals-ddf",
+                "turner-3-6",
+                "turner-12",
+                "turner-13",
+                "turner-14a",
+                "turner-14b",
+                "turner-15a",
+                "turner-15b",
+                "turner-16a",
+                "turner-16b",
+                "turner-17a",
+                "turner-17b"
               ],
               "title": "Field Mechanics Model",
               "description": "The selected field mechanics model option."
@@ -3144,7 +3157,19 @@
                 "sqg-tensor-gaussian",
                 "ddf",
                 "ddf-tensor-gaussian",
-                "grassmannian-amplituhedron"
+                "grassmannian-amplituhedron",
+                "signals-ddf",
+                "turner-3-6",
+                "turner-12",
+                "turner-13",
+                "turner-14a",
+                "turner-14b",
+                "turner-15a",
+                "turner-15b",
+                "turner-16a",
+                "turner-16b",
+                "turner-17a",
+                "turner-17b"
               ],
               "title": "Field Mechanics Comparison Model",
               "description": "The selected field mechanics comparison model option."
@@ -4276,7 +4301,19 @@
                 "sqg-tensor-gaussian",
                 "ddf",
                 "ddf-tensor-gaussian",
-                "grassmannian-amplituhedron"
+                "grassmannian-amplituhedron",
+                "signals-ddf",
+                "turner-3-6",
+                "turner-12",
+                "turner-13",
+                "turner-14a",
+                "turner-14b",
+                "turner-15a",
+                "turner-15b",
+                "turner-16a",
+                "turner-16b",
+                "turner-17a",
+                "turner-17b"
               ],
               "title": "Field Mechanics Model",
               "description": "The selected field mechanics model option."
@@ -4299,7 +4336,19 @@
                 "sqg-tensor-gaussian",
                 "ddf",
                 "ddf-tensor-gaussian",
-                "grassmannian-amplituhedron"
+                "grassmannian-amplituhedron",
+                "signals-ddf",
+                "turner-3-6",
+                "turner-12",
+                "turner-13",
+                "turner-14a",
+                "turner-14b",
+                "turner-15a",
+                "turner-15b",
+                "turner-16a",
+                "turner-16b",
+                "turner-17a",
+                "turner-17b"
               ],
               "title": "Field Mechanics Comparison Model",
               "description": "The selected field mechanics comparison model option."
@@ -5431,7 +5480,19 @@
                 "sqg-tensor-gaussian",
                 "ddf",
                 "ddf-tensor-gaussian",
-                "grassmannian-amplituhedron"
+                "grassmannian-amplituhedron",
+                "signals-ddf",
+                "turner-3-6",
+                "turner-12",
+                "turner-13",
+                "turner-14a",
+                "turner-14b",
+                "turner-15a",
+                "turner-15b",
+                "turner-16a",
+                "turner-16b",
+                "turner-17a",
+                "turner-17b"
               ],
               "title": "Field Mechanics Model",
               "description": "The selected field mechanics model option."
@@ -5454,7 +5515,19 @@
                 "sqg-tensor-gaussian",
                 "ddf",
                 "ddf-tensor-gaussian",
-                "grassmannian-amplituhedron"
+                "grassmannian-amplituhedron",
+                "signals-ddf",
+                "turner-3-6",
+                "turner-12",
+                "turner-13",
+                "turner-14a",
+                "turner-14b",
+                "turner-15a",
+                "turner-15b",
+                "turner-16a",
+                "turner-16b",
+                "turner-17a",
+                "turner-17b"
               ],
               "title": "Field Mechanics Comparison Model",
               "description": "The selected field mechanics comparison model option."
@@ -6153,7 +6226,10 @@
             "argonMhdIonAcoustic",
             "argonMhdAxialQGrid",
             "argonMhdRotatingQGrid",
-            "argonMhdNozzleQGrid"
+            "argonMhdNozzleQGrid",
+            "signalsFusionFrc3d",
+            "signalsFusionTokamak3d",
+            "signalsFusionMirror3d"
           ],
           "title": "Configuration",
           "description": "The selected configuration option."
@@ -7933,6 +8009,18 @@
             "ddf",
             "ddf-tensor-gaussian",
             "grassmannian-amplituhedron",
+            "signals-ddf",
+            "turner-3-6",
+            "turner-12",
+            "turner-13",
+            "turner-14a",
+            "turner-14b",
+            "turner-15a",
+            "turner-15b",
+            "turner-16a",
+            "turner-16b",
+            "turner-17a",
+            "turner-17b",
             "general-relativity",
             "gr-normed-tensor-gaussian",
             "spin2-tree",
@@ -8209,7 +8297,7 @@
         },
         "ephemerisDate": {
           "type": "string",
-          "default": "2026-12-09",
+          "default": "2026-12-22",
           "title": "Ephemeris Date",
           "description": "The text value associated with ephemeris date."
         },
@@ -8572,7 +8660,8 @@
             "rotation",
             "source",
             "sink",
-            "double-gyre"
+            "double-gyre",
+            "dual-schubert-qfim"
           ],
           "title": "Flow",
           "description": "The selected flow option."
@@ -8677,7 +8766,8 @@
             "clean",
             "phase-slip",
             "fracture",
-            "coupled"
+            "coupled",
+            "murch-homodyne-lock"
           ],
           "title": "Preset",
           "description": "The selected preset option."
@@ -8911,7 +9001,9 @@
             "water",
             "glycol30",
             "user",
-            "hbnFarnesane"
+            "hbnFarnesane",
+            "gddfTemCattaneo",
+            "superHpbhCop"
           ],
           "title": "Fluid ID",
           "description": "The selected fluid id option."
@@ -9407,7 +9499,19 @@
                 "sqg-tensor-gaussian",
                 "ddf",
                 "ddf-tensor-gaussian",
-                "grassmannian-amplituhedron"
+                "grassmannian-amplituhedron",
+                "signals-ddf",
+                "turner-3-6",
+                "turner-12",
+                "turner-13",
+                "turner-14a",
+                "turner-14b",
+                "turner-15a",
+                "turner-15b",
+                "turner-16a",
+                "turner-16b",
+                "turner-17a",
+                "turner-17b"
               ],
               "title": "Field Mechanics Comparison Model",
               "description": "The selected field mechanics comparison model option."
@@ -9640,7 +9744,9 @@
           "default": "ideal",
           "enum": [
             "ideal",
-            "classical-detector"
+            "classical-detector",
+            "rust-fast-circuit",
+            "mna-ngspice-oracle"
           ],
           "title": "Simulation Model",
           "description": "The selected simulation model option."
@@ -9656,7 +9762,9 @@
           "default": "ideal",
           "enum": [
             "ideal",
-            "classical-detector"
+            "classical-detector",
+            "rust-fast-circuit",
+            "mna-ngspice-oracle"
           ],
           "title": "Comparison Reference",
           "description": "The selected comparison reference option."
@@ -10198,7 +10306,9 @@
             "controlled-oam-phase",
             "cnot",
             "cz",
-            "toffoli"
+            "toffoli",
+            "fredkin-cswap",
+            "all-optical-lif"
           ],
           "title": "Operator",
           "description": "The selected operator option."
@@ -11069,7 +11179,9 @@
             "lvh-hemp",
             "hybrid-lvh-lvcf",
             "recycled-polyolefin",
-            "basalt-geopolymer"
+            "basalt-geopolymer",
+            "d-vitrimer-cermet",
+            "fe16n2-magnet-tie"
           ],
           "title": "Material",
           "description": "The selected material option."
@@ -11634,7 +11746,8 @@
           "default": "halbach",
           "enum": [
             "alternating",
-            "halbach"
+            "halbach",
+            "halbach-cylinder-3d"
           ],
           "title": "Arrangement",
           "description": "The selected arrangement option."
@@ -11998,7 +12111,8 @@
           "enum": [
             "classical",
             "ddf",
-            "grassmannian"
+            "grassmannian",
+            "wakefield-3d-qfim"
           ],
           "title": "Operator",
           "description": "The selected operator option."

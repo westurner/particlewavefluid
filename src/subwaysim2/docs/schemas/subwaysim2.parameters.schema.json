@@ -263,7 +263,8 @@
       "enum": [
         "baseline",
         "hbn-farnesane",
-        "ddf"
+        "ddf",
+        "dual-schubert-ns"
       ],
       "title": "Constitutive Model",
       "description": "The selected constitutive model option."
