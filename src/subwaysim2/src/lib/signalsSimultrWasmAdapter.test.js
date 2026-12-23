@@ -12,7 +12,9 @@ import {
   evaluateQuadraticIrScreening,
   evaluateSignalsModelForSimulator,
   evaluateTurnerModel17Transfer,
-  getTurnerModel17BranchMetadata
+  evaluateTurnerModel18AuditViaWasm,
+  getTurnerModel17BranchMetadata,
+  isSwirlModeAdmissibleViaWasm
 } from './signalsSimultrWasmAdapter.js';
 
 const SIMULATORS_DEFAULTS = JSON.parse(
@@ -92,8 +94,8 @@ test('SIGNALS_MODEL_OPTIONS_BY_SIMULATOR covers all 19 simulators and includes T
     const opts = SIGNALS_MODEL_OPTIONS_BY_SIMULATOR[key];
     assert.ok(Array.isArray(opts) && opts.length >= 1, `missing model dropdown options for ${key}`);
   }
-  assert.equal(TURNER_GRAVITY_MODEL_OPTIONS.length, 11);
-  assert.equal(SIGNALS_MODEL_OPTIONS_BY_SIMULATOR.amplitudegravitysim.length, 13);
+  assert.equal(TURNER_GRAVITY_MODEL_OPTIONS.length, 13);
+  assert.equal(SIGNALS_MODEL_OPTIONS_BY_SIMULATOR.amplitudegravitysim.length, 15);
   assert.ok(Math.abs(evaluateTurnerModel17UvTransfer(0.0, 1.0) - 1.0) < 1e-12);
   assert.ok(evaluateTurnerModel17UvTransfer(0.5, 1.0) > 1.0);
 });
@@ -123,13 +125,34 @@ test('Model 17a/17b blueprint eq-p1-g17-full, Dual-Schubert pairing, and Collins
   assert.ok(m17b.collinsEpsCeiling < 1.3e-12);
 });
 
-test('all 4 gravity/attractor simulators expose full Signals.DDF + Turner 17a/17b list in Local WASM dropdown', () => {
+test('all 4 gravity/attractor simulators expose full Signals.DDF + Turner 17a/17b/18a/18b list in Local WASM dropdown', () => {
   for (const simId of ['simpleattractorsim', 'amplitudegravitysim', 'sqgblackholesim', 'ddfblackholesim']) {
     const opts = SIGNALS_MODEL_OPTIONS_BY_SIMULATOR[simId].map((o) => o.value);
-    assert.ok(opts.length >= 13, `${simId} should expose >= 13 models, got ${opts.length}`);
+    assert.ok(opts.length >= 15, `${simId} should expose >= 15 models, got ${opts.length}`);
     assert.ok(opts.includes('normed-tensor-splat-3d'));
     assert.ok(opts.includes('signals-ddf'));
     assert.ok(opts.includes('turner-17a'));
     assert.ok(opts.includes('turner-17b'));
+    assert.ok(opts.includes('turner-18a'));
+    assert.ok(opts.includes('turner-18b'));
   }
+});
+
+test('Turner 18a/18b WASM adapter wrappers delegate cleanly and match fallback', () => {
+  const fb = evaluateTurnerModel18AuditViaWasm(null);
+  assert.equal(fb.backend, 'js-fallback');
+  assert.equal(fb.m18b_eta1_parity_zero, true);
+  assert.equal(fb.m18a_allows_plucker_vortex, false);
+  assert.equal(fb.m18b_allows_plucker_vortex, true);
+  assert.equal(isSwirlModeAdmissibleViaWasm(null, 'turner-18a', 'berry-gyro'), true);
+  assert.equal(isSwirlModeAdmissibleViaWasm(null, 'turner-18a', 'plucker-vortex'), false);
+  assert.equal(isSwirlModeAdmissibleViaWasm(null, 'turner-18b', 'dual-schubert-torque'), true);
+
+  const mockWasm = {
+    simultr_turner_model_18_audit_json: () => JSON.stringify({ m18b_eta1_parity_zero: true, m18a_allows_plucker_vortex: false, m18b_allows_plucker_vortex: true }),
+    simultr_admissible_swirl: (branch, mode) => branch === 'turner-18b' && mode === 'plucker-vortex',
+  };
+  assert.equal(evaluateTurnerModel18AuditViaWasm(mockWasm).m18b_allows_plucker_vortex, true);
+  assert.equal(isSwirlModeAdmissibleViaWasm(mockWasm, 'turner-18b', 'plucker-vortex'), true);
+  assert.equal(isSwirlModeAdmissibleViaWasm(mockWasm, 'turner-18a', 'plucker-vortex'), false);
 });

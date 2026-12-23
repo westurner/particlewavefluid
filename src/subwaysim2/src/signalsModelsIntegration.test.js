@@ -71,7 +71,7 @@ test('Signals.DDF MovingSheath jamming is monotone and reciprocal to mobility', 
   assert.ok(Math.abs(fast.gammaPhi * fast.mobility - 1) < 1e-12);
   assert.equal(slow.activeRadiationEta, 0);
   assert.equal(fast.activeRadiationEta, 0);
-  assert.equal(TURNER_GRAVITY_MODEL_OPTIONS.length, 11);
+  assert.equal(TURNER_GRAVITY_MODEL_OPTIONS.length, 13);
 });
 
 test('OAM Fredkin swaps encoded bits 1<->2 and all-optical-lif stays strictly unitary', () => {

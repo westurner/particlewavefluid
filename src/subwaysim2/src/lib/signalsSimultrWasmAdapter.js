@@ -17,7 +17,9 @@ export const TURNER_GRAVITY_MODEL_OPTIONS = Object.freeze([
   Object.freeze({ value: 'turner-16a', label: 'Turner 16a (Celestial IR Massless BMS)', score: 5, hasDdf: false, desc: 'Celestial IR-regularized massless BMS graviton branch.' }),
   Object.freeze({ value: 'turner-16b', label: 'Turner 16b (Celestial IR + DDF)', score: 3, hasDdf: true, desc: 'Celestial IR-regularized DDF branch (fails active-mass conservation).' }),
   Object.freeze({ value: 'turner-17a', label: 'Turner 17a (Covariant Nonlocal Twistor)', score: 6, hasDdf: false, desc: 'Primary covariant, pole-free Donoghue 41/(10π), ghost-free nonlocal twistor (no DDF).' }),
-  Object.freeze({ value: 'turner-17b', label: 'Turner 17b (Custodial Backreacted DDF)', score: 5, hasDdf: true, desc: 'Conditional preferred-frame backreacted custodial DDF analog (β_br = 1, |g|/c₀² ≤ 3e-15).' })
+  Object.freeze({ value: 'turner-17b', label: 'Turner 17b (Custodial Backreacted DDF)', score: 5, hasDdf: true, desc: 'Conditional preferred-frame backreacted custodial DDF analog (β_br = 1, |g|/c₀² ≤ 3e-15).' }),
+  Object.freeze({ value: 'turner-18a', label: 'Turner 18a (Nonlocal Twistor + Berry-Gyro Swirl)', score: 7, hasDdf: false, desc: 'Extends 17a with decoupled IR limit W_UV(γ,0)=1, tight (3/(γe))³ UV bound, and strictly work-free berry-gyro swirl only.' }),
+  Object.freeze({ value: 'turner-18b', label: 'Turner 18b (Custodial DDF + Vortex & Dual-Schubert)', score: 6, hasDdf: true, desc: 'Extends 17b (GW170817 |g|/c₀² ≤ 3e-15, α₁ ≤ 4.8e-14, α₂ ≤ 6.0e-15, η₁=0) with berry-gyro, Lamb–Oseen plucker-vortex, and conservative dual-schubert-torque.' })
 ]);
 
 export const TURNER_GRAVITY_MODEL_IDS = Object.freeze(
@@ -79,6 +81,35 @@ export function evaluateTurnerModel17Transfer(
  * mirroring `Signals.QuantumGravity.TwistorAnomalySplit` (`eq-b0-paired-cocycle`, `eq-17a2-sd-asd-dirac`)
  * and `Model17bCustodialSuppression` (`eq-b0-collins-barrier`).
  */
+export function evaluateTurnerModel18AuditViaWasm(wasmModule = null) {
+  if (wasmModule && typeof wasmModule.simultr_turner_model_18_audit_json === 'function') {
+    return JSON.parse(wasmModule.simultr_turner_model_18_audit_json());
+  }
+  return {
+    backend: 'js-fallback',
+    m18a_exp_form_factor_origin: 1.0,
+    m18a_donoghue_slope: DONOGHUE_ONE_LOOP_COEFF,
+    m18b_splitting_over_c0_sq: 6e-15,
+    m18b_ppn_alpha1_bound: 4.8e-14,
+    m18b_ppn_alpha2_bound: 6.0e-15,
+    m18b_eta1_parity_zero: true,
+    m18a_allows_plucker_vortex: false,
+    m18b_allows_plucker_vortex: true,
+  };
+}
+
+export function isSwirlModeAdmissibleViaWasm(wasmModule, branch, mode) {
+  if (wasmModule && typeof wasmModule.simultr_admissible_swirl === 'function') {
+    return Boolean(wasmModule.simultr_admissible_swirl(branch, mode));
+  }
+  if (mode === 'off') return true;
+  if (branch === 'model18a' || branch === 'turner-18a') return mode === 'berry-gyro';
+  if (branch === 'model18b' || branch === 'turner-18b') {
+    return mode === 'berry-gyro' || mode === 'plucker-vortex' || mode === 'dual-schubert-torque';
+  }
+  return false;
+}
+
 export function evaluateDualSchubertGr24Pairing({
   omegaSd = -1.0,
   omegaAsd = -1.0,
@@ -141,7 +172,7 @@ export function getTurnerModel17BranchMetadata(mode) {
 export function evaluateTurnerGravityFactor(mode, alphaQg = 0.05, c2 = 1.0, kappaIr = 0.0, sigmaDev = 0.0) {
   const a = Math.max(0.0, Number.isFinite(alphaQg) ? alphaQg : 0.05);
   const kIr = Math.max(0.0, Number.isFinite(kappaIr) ? kappaIr : 0.0);
-  if (mode === 'turner-17a' || mode === 'turner-17b') {
+  if (mode === 'turner-17a' || mode === 'turner-17b' || mode === 'turner-18a' || mode === 'turner-18b') {
     return evaluateTurnerModel17Transfer(sigmaDev, a, c2, kIr);
   }
   if (mode === 'turner-16a' || mode === 'turner-16b') {

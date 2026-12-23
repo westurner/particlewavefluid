@@ -86,7 +86,7 @@ export const FIELD_MODEL_DETAILS = Object.freeze({
       {
         status: `Signals.QuantumGravitySufficiency (score ${m.score}/10)`,
         description: `${m.desc} Uses full 3D harmonic-coordinate 1PN (+4(r·v)v) in N-body AmplitudeGravitySim scaled by F_Turner(α_QG, κ_IR); at planetary scale (turnerAlphaQg = 0, turnerKappaIr = 0) it matches GR 1PN identically (+42.987″/cy Mercury perihelion, E_rel = 0).${m.hasDdf ? ' DDF branch (η_act^γ = 0; SimpleAttractorSim shader applies relativistic jamming via grSpeedOfLight).' : ' Active-radiation branch (η_act^γ = 1).'}`,
-        equation: m.value.startsWith('turner-17')
+        equation: m.value.startsWith('turner-17') || m.value.startsWith('turner-18')
           ? 'a = a_GR,1PN · [(1 + (41/(10π))α_QG)/(1 + α_QG²)] · e^(-κ_IR)'
           : 'a = a_GR,1PN · F_Turner(α_QG, κ_IR)',
         solver: SHARED_FIELD_SOLVER_DESCRIPTION
@@ -130,9 +130,13 @@ export const FIELD_MODEL_PARAMETER_DEPENDENCIES = Object.freeze({
   ...Object.fromEntries(
     TURNER_GRAVITY_MODEL_OPTIONS.map((m) => [
       m.value,
-      m.value.startsWith('turner-16') || m.value.startsWith('turner-17')
-        ? ['grSpeedOfLight', 'turnerAlphaQg', 'turnerKappaIr']
-        : ['grSpeedOfLight', 'turnerAlphaQg']
+      m.value === 'turner-18b'
+        ? ['grSpeedOfLight', 'turnerAlphaQg', 'turnerKappaIr', 'geometricSwirlScale', 'pluckerVortexCoreRadius']
+        : m.value === 'turner-18a'
+          ? ['grSpeedOfLight', 'turnerAlphaQg', 'turnerKappaIr', 'geometricSwirlScale']
+          : m.value.startsWith('turner-16') || m.value.startsWith('turner-17')
+            ? ['grSpeedOfLight', 'turnerAlphaQg', 'turnerKappaIr']
+            : ['grSpeedOfLight', 'turnerAlphaQg']
     ])
   )
 });

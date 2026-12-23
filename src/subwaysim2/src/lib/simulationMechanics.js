@@ -73,7 +73,7 @@ export const SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL = `
     if (model >= 9.5) {
       float cGr = max(1.0, uGravitySpeedOfLight);
       float grBeta = clamp(speed / cGr, 0.0, 0.99);
-      bool isDdfTurner = abs(model - 12.0) < 0.25 || abs(model - 14.0) < 0.25 || abs(model - 16.0) < 0.25 || abs(model - 18.0) < 0.25 || abs(model - 20.0) < 0.25;
+      bool isDdfTurner = abs(model - 12.0) < 0.25 || abs(model - 14.0) < 0.25 || abs(model - 16.0) < 0.25 || abs(model - 18.0) < 0.25 || abs(model - 20.0) < 0.25 || abs(model - 22.0) < 0.25;
       float ddfMobility = isDdfTurner ? sqrt(1.0 - grBeta * grBeta) : 1.0;
       float effVisc = isDdfTurner ? (1.0 / max(ddfMobility, 0.01) - 1.0) : 0.0;
       return vec4(grAcceleration * ddfMobility, 0.0, effVisc, 0.0);

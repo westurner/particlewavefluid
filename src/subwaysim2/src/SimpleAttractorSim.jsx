@@ -10,7 +10,7 @@ import { CameraPerspectiveToolbar, OrbitCameraControls, OrbitCameraSettings, Sim
 import { buildParameterReplayJournal, DEFAULT_PARTICLE_APPEARANCE_CONFIGURATION, deletePresetLibrary, parseParameterEditLogYaml, parseSimulatorJson, readPresetLibrary, serializeParameterEditLog, writePresetLibrary } from './lib/simulator-base.js';
 import { createCameraViews, DEFAULT_SIMULATOR_CAMERA_CONFIGURATION } from './lib/simulator-base.js';
 import { SignalsBackendDrawer } from './lib/SignalsBackendControl.jsx';
-import { GEOMETRIC_SWIRL_MODE_OPTIONS, geometricSwirlModeIndex } from './tangentialSwirlModels.js';
+import { GEOMETRIC_SWIRL_MODE_OPTIONS, geometricSwirlModeIndex, isSwirlModeAdmissibleForTurnerBranch } from './tangentialSwirlModels.js';
 import { compareFieldModels, DEFAULT_FIELD_MECHANICS, FIELD_MECHANICS_PARAMETER_FIELDS, FIELD_MODEL_DETAILS, FIELD_MODEL_OPTIONS, FIELD_MODEL_PARAMETER_DEPENDENCIES, fieldModelIndex, sanitizeFieldMechanics } from './mechanicsModels.js';
 import { advanceBlackHoleStarField, createBlackHoleParticleSeed, createBlackHoleStarField } from './blackHoleStarModel.js';
 import {
@@ -47,6 +47,14 @@ function createBlackHoleStarRuntimeState() {
     massFractions: new Float32Array(MAX_ATTRACTORS)
   };
 }
+function effectiveGeometricSwirlModeIndex(fieldMechanics = {}) {
+  const mode = fieldMechanics.geometricSwirlMode ?? 'off';
+  const allowed = fieldMechanics.model === 'turner-18a'
+    ? isSwirlModeAdmissibleForTurnerBranch('model18a', mode)
+    : true;
+  return allowed ? geometricSwirlModeIndex(mode) : 0;
+}
+
 const TRANSFORM_MODE_OPTIONS = [
   { value: 'translate', label: 'Translate' },
   { value: 'rotate', label: 'Rotate' },
@@ -1059,7 +1067,7 @@ function AttractorParticles({ configuration, onGpuError, variant, particleCount,
       velocityUniforms.uTangentialSwirl = { value: configurationRef.current.fieldMechanics.tangentialSwirlEnabled ? configurationRef.current.fieldMechanics.tangentialSwirlScale : 0 };
       velocityUniforms.uLenseThirringEnabled = { value: configurationRef.current.fieldMechanics.lenseThirringEnabled ? 1 : 0 };
       velocityUniforms.uLenseThirringSpin = { value: configurationRef.current.fieldMechanics.lenseThirringSpinParam ?? 0 };
-      velocityUniforms.uGeometricSwirlMode = { value: geometricSwirlModeIndex(configurationRef.current.fieldMechanics.geometricSwirlMode) };
+      velocityUniforms.uGeometricSwirlMode = { value: effectiveGeometricSwirlModeIndex(configurationRef.current.fieldMechanics) };
       velocityUniforms.uGeometricSwirlScale = { value: configurationRef.current.fieldMechanics.geometricSwirlScale ?? 0 };
       velocityUniforms.uPluckerVortexCore = { value: configurationRef.current.fieldMechanics.pluckerVortexCoreRadius ?? 0.4 };
       velocityUniforms.uTime = { value: 0 };
@@ -1116,7 +1124,7 @@ function AttractorParticles({ configuration, onGpuError, variant, particleCount,
     velocityUniforms.uTangentialSwirl.value = current.fieldMechanics.tangentialSwirlEnabled ? current.fieldMechanics.tangentialSwirlScale : 0;
     velocityUniforms.uLenseThirringEnabled.value = current.fieldMechanics.lenseThirringEnabled ? 1 : 0;
     velocityUniforms.uLenseThirringSpin.value = current.fieldMechanics.lenseThirringSpinParam ?? 0;
-    velocityUniforms.uGeometricSwirlMode.value = geometricSwirlModeIndex(current.fieldMechanics.geometricSwirlMode);
+    velocityUniforms.uGeometricSwirlMode.value = effectiveGeometricSwirlModeIndex(current.fieldMechanics);
     velocityUniforms.uGeometricSwirlScale.value = current.fieldMechanics.geometricSwirlScale ?? 0;
     velocityUniforms.uPluckerVortexCore.value = current.fieldMechanics.pluckerVortexCoreRadius ?? 0.4;
     velocityUniforms.uAttractorCount.value = current.attractors.length;
@@ -1850,6 +1858,10 @@ function AttractorPanel({ variant, particleCount, configuration, presets, curren
           options={GEOMETRIC_SWIRL_MODE_OPTIONS}
           onChange={(value) => onChange({ fieldMechanics: { ...configuration.fieldMechanics, geometricSwirlMode: value } }, 'fieldMechanics.geometricSwirlMode')}
         />
+        {configuration.fieldMechanics.model === 'turner-18a'
+          && !isSwirlModeAdmissibleForTurnerBranch('model18a', configuration.fieldMechanics.geometricSwirlMode ?? 'off') && (
+          <p className="attractor-model-note">Turner 18a admits only work-free berry-gyro swirl; this mode is gated off in the shader. Switch to Turner 18b for plucker-vortex or dual-schubert-torque.</p>
+        )}
         <RangeControl label="Geometric swirl strength" value={configuration.fieldMechanics.geometricSwirlScale ?? 0} min={0} max={5} step={0.05} onChange={(value) => onChange({ fieldMechanics: { ...configuration.fieldMechanics, geometricSwirlScale: value } }, 'fieldMechanics.geometricSwirlScale')} />
         <RangeControl label="Lamb–Oseen core radius ξ" value={configuration.fieldMechanics.pluckerVortexCoreRadius ?? 0.4} min={0.05} max={4} step={0.05} onChange={(value) => onChange({ fieldMechanics: { ...configuration.fieldMechanics, pluckerVortexCoreRadius: value } }, 'fieldMechanics.pluckerVortexCoreRadius')} />
         <BooleanControl label="Scale field boundary with camera zoom" value={configuration.cameraZoomAffectsField} onChange={(value) => onChange({ cameraZoomAffectsField: value }, 'cameraZoomAffectsField')} />

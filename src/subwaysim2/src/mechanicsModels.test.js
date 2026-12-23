@@ -28,12 +28,14 @@ test('field model indices stay synchronized with shader selectors', () => {
   assert.equal(fieldModelIndex('signals-ddf'), 9);
   assert.ok(fieldModelIndex('turner-17a') > 9);
   assert.ok(fieldModelIndex('turner-17b') > fieldModelIndex('turner-17a'));
+  assert.ok(fieldModelIndex('turner-18a') > fieldModelIndex('turner-17b'));
+  assert.ok(fieldModelIndex('turner-18b') > fieldModelIndex('turner-18a'));
   assert.equal(fluidModelIndex('hbn-farnesane'), 1);
   assert.equal(quantumTransportIndex('gpe'), 1);
   assert.ok(Object.values(FIELD_MODEL_DETAILS).every(({ description, solver }) => description && solver));
 });
 
-test('Signals.DDF and all 11 Turner models evaluate inside shared FIELD_MODEL_OPTIONS', () => {
+test('Signals.DDF and all 13 Turner models evaluate inside shared FIELD_MODEL_OPTIONS', () => {
   const state = { radius: 2, speed: 4.8, magnitude: 4, rotation: 0.2 };
   const ddf = evaluateFieldModel('signals-ddf', state, { ...DEFAULT_FIELD_MECHANICS, speedLimit: 8 });
   assert.ok(Math.abs(ddf.gammaPhi - 1.25) < 1e-12); // (1 - 0.6^2)^(-1/2) = 1.25
@@ -62,11 +64,14 @@ test('Signals.DDF and all 11 Turner models evaluate inside shared FIELD_MODEL_OP
     assert.equal(out.activeRadiationEta, 0);
   }
 
-  for (const id of ['turner-3-6', 'turner-12', 'turner-13', 'turner-14a', 'turner-14b', 'turner-15a', 'turner-15b', 'turner-16a', 'turner-16b', 'turner-17a', 'turner-17b']) {
+  for (const id of ['turner-3-6', 'turner-12', 'turner-13', 'turner-14a', 'turner-14b', 'turner-15a', 'turner-15b', 'turner-16a', 'turner-16b', 'turner-17a', 'turner-17b', 'turner-18a', 'turner-18b']) {
     const out = evaluateFieldModel(id, state, DEFAULT_FIELD_MECHANICS);
     assert.ok(Number.isFinite(out.radialAcceleration), `non-finite accel for ${id}`);
     assert.ok(Number.isFinite(out.turnerFactor) && out.turnerFactor > 0);
   }
+  assert.ok(FIELD_MODEL_PARAMETER_DEPENDENCIES['turner-18a'].includes('geometricSwirlScale'));
+  assert.ok(!FIELD_MODEL_PARAMETER_DEPENDENCIES['turner-18a'].includes('pluckerVortexCoreRadius'));
+  assert.ok(FIELD_MODEL_PARAMETER_DEPENDENCIES['turner-18b'].includes('pluckerVortexCoreRadius'));
   const m17a = evaluateFieldModel('turner-17a', state, DEFAULT_FIELD_MECHANICS);
   const m17b = evaluateFieldModel('turner-17b', state, DEFAULT_FIELD_MECHANICS);
   assert.equal(m17a.ddfMobility, 1);
