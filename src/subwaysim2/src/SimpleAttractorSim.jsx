@@ -198,6 +198,9 @@ const MIXED_VELOCITY_SHADER = `
   uniform float uGeometryCoupling;
   uniform float uSpinPhaseCoupling;
   uniform float uSpinAxisCoupling;
+  uniform float uTangentialSwirl;
+  uniform float uLenseThirringEnabled;
+  uniform float uLenseThirringSpin;
 
   const float GRAVITY_CONSTANT = 6.67e-11;
 
@@ -233,6 +236,10 @@ const MIXED_VELOCITY_SHADER = `
           force += direction * (-response.x * gravityScale);
           vec3 tangentDirection = normalize(cross(uAttractorRotationAxes[index], direction) + vec3(0.0001, 0.0, 0.0));
           force += tangentDirection * response.y * gravityScale * 0.12;
+          if (uLenseThirringEnabled > 0.5 && uLenseThirringSpin > 0.0) {
+            vec3 aLT = lenseThirringAccel(-toAttractor, particleVelocity, GRAVITY_CONSTANT * attractorMagnitude, uAttractorRotationAxes[index], uLenseThirringSpin, uGravitySpeedOfLight);
+            force += aLT * particleMass;
+          }
           ddfViscosity = max(ddfViscosity, response.z);
           if (uComparisonEnabled) {
             vec4 comparison = fieldResponse(uComparisonModel, distanceToAttractor, particleVelocity, attractorMagnitude, rotation, direction, uAttractorRotationAxes[index]);
@@ -627,6 +634,7 @@ function createConfiguration(variant = 'simple') {
     spinningStrength: 2.75,
     scale: 0.06,
     boundHalfExtent: 8,
+    fixedAttractors: true,
     axesVisible: true,
     axesColorX: '#e66b5d',
     axesColorY: '#74d3c5',
@@ -901,6 +909,7 @@ function AttractorParticles({ configuration, onGpuError, variant, particleCount,
   const simulationRef = useRef({ key: simulationKey, configuration });
   if (simulationRef.current.key !== simulationKey) simulationRef.current = { key: simulationKey, configuration };
   const computeRef = useRef(null);
+  const attractorMotionRef = useRef({ key: '', items: [] });
   const positionVariableRef = useRef(null);
   const velocityVariableRef = useRef(null);
   const configurationRef = useRef(configuration);
@@ -1039,6 +1048,9 @@ function AttractorParticles({ configuration, onGpuError, variant, particleCount,
       velocityUniforms.uGeometryCoupling = { value: configurationRef.current.fieldMechanics.geometryCoupling };
       velocityUniforms.uSpinPhaseCoupling = { value: configurationRef.current.fieldMechanics.spinPhaseCoupling };
       velocityUniforms.uSpinAxisCoupling = { value: configurationRef.current.fieldMechanics.geometrySpinCoupling };
+      velocityUniforms.uTangentialSwirl = { value: configurationRef.current.fieldMechanics.tangentialSwirlEnabled ? configurationRef.current.fieldMechanics.tangentialSwirlScale : 0 };
+      velocityUniforms.uLenseThirringEnabled = { value: configurationRef.current.fieldMechanics.lenseThirringEnabled ? 1 : 0 };
+      velocityUniforms.uLenseThirringSpin = { value: configurationRef.current.fieldMechanics.lenseThirringSpinParam ?? 0 };
       velocityUniforms.uTime = { value: 0 };
       const initializationError = gpuCompute.init();
       if (initializationError) throw new Error(initializationError);
@@ -1090,10 +1102,66 @@ function AttractorParticles({ configuration, onGpuError, variant, particleCount,
     velocityUniforms.uGeometryCoupling.value = current.fieldMechanics.geometryCoupling;
     velocityUniforms.uSpinPhaseCoupling.value = current.fieldMechanics.spinPhaseCoupling;
     velocityUniforms.uSpinAxisCoupling.value = current.fieldMechanics.geometrySpinCoupling;
+    velocityUniforms.uTangentialSwirl.value = current.fieldMechanics.tangentialSwirlEnabled ? current.fieldMechanics.tangentialSwirlScale : 0;
+    velocityUniforms.uLenseThirringEnabled.value = current.fieldMechanics.lenseThirringEnabled ? 1 : 0;
+    velocityUniforms.uLenseThirringSpin.value = current.fieldMechanics.lenseThirringSpinParam ?? 0;
     velocityUniforms.uAttractorCount.value = current.attractors.length;
     velocityUniforms.uBlackHoleStarMassFractions.value.fill(0);
+    // Optional mutual N-body motion when fixedAttractors === false (drives real tidal spirals)
+    const fixedAttractors = current.fixedAttractors !== false;
+    let activePositions = null;
+    if (!fixedAttractors && current.attractors.length > 1) {
+      const mKey = `${current.attractors.length}:${current.attractors.map((a) => `${a.position.join(',')}:${a.magnitude}`).join('|')}`;
+      if (attractorMotionRef.current.key !== mKey) {
+        const items = current.attractors.map((a) => ({
+          pos: [...a.position],
+          vel: [0, 0, 0],
+          mass: Math.max(1e-4, a.magnitude * (a.simple?.massMultiplier ?? 1))
+        }));
+        const totalM = items.reduce((s, it) => s + it.mass, 0);
+        const com = [0, 1, 2].map((ax) => items.reduce((s, it) => s + it.mass * it.pos[ax], 0) / totalM);
+        const gEff = 0.25 * Math.pow(10, Math.min(2, current.attractorMassExponent - 6));
+        items.forEach((it) => {
+          const rx = it.pos[0] - com[0];
+          const rz = it.pos[2] - com[2];
+          const r = Math.max(0.25, Math.hypot(rx, rz));
+          const vOrb = Math.sqrt((gEff * totalM) / r) * 0.65;
+          it.vel = [-rz / r * vOrb, 0, rx / r * vOrb];
+        });
+        attractorMotionRef.current = { key: mKey, items };
+      }
+      const items = attractorMotionRef.current.items;
+      const dtA = Math.min(0.04, frameDelta * current.timeScale);
+      if (running && dtA > 0) {
+        const gEff = 0.25 * Math.pow(10, Math.min(2, current.attractorMassExponent - 6));
+        const acc = items.map(() => [0, 0, 0]);
+        for (let i = 0; i < items.length; i += 1) {
+          for (let j = i + 1; j < items.length; j += 1) {
+            const dx = items[j].pos[0] - items[i].pos[0];
+            const dy = items[j].pos[1] - items[i].pos[1];
+            const dz = items[j].pos[2] - items[i].pos[2];
+            const r2 = dx * dx + dy * dy + dz * dz + 0.16;
+            const invR3 = 1 / (r2 * Math.sqrt(r2));
+            const s = gEff * invR3;
+            acc[i][0] += dx * s * items[j].mass;
+            acc[i][1] += dy * s * items[j].mass;
+            acc[i][2] += dz * s * items[j].mass;
+            acc[j][0] -= dx * s * items[i].mass;
+            acc[j][1] -= dy * s * items[i].mass;
+            acc[j][2] -= dz * s * items[i].mass;
+          }
+        }
+        items.forEach((it, idx) => {
+          for (let ax = 0; ax < 3; ax += 1) {
+            it.vel[ax] += acc[idx][ax] * dtA;
+            it.pos[ax] += it.vel[ax] * dtA;
+          }
+        });
+      }
+      activePositions = items.map((it) => it.pos);
+    }
     current.attractors.forEach((attractor, index) => {
-      velocityUniforms.uAttractorPositions.value[index].fromArray(attractor.position);
+      velocityUniforms.uAttractorPositions.value[index].fromArray(activePositions ? activePositions[index] : attractor.position);
       velocityUniforms.uAttractorRotationAxes.value[index].set(0, 1, 0).applyEuler(new Euler(...attractor.rotation)).normalize();
       velocityUniforms.uAttractorMagnitudes.value[index] = attractor.magnitude;
       velocityUniforms.uAttractorTypes.value[index] = attractor.type === 'blackhole' ? 1 : 0;
@@ -1718,6 +1786,12 @@ function AttractorPanel({ variant, particleCount, configuration, presets, curren
         <summary>Simulation</summary>
         <RangeControl label="Simulation speed" value={configuration.timeScale} min={0} max={5} step={0.05} onChange={(value) => onChange({ timeScale: value }, 'timeScale')} suffix="x" />
         <RangeControl label="Bound half extent" value={configuration.boundHalfExtent} min={0.5} max={20} step={0.01} onChange={(value) => onChange({ boundHalfExtent: value }, 'boundHalfExtent')} />
+        <BooleanControl label="Keep attractors fixed in place" value={configuration.fixedAttractors !== false} onChange={(value) => onChange({ fixedAttractors: value }, 'fixedAttractors')} />
+        <p className="attractor-model-note">Disable to let attractors mutually orbit their center of mass, forming real tidal spiral arms without synthetic tangential swirl.</p>
+        <BooleanControl label="Synthetic tangential swirl (legacy)" value={Boolean(configuration.fieldMechanics.tangentialSwirlEnabled)} onChange={(value) => onChange({ fieldMechanics: { ...configuration.fieldMechanics, tangentialSwirlEnabled: value } }, 'fieldMechanics.tangentialSwirlEnabled')} />
+        <RangeControl label="Synthetic swirl scale" value={configuration.fieldMechanics.tangentialSwirlScale ?? 1} min={0} max={5} step={0.05} onChange={(value) => onChange({ fieldMechanics: { ...configuration.fieldMechanics, tangentialSwirlScale: value } }, 'fieldMechanics.tangentialSwirlScale')} />
+        <BooleanControl label="1.5PN Lense-Thirring frame dragging" value={Boolean(configuration.fieldMechanics.lenseThirringEnabled)} onChange={(value) => onChange({ fieldMechanics: { ...configuration.fieldMechanics, lenseThirringEnabled: value } }, 'fieldMechanics.lenseThirringEnabled')} />
+        <RangeControl label="Kerr spin a* (Lense-Thirring)" value={configuration.fieldMechanics.lenseThirringSpinParam ?? 0} min={0} max={0.998} step={0.005} onChange={(value) => onChange({ fieldMechanics: { ...configuration.fieldMechanics, lenseThirringSpinParam: value } }, 'fieldMechanics.lenseThirringSpinParam')} />
         <BooleanControl label="Scale field boundary with camera zoom" value={configuration.cameraZoomAffectsField} onChange={(value) => onChange({ cameraZoomAffectsField: value }, 'cameraZoomAffectsField')} />
         <p className="attractor-model-note">Camera zoom changes only the view by default. Enable this to scale the particle boundary with zoom.</p>
         <p className="attractor-model-difference">Effective field half extent: <strong>{(configuration.boundHalfExtent * (configuration.cameraZoomAffectsField ? configuration.cameraZoom : 1)).toFixed(2)}</strong></p>

@@ -194,6 +194,11 @@ test('default particle mechanics is the enabled baseline model', () => {
   const state = { radius: 2, speed: 1, magnitude: 1, rotation: 1 };
   assert.equal(evaluateFieldModel('default', state).radialAcceleration, evaluateFieldModel('newtonian', state).radialAcceleration);
   assert.notEqual(evaluateFieldModel('default', state).tangentialAcceleration, evaluateFieldModel('newtonian', state).tangentialAcceleration);
+  assert.equal(evaluateFieldModel('default', state, { ...DEFAULT_FIELD_MECHANICS, tangentialSwirlEnabled: false }).tangentialAcceleration, 0);
+  assert.equal(evaluateFieldModel('default', state, { ...DEFAULT_FIELD_MECHANICS, tangentialSwirlScale: 0.5 }).tangentialAcceleration, evaluateFieldModel('default', state).tangentialAcceleration * 0.5);
+  for (const id of ['default', 'ns-compressible', 'ns-incompressible', 'sqg', 'sqg-tensor-gaussian', 'ddf', 'ddf-tensor-gaussian', 'grassmannian-amplituhedron']) {
+    assert.match(FIELD_MODEL_DETAILS[id].status, /Legacy visual model/i, `${id} should be marked legacy`);
+  }
 });
 
 test('DDF dilatancy increases viscosity and lowers mobility near the speed limit', () => {

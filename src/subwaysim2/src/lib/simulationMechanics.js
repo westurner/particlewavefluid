@@ -31,7 +31,7 @@ export const SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL = `
     float vorticityAlignment = dot(axis, phaseVorticity) / (1.0 + length(phaseVorticity));
     float spinPhaseResponse = clamp(uSpinPhaseCoupling, 0.0, 2.0) * (phaseAlignment + vorticityAlignment);
     float inverseSquare = magnitude / (safeRadius * safeRadius);
-    float tangent = rotation * magnitude / safeRadius;
+    float tangent = uTangentialSwirl * rotation * magnitude / safeRadius;
     if (model < 0.5) return vec4(-inverseSquare, tangent, 0.0, 0.0);
     if (model < 1.5) return vec4(-inverseSquare, 0.0, 0.0, 0.0);
     float coreRatio = safeRadius / max(uCoreRadius, 0.05);
@@ -89,6 +89,22 @@ export const SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL = `
     ), -0.25, 0.25);
     return vec4(-inverseSquare * (1.0 + geometryCorrection), tangent * (1.0 + geometryCorrection), 0.0, gaussianWeight * geometryWeight);
   }
+
+  // Exact weak-field 1.5PN Lense-Thirring gravitomagnetic frame-dragging acceleration:
+  // a_LT = (2 G / (c^2 r^3)) * (3 (J . rHat) rHat - J) x v, with J = a_* (G M^2 / c) sHat.
+  vec3 lenseThirringAccel(vec3 rVec, vec3 vVec, float gm, vec3 spinAxis, float kerrSpin, float cLight) {
+    float r = max(length(rVec), 0.05);
+    vec3 rHat = rVec / r;
+    float sLen = length(spinAxis);
+    vec3 sHat = sLen > 0.00000001 ? spinAxis / sLen : vec3(0.0, 1.0, 0.0);
+    float cSafe = max(cLight, 1.0);
+    float aStar = clamp(kerrSpin, 0.0, 0.998);
+    float jMag = aStar * (gm * gm) / cSafe;
+    vec3 jVec = sHat * jMag;
+    float r3 = r * r * r;
+    vec3 bGrav = (2.0 / (cSafe * cSafe * r3)) * (3.0 * dot(jVec, rHat) * rHat - jVec);
+    return cross(bGrav, vVec);
+  }
 `;
 
 const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, Number.isFinite(value) ? value : minimum));
@@ -99,6 +115,43 @@ export function calculateZoomCoupledFieldExtent(boundHalfExtent, cameraZoom, ena
   const extent = Math.max(0, Number.isFinite(Number(boundHalfExtent)) ? Number(boundHalfExtent) : 0);
   const zoom = clamp(Number(cameraZoom), 0.1, 10);
   return extent * (enabled ? zoom : 1);
+}
+
+/**
+ * Exact weak-field 1.5PN Lense-Thirring gravitomagnetic frame-dragging acceleration:
+ * `a_LT = (2 / (c^2 r^3)) * (3 (J · rHat) rHat - J) × v`, where `J = a_* (GM)^2 / c · sHat`
+ * (using `gm = G*M`). Work-free (`v · a_LT === 0`), vanishes at `a_* = 0`, decays as `r^-3`.
+ */
+export function evaluateLenseThirringAcceleration({
+  position = [1, 0, 0],
+  velocity = [0, 0, 0],
+  gm = 1,
+  spinAxis = [0, 1, 0],
+  kerrSpin = 0,
+  speedOfLight = 20,
+  enabled = true
+} = {}) {
+  if (!enabled) return [0, 0, 0];
+  const aStar = clamp(Number(kerrSpin), 0, 0.998);
+  const c = Math.max(1, Number.isFinite(Number(speedOfLight)) ? Number(speedOfLight) : 20);
+  const r = Math.max(0.05, Math.hypot(position[0], position[1], position[2]));
+  const sLen = Math.hypot(spinAxis[0], spinAxis[1], spinAxis[2]);
+  const sHat = sLen > 1e-12 ? [spinAxis[0] / sLen, spinAxis[1] / sLen, spinAxis[2] / sLen] : [0, 1, 0];
+  const rHat = [position[0] / r, position[1] / r, position[2] / r];
+  const jMag = aStar * (gm * gm) / c;
+  const jVec = [sHat[0] * jMag, sHat[1] * jMag, sHat[2] * jMag];
+  const jDotR = jVec[0] * rHat[0] + jVec[1] * rHat[1] + jVec[2] * rHat[2];
+  const pref = 2 / (c * c * r * r * r);
+  const bg = [
+    pref * (3 * jDotR * rHat[0] - jVec[0]),
+    pref * (3 * jDotR * rHat[1] - jVec[1]),
+    pref * (3 * jDotR * rHat[2] - jVec[2])
+  ];
+  return [
+    bg[1] * velocity[2] - bg[2] * velocity[1],
+    bg[2] * velocity[0] - bg[0] * velocity[2],
+    bg[0] * velocity[1] - bg[1] * velocity[0]
+  ];
 }
 
 export function calculateDdfMobility({ radiusM = 1, speedMS = 0, coreRadiusM = 0.8, speedLimitMS = 8, dilatancy = 1, baseViscosity = 0.02 } = {}) {

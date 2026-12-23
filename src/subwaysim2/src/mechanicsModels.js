@@ -21,56 +21,56 @@ const SHARED_FIELD_SOLVER_DESCRIPTION = 'All choices use the same per-particle G
 
 export const FIELD_MODEL_DETAILS = Object.freeze({
   default: {
-    status: 'Default particle mechanics',
-    description: 'Simple inverse-square attraction with the configured spin force and per-particle mass weighting.',
-    equation: 'inverse-square attraction + configured spin force',
+    status: 'Legacy visual model · Default particle mechanics',
+    description: 'Legacy inverse-square attraction with synthetic tangential swirl force (tangentialSwirlEnabled / spinningStrength) and per-particle mass weighting.',
+    equation: 'inverse-square attraction + synthetic tangential swirl',
     solver: SHARED_FIELD_SOLVER_DESCRIPTION
   },
   newtonian: {
     status: 'Newtonian response reference',
-    description: 'A central inverse-square response without fluid pressure, compressibility, or viscosity. Selecting it replaces the legacy simple-attractor spin response.',
+    description: 'A central inverse-square response without fluid pressure, compressibility, viscosity, or synthetic tangential swirl.',
     equation: 'a = -GM r / |r|^3',
     solver: SHARED_FIELD_SOLVER_DESCRIPTION
   },
   'ns-compressible': {
-    status: 'Reduced Navier-Stokes experiment',
-    description: 'Adds a compressible radial sink and a nonzero divergence/volume-change diagnostic; it does not evolve a density field or capture shocks.',
+    status: 'Legacy visual model · Reduced Navier-Stokes experiment',
+    description: 'Adds a compressible radial sink, synthetic tangential swirl, and a nonzero divergence/volume-change diagnostic; it does not evolve a density field or capture shocks.',
     equation: 'd rho/dt + div(rho u) = 0',
     solver: SHARED_FIELD_SOLVER_DESCRIPTION
   },
   'ns-incompressible': {
-    status: 'Reduced Navier-Stokes experiment',
-    description: 'Uses a zero-divergence response field. It does not perform a global pressure projection to enforce incompressibility.',
+    status: 'Legacy visual model · Reduced Navier-Stokes experiment',
+    description: 'Uses a zero-divergence response field with synthetic tangential swirl. It does not perform a global pressure projection to enforce incompressibility.',
     equation: 'div(u) = 0',
     solver: SHARED_FIELD_SOLVER_DESCRIPTION
   },
   sqg: {
-    status: 'Speculative SQG / GR + GPE hypothesis (Signals.DDF Madelung-Bohm aligned)',
-    description: 'Combines 1PN GR response and GPE term with exact Signals.DDF radial Madelung-Bohm potential Q(r) = (3 - (r/r_c)²) / r_c² (core repulsion Q(0) = 3/r_c²) and bounded spin-axis phase/vorticity projection. GPU velocity and rigid-spin 2Ω are proxies; scalar-only CPU inputs use +Y for phase-gradient direction.',
+    status: 'Legacy visual model · Speculative SQG / GR + GPE hypothesis (Signals.DDF Madelung-Bohm aligned)',
+    description: 'Combines 1PN GR response, GPE term, synthetic tangential swirl, and exact Signals.DDF radial Madelung-Bohm potential Q(r) = (3 - (r/r_c)²) / r_c² (core repulsion Q(0) = 3/r_c²) plus bounded spin-axis phase/vorticity projection.',
     equation: '1PN GR + GPE + Q_Bohm(r) + k_phi [s·g/(1+|g|) + s·w/(1+|w|)]',
     solver: SHARED_FIELD_SOLVER_DESCRIPTION
   },
   'sqg-tensor-gaussian': {
-    status: 'Speculative SQG / normed tensor-Gaussian hypothesis (Signals.DDF aligned)',
-    description: 'Applies a normalized tensor-Gaussian window to the GPE, radial Madelung-Bohm potential Q(r) = (3 - (r/r_c)²)/r_c², and bounded phase/vorticity spin response while retaining the GR baseline.',
+    status: 'Legacy visual model · Speculative SQG / normed tensor-Gaussian hypothesis (Signals.DDF aligned)',
+    description: 'Applies a normalized tensor-Gaussian window to the GPE, radial Madelung-Bohm potential Q(r) = (3 - (r/r_c)²)/r_c², and bounded phase/vorticity spin response while retaining the GR baseline and optional synthetic tangential swirl.',
     equation: '1PN GR + normed Gaussian × (GPE + Q_Bohm + spin-phase term)',
     solver: SHARED_FIELD_SOLVER_DESCRIPTION
   },
   ddf: {
-    status: 'Speculative DDF hypothesis (Signals.DDF MovingSheath + RiverExterior telemetry)',
-    description: 'Applies speed-dependent dilatant mobility to the entire SQG response and reports exact Signals.DDF MovingSheath (γ_φ, K_D = c²(γ_φ - 1)) and RiverExterior (v_φ = -√(2GM/r), Φ_φ = -GM/r, r_H = 2GM/c², κ_H = c⁴/(4GM), η_act^γ = 0) diagnostics.',
+    status: 'Legacy visual model · Speculative DDF hypothesis (Signals.DDF MovingSheath + RiverExterior telemetry)',
+    description: 'Applies speed-dependent dilatant mobility to the entire SQG response (with optional synthetic tangential swirl) and reports exact Signals.DDF MovingSheath and RiverExterior diagnostics.',
     equation: 'DDF mobility × (GR + GPE + spin-phase), r_H = 2GM/c², η_act^γ = 0',
     solver: SHARED_FIELD_SOLVER_DESCRIPTION
   },
   'ddf-tensor-gaussian': {
-    status: 'Speculative DDF / normed tensor-Gaussian hypothesis (Signals.DDF aligned)',
-    description: 'Localizes the DDF mobility modulation of the full SQG response with a normalized tensor-Gaussian window while reporting exact Signals.DDF MovingSheath, RiverExterior, and core Bohm potential diagnostics.',
+    status: 'Legacy visual model · Speculative DDF / normed tensor-Gaussian hypothesis (Signals.DDF aligned)',
+    description: 'Localizes the DDF mobility modulation of the full SQG response with a normalized tensor-Gaussian window (with optional synthetic tangential swirl) while reporting exact Signals.DDF diagnostics.',
     equation: '(GR + GPE + spin-phase) × localized DDF mobility, η_act^γ = 0',
     solver: SHARED_FIELD_SOLVER_DESCRIPTION
   },
   'grassmannian-amplituhedron': {
-    status: 'Exploratory geometric hypothesis',
-    description: 'Adds the bounded quadrupole (3(s·rhat)^2 - 1)/2 to the Gr(2,4)-motivated correction near a tensor-Gaussian splat; this axis term is exploratory and is not derived from amplituhedron theory.',
+    status: 'Legacy visual model · Exploratory geometric hypothesis',
+    description: 'Legacy visual model adding the bounded quadrupole (3(s·rhat)^2 - 1)/2 and optional synthetic tangential swirl near a tensor-Gaussian splat; not derived from amplituhedron theory.',
     equation: 'Newtonian × [1 + Gaussian × (Gr(2,4) weight + k_s(3(s·rhat)^2 - 1)/2)]',
     solver: SHARED_FIELD_SOLVER_DESCRIPTION
   },
@@ -109,7 +109,9 @@ export const FIELD_MECHANICS_PARAMETER_FIELDS = Object.freeze({
   spinPhaseCoupling: { label: 'SQG phase/vorticity spin coupling', min: 0, max: 1, step: 0.01, description: 'Strength of the bounded spin-axis projection of phase-gradient and vorticity alignment in the SQG response.' },
   geometrySpinCoupling: { label: 'Gr(2,4) spin-axis coupling', min: 0, max: 0.25, step: 0.005 },
   turnerAlphaQg: { label: 'Turner UV coupling α_QG', min: 0, max: 1, step: 0.001, description: 'Effective dimensionless quantum-gravity coupling (E/M_Pl)². Defaults to 0 so planetary orbits match GR 1PN identically; raise to explore UV transfer deviations.' },
-  turnerKappaIr: { label: 'Turner IR screening κ_IR', min: 0, max: 1, step: 0.001, description: 'Dimensionless IR screening exponent r/L_IR for Turner 16a/16b/17a/17b. Defaults to 0 at planetary scale; raise to explore horizon-scale Yukawa screening.' }
+  turnerKappaIr: { label: 'Turner IR screening κ_IR', min: 0, max: 1, step: 0.001, description: 'Dimensionless IR screening exponent r/L_IR for Turner 16a/16b/17a/17b. Defaults to 0 at planetary scale; raise to explore horizon-scale Yukawa screening.' },
+  tangentialSwirlScale: { label: 'Synthetic tangential swirl scale', min: 0, max: 5, step: 0.05, description: 'Multiplier on the legacy non-physical tangential swirl term (rotation * M / r). Set to 0 or disable tangentialSwirlEnabled for physically grounded radial gravity.' },
+  lenseThirringSpinParam: { label: 'Kerr spin a_* (1.5PN Lense-Thirring)', min: 0, max: 0.998, step: 0.005, description: 'Dimensionless Kerr spin parameter a_* = Jc/(GM²) for opt-in 1.5PN Lense-Thirring frame dragging (v·a_LT = 0, decays as r⁻³).' }
 });
 
 export const FIELD_MODEL_PARAMETER_DEPENDENCIES = Object.freeze({
@@ -173,7 +175,11 @@ export const DEFAULT_FIELD_MECHANICS = Object.freeze({
   spinPhaseCoupling: 0.15,
   geometrySpinCoupling: 0.1,
   turnerAlphaQg: 0,
-  turnerKappaIr: 0
+  turnerKappaIr: 0,
+  tangentialSwirlEnabled: true,
+  tangentialSwirlScale: 1,
+  lenseThirringEnabled: false,
+  lenseThirringSpinParam: 0
 });
 
 const MODEL_IDS = new Set(FIELD_MODEL_OPTIONS.map(({ value }) => value));
@@ -206,7 +212,11 @@ export function sanitizeFieldMechanics(value = {}, defaults = DEFAULT_FIELD_MECH
     spinPhaseCoupling: clamp(finiteOr(value.spinPhaseCoupling, defaults.spinPhaseCoupling), 0, 1),
     geometrySpinCoupling: clamp(finiteOr(value.geometrySpinCoupling, defaults.geometrySpinCoupling), 0, 0.25),
     turnerAlphaQg: clamp(finiteOr(value.turnerAlphaQg, defaults.turnerAlphaQg), 0, 10),
-    turnerKappaIr: clamp(finiteOr(value.turnerKappaIr, defaults.turnerKappaIr), 0, 10)
+    turnerKappaIr: clamp(finiteOr(value.turnerKappaIr, defaults.turnerKappaIr), 0, 10),
+    tangentialSwirlEnabled: Boolean(value.tangentialSwirlEnabled ?? defaults.tangentialSwirlEnabled),
+    tangentialSwirlScale: clamp(finiteOr(value.tangentialSwirlScale, defaults.tangentialSwirlScale), 0, 5),
+    lenseThirringEnabled: Boolean(value.lenseThirringEnabled ?? defaults.lenseThirringEnabled),
+    lenseThirringSpinParam: clamp(finiteOr(value.lenseThirringSpinParam, defaults.lenseThirringSpinParam), 0, 0.998)
   };
 }
 
@@ -233,7 +243,9 @@ export function evaluateFieldModel(model, state = {}, mechanics = DEFAULT_FIELD_
   });
   const inverseSquare = magnitude / (radius * radius);
   const coreRatio = radius / settings.coreRadius;
-  const tangentialAcceleration = rotation * magnitude / radius;
+  const tangentialAcceleration = settings.tangentialSwirlEnabled
+    ? (rotation * magnitude / radius) * settings.tangentialSwirlScale
+    : 0;
 
   if (model === 'default' || model === 'newtonian') {
     return {

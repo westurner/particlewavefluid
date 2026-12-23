@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateDdfMobility, calculateMaxwellStressTensor, calculateMaxwellTensorGaussian, calculateTensorGaussianWeight, calculateZoomCoupledFieldExtent, evaluateGeneralRelativityPair, evaluateGpeResponse, evaluateMechanicsResponse, evaluateRadialGeneralRelativity, evaluateRotationalGravityPair, evaluateSpinAxisTensorResponse, evaluateSpinPhaseResponse, evaluateSqgGpeResponse, GRAVITY_MODEL_LIBRARY, SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL } from './simulationMechanics.js';
+import { calculateDdfMobility, calculateMaxwellStressTensor, calculateMaxwellTensorGaussian, calculateTensorGaussianWeight, calculateZoomCoupledFieldExtent, evaluateGeneralRelativityPair, evaluateGpeResponse, evaluateLenseThirringAcceleration, evaluateMechanicsResponse, evaluateRadialGeneralRelativity, evaluateRotationalGravityPair, evaluateSpinAxisTensorResponse, evaluateSpinPhaseResponse, evaluateSqgGpeResponse, GRAVITY_MODEL_LIBRARY, SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL } from './simulationMechanics.js';
 
 test('Maxwell tensor uses electric and magnetic energy and produces a normalized Gaussian weight', () => {
   const stress = calculateMaxwellStressTensor({ x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
@@ -143,10 +143,26 @@ test('camera zoom leaves field bounds fixed by default and scales them only when
   assert.equal(calculateZoomCoupledFieldExtent(8, 99, true), 80);
 });
 test('GLSL fieldResponse handles signals-ddf (9) and Turner (10..20) with zero tangential swirl', () => {
+  assert.ok(SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL.includes('uTangentialSwirl'));
+  assert.ok(SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL.includes('lenseThirringAccel'));
   assert.ok(SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL.includes('model > 8.5 && model < 9.5'));
   assert.ok(SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL.includes('model >= 9.5'));
   assert.ok(SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL.includes('return vec4(grAcceleration * ddfMobility, 0.0,'));
   for (const idx of ['12.0', '14.0', '16.0', '18.0', '20.0']) {
     assert.ok(SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL.includes(idx), 'missing DDF Turner index ' + idx);
   }
+});
+
+test('1.5PN Lense-Thirring frame dragging is work-free, vanishes at a*=0, and decays as r^-3', () => {
+  assert.deepEqual(evaluateLenseThirringAcceleration({ kerrSpin: 0, velocity: [1, 2, 3] }), [0, 0, 0]);
+  assert.deepEqual(evaluateLenseThirringAcceleration({ enabled: false, kerrSpin: 0.9, velocity: [1, 2, 3] }), [0, 0, 0]);
+  const v = [1.2, -0.7, 2.3];
+  const a1 = evaluateLenseThirringAcceleration({ position: [1, 0.5, 0.25], velocity: v, gm: 4, spinAxis: [0, 1, 0], kerrSpin: 0.9, speedOfLight: 20 });
+  const a2 = evaluateLenseThirringAcceleration({ position: [2, 1.0, 0.5], velocity: v, gm: 4, spinAxis: [0, 1, 0], kerrSpin: 0.9, speedOfLight: 20 });
+  const mag1 = Math.hypot(...a1);
+  const mag2 = Math.hypot(...a2);
+  assert.ok(mag1 > 0);
+  const work = v[0] * a1[0] + v[1] * a1[1] + v[2] * a1[2];
+  assert.ok(Math.abs(work) < 1e-12, `Lense-Thirring must be work-free, got v·a=${work}`);
+  assert.ok(Math.abs(mag1 / mag2 - 8.0) < 1e-12, `Expected exact r^-3 decay (8x), got ${mag1 / mag2}`);
 });
