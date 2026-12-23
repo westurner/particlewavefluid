@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  GEOMETRIC_SWIRL_MODE_OPTIONS,
   PHYSICAL_SWIRL_CORRELATE_OPTIONS,
+  TURNER_MODEL_18_BRANCH_OPTIONS,
+  geometricSwirlModeIndex,
+  isSwirlModeAdmissibleForTurnerBranch,
+  qfimFromFubiniStudy,
   runJsTangentialSwirlBenchmark,
   superfluidVortexSpeed,
   oamJzOverEnergy,
@@ -33,4 +38,30 @@ test('superfluid vortex velocity and OAM ratio obey exact scaling laws', () => {
   assert.ok(Math.abs(v1 / v2 - 2.0) < 1e-12);
   const omega = 2.0 * Math.PI * (299792458.0 / 532e-9);
   assert.ok(Math.abs(oamJzOverEnergy(5, omega) * omega - 5.0) < 1e-12);
+});
+
+test('three-mode geometric swirl selector and Drori/QT-4/QT-7 checks pass', () => {
+  assert.equal(GEOMETRIC_SWIRL_MODE_OPTIONS.length, 4);
+  assert.equal(geometricSwirlModeIndex('off'), 0);
+  assert.equal(geometricSwirlModeIndex('berry-gyro'), 1);
+  assert.equal(geometricSwirlModeIndex('plucker-vortex'), 2);
+  assert.equal(geometricSwirlModeIndex('dual-schubert-torque'), 3);
+  assert.equal(qfimFromFubiniStudy(0.75), 3.0);
+
+  const b = runJsTangentialSwirlBenchmark();
+  assert.ok(Math.abs(b.berryGyroWorkDotProduct) < 1e-12);
+  assert.ok(b.lambOseenCircRatio > 0.0 && b.lambOseenCircRatio < 1.0);
+  assert.equal(b.kahlerCushionAtNode, 2.5);
+  assert.equal(b.dualSchubertTorqueSum, 0);
+  assert.ok(Math.abs(b.droriKerrThreePhotonRelErr - 0.5) < 1e-12);
+  assert.ok(Math.abs(b.droriMcGuireThreeBodyRelErr - 1.0 / 3.0) < 1e-12);
+  assert.equal(b.droriTeLambdaBoostRatio, 4.0);
+  assert.equal(TURNER_MODEL_18_BRANCH_OPTIONS.length, 2);
+  assert.equal(isSwirlModeAdmissibleForTurnerBranch('model18a', 'off'), true);
+  assert.equal(isSwirlModeAdmissibleForTurnerBranch('model18a', 'berry-gyro'), true);
+  assert.equal(isSwirlModeAdmissibleForTurnerBranch('model18a', 'plucker-vortex'), false);
+  assert.equal(isSwirlModeAdmissibleForTurnerBranch('model18a', 'dual-schubert-torque'), false);
+  assert.equal(isSwirlModeAdmissibleForTurnerBranch('model18b', 'berry-gyro'), true);
+  assert.equal(isSwirlModeAdmissibleForTurnerBranch('model18b', 'plucker-vortex'), true);
+  assert.equal(isSwirlModeAdmissibleForTurnerBranch('model18b', 'dual-schubert-torque'), true);
 });

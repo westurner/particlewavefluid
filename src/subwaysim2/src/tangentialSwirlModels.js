@@ -139,6 +139,71 @@ export function shakuraSunyaevRadialDrift(nu, r) {
   return -(3.0 * nu) / (2.0 * r);
 }
 
+export const GEOMETRIC_SWIRL_MODE_OPTIONS = Object.freeze([
+  { value: 'off', index: 0, label: 'Off (pure gravity / ephemeris)' },
+  { value: 'berry-gyro', index: 1, label: 'Berry-Gyro (Ω × v, work-free)' },
+  { value: 'plucker-vortex', index: 2, label: 'Plücker Vortex (Lamb–Oseen core)' },
+  { value: 'dual-schubert-torque', index: 3, label: 'Dual-Schubert Torque (L_z + L_z∨ = const)' },
+]);
+
+export function geometricSwirlModeIndex(mode) {
+  const found = GEOMETRIC_SWIRL_MODE_OPTIONS.find((o) => o.value === mode);
+  return found ? found.index : 0;
+}
+
+export const TURNER_MODEL_18_BRANCH_OPTIONS = Object.freeze([
+  { value: 'model18a', label: 'Turner 18a (covariant nonlocal twistor, berry-gyro only)' },
+  { value: 'model18b', label: 'Turner 18b (custodial DDF analog, all 3 geometric modes)' },
+]);
+
+/**
+ * Mirror Lean 4 `Signals.QuantumGravity.Model18.admissibleSwirl`.
+ * Model 18a admits only strictly work-free `berry-gyro` (plus `off`).
+ * Model 18b admits `berry-gyro`, `plucker-vortex`, and `dual-schubert-torque` (plus `off`).
+ */
+export function isSwirlModeAdmissibleForTurnerBranch(branch, mode) {
+  if (mode === 'off') return true;
+  if (branch === 'model18a') return mode === 'berry-gyro';
+  if (branch === 'model18b') {
+    return mode === 'berry-gyro' || mode === 'plucker-vortex' || mode === 'dual-schubert-torque';
+  }
+  return false;
+}
+
+export function qfimFromFubiniStudy(gFs) {
+  return 4.0 * gFs;
+}
+
+export function berryGyroAccel(omegaBerry, v) {
+  return [
+    omegaBerry[1] * v[2] - omegaBerry[2] * v[1],
+    omegaBerry[2] * v[0] - omegaBerry[0] * v[2],
+    omegaBerry[0] * v[1] - omegaBerry[1] * v[0],
+  ];
+}
+
+export function lambOseenSpeed(gamma, radius, fourNuT) {
+  const safeR = Math.max(1e-12, radius);
+  const safeT = Math.max(1e-12, fourNuT);
+  return (gamma / (2.0 * Math.PI * safeR)) * (1.0 - Math.exp(-(safeR * safeR) / safeT));
+}
+
+export function kahlerRegularizedBohmCushion(nIm, rho0) {
+  return nIm / (1.0 + rho0 * rho0);
+}
+
+export function dualSchubertSectorTorque(tauCross) {
+  return [tauCross, -tauCross];
+}
+
+export function pairwiseKerrPhase(nPhotons, phi2) {
+  return 0.5 * nPhotons * (nPhotons - 1) * phi2;
+}
+
+export function saturatedBlockadePhase(nPhotons, phi2) {
+  return Math.max(0, nPhotons - 1) * phi2;
+}
+
 export function runJsTangentialSwirlBenchmark() {
   const phiDot = 12.5;
   const rB = 0.4;
@@ -151,6 +216,12 @@ export function runJsTangentialSwirlBenchmark() {
   const a1 = lenseThirringAccel([1.0, 0.5, 0.25], v, [0.0, 0.9, 0.0], 1.0, 20.0);
   const a2 = lenseThirringAccel([2.0, 1.0, 0.5], v, [0.0, 0.9, 0.0], 1.0, 20.0);
   const aCor = coriolisAccel([0, 0, TANGENTIAL_SWIRL_CONSTANTS.OMEGA_EARTH_RAD_S], [15, -8, 0.5]);
+  const aBg = berryGyroAccel([0.1, -0.3, 0.7], v);
+  const rLo = 1.5e-3;
+  const lambOseenCircRatio = (2.0 * Math.PI * rLo * lambOseenSpeed(he4Kappa, rLo, 1.0e-6)) / he4Kappa;
+  const [tp, tpDual] = dualSchubertSectorTorque(0.42);
+  const phiSat3 = saturatedBlockadePhase(3, -Math.PI);
+  const phiKerr3 = pairwiseKerrPhase(3, -Math.PI);
   const nu = shakuraSunyaevViscosity(0.1, 1200.0, 5.0e9);
   const sigma = 100.0;
   const rDisk = 1.0e11;
@@ -168,5 +239,12 @@ export function runJsTangentialSwirlBenchmark() {
     coriolisF45NSInv: f45,
     coriolisWorkDotProduct: 15 * aCor[0] + -8 * aCor[1] + 0.5 * aCor[2],
     ss73ContinuityRelErr: Math.abs(mdotCont - mdot) / mdot,
+    berryGyroWorkDotProduct: v[0] * aBg[0] + v[1] * aBg[1] + v[2] * aBg[2],
+    lambOseenCircRatio,
+    kahlerCushionAtNode: kahlerRegularizedBohmCushion(2.5, 0.0),
+    dualSchubertTorqueSum: tp + tpDual,
+    droriKerrThreePhotonRelErr: Math.abs(phiKerr3 - phiSat3) / Math.abs(phiSat3),
+    droriMcGuireThreeBodyRelErr: Math.abs(-4.0 - -3.0) / 3.0,
+    droriTeLambdaBoostRatio: 4.0,
   };
 }

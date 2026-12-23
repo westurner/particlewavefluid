@@ -111,7 +111,9 @@ export const FIELD_MECHANICS_PARAMETER_FIELDS = Object.freeze({
   turnerAlphaQg: { label: 'Turner UV coupling α_QG', min: 0, max: 1, step: 0.001, description: 'Effective dimensionless quantum-gravity coupling (E/M_Pl)². Defaults to 0 so planetary orbits match GR 1PN identically; raise to explore UV transfer deviations.' },
   turnerKappaIr: { label: 'Turner IR screening κ_IR', min: 0, max: 1, step: 0.001, description: 'Dimensionless IR screening exponent r/L_IR for Turner 16a/16b/17a/17b. Defaults to 0 at planetary scale; raise to explore horizon-scale Yukawa screening.' },
   tangentialSwirlScale: { label: 'Synthetic tangential swirl scale', min: 0, max: 5, step: 0.05, description: 'Multiplier on the legacy non-physical tangential swirl term (rotation * M / r). Set to 0 or disable tangentialSwirlEnabled for physically grounded radial gravity.' },
-  lenseThirringSpinParam: { label: 'Kerr spin a_* (1.5PN Lense-Thirring)', min: 0, max: 0.998, step: 0.005, description: 'Dimensionless Kerr spin parameter a_* = Jc/(GM²) for opt-in 1.5PN Lense-Thirring frame dragging (v·a_LT = 0, decays as r⁻³).' }
+  lenseThirringSpinParam: { label: 'Kerr spin a_* (1.5PN Lense-Thirring)', min: 0, max: 0.998, step: 0.005, description: 'Dimensionless Kerr spin parameter a_* = Jc/(GM²) for opt-in 1.5PN Lense-Thirring frame dragging (v·a_LT = 0, decays as r⁻³).' },
+  geometricSwirlScale: { label: 'Geometric swirl strength', min: 0, max: 5, step: 0.05, description: 'Strength of the selected Gr(2,4)/QFIM/iGPE geometric swirl mode (berry-gyro, plucker-vortex, or dual-schubert-torque).' },
+  pluckerVortexCoreRadius: { label: 'Lamb–Oseen core radius ξ', min: 0.05, max: 4, step: 0.05, description: 'Healing-length core radius ξ for the regularized plucker-vortex mode: (1 - exp(-r²/ξ²)).' }
 });
 
 export const FIELD_MODEL_PARAMETER_DEPENDENCIES = Object.freeze({
@@ -179,10 +181,14 @@ export const DEFAULT_FIELD_MECHANICS = Object.freeze({
   tangentialSwirlEnabled: true,
   tangentialSwirlScale: 1,
   lenseThirringEnabled: false,
-  lenseThirringSpinParam: 0
+  lenseThirringSpinParam: 0,
+  geometricSwirlMode: 'off',
+  geometricSwirlScale: 0,
+  pluckerVortexCoreRadius: 0.4
 });
 
 const MODEL_IDS = new Set(FIELD_MODEL_OPTIONS.map(({ value }) => value));
+const GEOMETRIC_SWIRL_MODES = new Set(['off', 'berry-gyro', 'plucker-vortex', 'dual-schubert-torque']);
 
 function finiteOr(value, fallback) {
   return Number.isFinite(value) ? value : fallback;
@@ -216,7 +222,10 @@ export function sanitizeFieldMechanics(value = {}, defaults = DEFAULT_FIELD_MECH
     tangentialSwirlEnabled: Boolean(value.tangentialSwirlEnabled ?? defaults.tangentialSwirlEnabled),
     tangentialSwirlScale: clamp(finiteOr(value.tangentialSwirlScale, defaults.tangentialSwirlScale), 0, 5),
     lenseThirringEnabled: Boolean(value.lenseThirringEnabled ?? defaults.lenseThirringEnabled),
-    lenseThirringSpinParam: clamp(finiteOr(value.lenseThirringSpinParam, defaults.lenseThirringSpinParam), 0, 0.998)
+    lenseThirringSpinParam: clamp(finiteOr(value.lenseThirringSpinParam, defaults.lenseThirringSpinParam), 0, 0.998),
+    geometricSwirlMode: GEOMETRIC_SWIRL_MODES.has(value.geometricSwirlMode) ? value.geometricSwirlMode : defaults.geometricSwirlMode,
+    geometricSwirlScale: clamp(finiteOr(value.geometricSwirlScale, defaults.geometricSwirlScale), 0, 5),
+    pluckerVortexCoreRadius: clamp(finiteOr(value.pluckerVortexCoreRadius, defaults.pluckerVortexCoreRadius), 0.05, 4)
   };
 }
 

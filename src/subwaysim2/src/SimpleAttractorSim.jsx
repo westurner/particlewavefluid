@@ -10,6 +10,7 @@ import { CameraPerspectiveToolbar, OrbitCameraControls, OrbitCameraSettings, Sim
 import { buildParameterReplayJournal, DEFAULT_PARTICLE_APPEARANCE_CONFIGURATION, deletePresetLibrary, parseParameterEditLogYaml, parseSimulatorJson, readPresetLibrary, serializeParameterEditLog, writePresetLibrary } from './lib/simulator-base.js';
 import { createCameraViews, DEFAULT_SIMULATOR_CAMERA_CONFIGURATION } from './lib/simulator-base.js';
 import { SignalsBackendDrawer } from './lib/SignalsBackendControl.jsx';
+import { GEOMETRIC_SWIRL_MODE_OPTIONS, geometricSwirlModeIndex } from './tangentialSwirlModels.js';
 import { compareFieldModels, DEFAULT_FIELD_MECHANICS, FIELD_MECHANICS_PARAMETER_FIELDS, FIELD_MODEL_DETAILS, FIELD_MODEL_OPTIONS, FIELD_MODEL_PARAMETER_DEPENDENCIES, fieldModelIndex, sanitizeFieldMechanics } from './mechanicsModels.js';
 import { advanceBlackHoleStarField, createBlackHoleParticleSeed, createBlackHoleStarField } from './blackHoleStarModel.js';
 import {
@@ -202,6 +203,9 @@ const MIXED_VELOCITY_SHADER = `
   uniform float uTangentialSwirl;
   uniform float uLenseThirringEnabled;
   uniform float uLenseThirringSpin;
+  uniform float uGeometricSwirlMode;
+  uniform float uGeometricSwirlScale;
+  uniform float uPluckerVortexCore;
 
   const float GRAVITY_CONSTANT = 6.67e-11;
 
@@ -240,6 +244,10 @@ const MIXED_VELOCITY_SHADER = `
           if (uLenseThirringEnabled > 0.5 && uLenseThirringSpin > 0.0) {
             vec3 aLT = lenseThirringAccel(-toAttractor, particleVelocity, GRAVITY_CONSTANT * attractorMagnitude, uAttractorRotationAxes[index], uLenseThirringSpin, uGravitySpeedOfLight);
             force += aLT * particleMass;
+          }
+          if (uGeometricSwirlMode > 0.5 && uGeometricSwirlScale > 0.0) {
+            vec3 aGeom = geometricSwirlAccel(uGeometricSwirlMode, uGeometricSwirlScale, uPluckerVortexCore, -toAttractor, particleVelocity, uAttractorRotationAxes[index], sign(rotation + 0.0001));
+            force += aGeom * particleMass;
           }
           ddfViscosity = max(ddfViscosity, response.z);
           if (uComparisonEnabled) {
@@ -1051,6 +1059,9 @@ function AttractorParticles({ configuration, onGpuError, variant, particleCount,
       velocityUniforms.uTangentialSwirl = { value: configurationRef.current.fieldMechanics.tangentialSwirlEnabled ? configurationRef.current.fieldMechanics.tangentialSwirlScale : 0 };
       velocityUniforms.uLenseThirringEnabled = { value: configurationRef.current.fieldMechanics.lenseThirringEnabled ? 1 : 0 };
       velocityUniforms.uLenseThirringSpin = { value: configurationRef.current.fieldMechanics.lenseThirringSpinParam ?? 0 };
+      velocityUniforms.uGeometricSwirlMode = { value: geometricSwirlModeIndex(configurationRef.current.fieldMechanics.geometricSwirlMode) };
+      velocityUniforms.uGeometricSwirlScale = { value: configurationRef.current.fieldMechanics.geometricSwirlScale ?? 0 };
+      velocityUniforms.uPluckerVortexCore = { value: configurationRef.current.fieldMechanics.pluckerVortexCoreRadius ?? 0.4 };
       velocityUniforms.uTime = { value: 0 };
       const initializationError = gpuCompute.init();
       if (initializationError) throw new Error(initializationError);
@@ -1105,6 +1116,9 @@ function AttractorParticles({ configuration, onGpuError, variant, particleCount,
     velocityUniforms.uTangentialSwirl.value = current.fieldMechanics.tangentialSwirlEnabled ? current.fieldMechanics.tangentialSwirlScale : 0;
     velocityUniforms.uLenseThirringEnabled.value = current.fieldMechanics.lenseThirringEnabled ? 1 : 0;
     velocityUniforms.uLenseThirringSpin.value = current.fieldMechanics.lenseThirringSpinParam ?? 0;
+    velocityUniforms.uGeometricSwirlMode.value = geometricSwirlModeIndex(current.fieldMechanics.geometricSwirlMode);
+    velocityUniforms.uGeometricSwirlScale.value = current.fieldMechanics.geometricSwirlScale ?? 0;
+    velocityUniforms.uPluckerVortexCore.value = current.fieldMechanics.pluckerVortexCoreRadius ?? 0.4;
     velocityUniforms.uAttractorCount.value = current.attractors.length;
     velocityUniforms.uBlackHoleStarMassFractions.value.fill(0);
     // Optional mutual N-body motion when fixedAttractors === false (drives real tidal spirals)
@@ -1830,6 +1844,14 @@ function AttractorPanel({ variant, particleCount, configuration, presets, curren
         <RangeControl label="Synthetic swirl scale" value={configuration.fieldMechanics.tangentialSwirlScale ?? 1} min={0} max={5} step={0.05} onChange={(value) => onChange({ fieldMechanics: { ...configuration.fieldMechanics, tangentialSwirlScale: value } }, 'fieldMechanics.tangentialSwirlScale')} />
         <BooleanControl label="1.5PN Lense-Thirring frame dragging" value={Boolean(configuration.fieldMechanics.lenseThirringEnabled)} onChange={(value) => onChange({ fieldMechanics: { ...configuration.fieldMechanics, lenseThirringEnabled: value } }, 'fieldMechanics.lenseThirringEnabled')} />
         <RangeControl label="Kerr spin a* (Lense-Thirring)" value={configuration.fieldMechanics.lenseThirringSpinParam ?? 0} min={0} max={0.998} step={0.005} onChange={(value) => onChange({ fieldMechanics: { ...configuration.fieldMechanics, lenseThirringSpinParam: value } }, 'fieldMechanics.lenseThirringSpinParam')} />
+        <SelectControl
+          label="Geometric swirl mode (Gr(2,4) / QFIM / iGPE)"
+          value={configuration.fieldMechanics.geometricSwirlMode ?? 'off'}
+          options={GEOMETRIC_SWIRL_MODE_OPTIONS}
+          onChange={(value) => onChange({ fieldMechanics: { ...configuration.fieldMechanics, geometricSwirlMode: value } }, 'fieldMechanics.geometricSwirlMode')}
+        />
+        <RangeControl label="Geometric swirl strength" value={configuration.fieldMechanics.geometricSwirlScale ?? 0} min={0} max={5} step={0.05} onChange={(value) => onChange({ fieldMechanics: { ...configuration.fieldMechanics, geometricSwirlScale: value } }, 'fieldMechanics.geometricSwirlScale')} />
+        <RangeControl label="Lamb–Oseen core radius ξ" value={configuration.fieldMechanics.pluckerVortexCoreRadius ?? 0.4} min={0.05} max={4} step={0.05} onChange={(value) => onChange({ fieldMechanics: { ...configuration.fieldMechanics, pluckerVortexCoreRadius: value } }, 'fieldMechanics.pluckerVortexCoreRadius')} />
         <BooleanControl label="Scale field boundary with camera zoom" value={configuration.cameraZoomAffectsField} onChange={(value) => onChange({ cameraZoomAffectsField: value }, 'cameraZoomAffectsField')} />
         <p className="attractor-model-note">Camera zoom changes only the view by default. Enable this to scale the particle boundary with zoom.</p>
         <p className="attractor-model-difference">Effective field half extent: <strong>{(configuration.boundHalfExtent * (configuration.cameraZoomAffectsField ? configuration.cameraZoom : 1)).toFixed(2)}</strong></p>

@@ -105,6 +105,32 @@ export const SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL = `
     vec3 bGrav = (2.0 / (cSafe * cSafe * r3)) * (3.0 * dot(jVec, rHat) * rHat - jVec);
     return cross(bGrav, vVec);
   }
+
+  // Three-mode geometric swirl derived from Gr_C(2,4) Q_mu_nu = g^FS_mu_nu - (i/2) Omega^Berry_mu_nu
+  // and Dual-Schubert iGPE (P x P^vee). Mode 0 = off, 1 = berry-gyro (work-free),
+  // 2 = plucker-vortex (Lamb-Oseen core-regularized), 3 = dual-schubert-torque (L_z + L_z^vee = const).
+  vec3 geometricSwirlAccel(float swirlMode, float swirlScale, float coreRadius, vec3 rVec, vec3 vVec, vec3 spinAxis, float rotationSign) {
+    if (swirlMode < 0.5 || swirlScale <= 0.0) return vec3(0.0);
+    float sLen = length(spinAxis);
+    vec3 sHat = sLen > 0.00000001 ? spinAxis / sLen : vec3(0.0, 1.0, 0.0);
+    float r = max(length(rVec), 0.05);
+    vec3 rHat = rVec / r;
+    if (swirlMode < 1.5) {
+      return cross(sHat * (swirlScale * rotationSign * 0.25), vVec);
+    }
+    vec3 tRaw = cross(sHat, rHat);
+    float tLen = length(tRaw);
+    vec3 tangent = tLen > 0.000001 ? tRaw / tLen : vec3(1.0, 0.0, 0.0);
+    if (swirlMode < 2.5) {
+      float xi = max(coreRadius, 0.05);
+      float reg = 1.0 - exp(-(r * r) / (xi * xi));
+      float vTheta = (swirlScale * rotationSign / max(6.2831853 * r, 0.05)) * reg;
+      return tangent * vTheta * 0.35;
+    }
+    float crossPairing = -dot(rHat, cross(sHat, tangent));
+    float exchange = (swirlScale * rotationSign * 0.18) * tanh(crossPairing / (1.0 + r * r));
+    return tangent * exchange;
+  }
 `;
 
 const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, Number.isFinite(value) ? value : minimum));
