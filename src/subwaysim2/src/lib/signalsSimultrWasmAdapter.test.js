@@ -5,6 +5,7 @@ import test from 'node:test';
 import {
   PARTICLEWAVEFLUID_TO_SIGNALS_CLUSTER_MAP,
   PARTICLEWAVEFLUID_TO_SIGNALS_SPEC,
+  SIGNALS_MODEL_OPTIONS_BY_SIMULATOR,
   createSignalsSimultrAdapter,
   evaluateCayleyShadowNorm,
   evaluateDualSchubertGr24Pairing,
@@ -92,7 +93,7 @@ test('SIGNALS_MODEL_OPTIONS_BY_SIMULATOR covers all 19 simulators and includes T
     assert.ok(Array.isArray(opts) && opts.length >= 1, `missing model dropdown options for ${key}`);
   }
   assert.equal(TURNER_GRAVITY_MODEL_OPTIONS.length, 11);
-  assert.equal(SIGNALS_MODEL_OPTIONS_BY_SIMULATOR.amplitudegravitysim.length, 11);
+  assert.equal(SIGNALS_MODEL_OPTIONS_BY_SIMULATOR.amplitudegravitysim.length, 13);
   assert.ok(Math.abs(evaluateTurnerModel17UvTransfer(0.0, 1.0) - 1.0) < 1e-12);
   assert.ok(evaluateTurnerModel17UvTransfer(0.5, 1.0) > 1.0);
 });
@@ -120,4 +121,15 @@ test('Model 17a/17b blueprint eq-p1-g17-full, Dual-Schubert pairing, and Collins
   assert.equal(m17b.isSufficientConditional, false);
   assert.equal(m17b.activeRadiationEta, 0);
   assert.ok(m17b.collinsEpsCeiling < 1.3e-12);
+});
+
+test('all 4 gravity/attractor simulators expose full Signals.DDF + Turner 17a/17b list in Local WASM dropdown', () => {
+  for (const simId of ['simpleattractorsim', 'amplitudegravitysim', 'sqgblackholesim', 'ddfblackholesim']) {
+    const opts = SIGNALS_MODEL_OPTIONS_BY_SIMULATOR[simId].map((o) => o.value);
+    assert.ok(opts.length >= 13, `${simId} should expose >= 13 models, got ${opts.length}`);
+    assert.ok(opts.includes('normed-tensor-splat-3d'));
+    assert.ok(opts.includes('signals-ddf'));
+    assert.ok(opts.includes('turner-17a'));
+    assert.ok(opts.includes('turner-17b'));
+  }
 });

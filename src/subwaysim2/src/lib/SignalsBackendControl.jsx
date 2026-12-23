@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
   PARTICLEWAVEFLUID_TO_SIGNALS_SPEC,
   SIGNALS_MODEL_OPTIONS_BY_SIMULATOR,
@@ -9,12 +9,14 @@ import {
 
 const SignalsSimulatorContext = createContext(null);
 const DEFAULT_SERVER_URL = 'http://127.0.0.1:8787';
-const DEFAULT_WASM_JS_URL = './wasm/signals-simultr/signals_simultr.js';
-const DEFAULT_WASM_BIN_URL = './wasm/signals-simultr/signals_simultr_bg.wasm';
+const DEFAULT_WASM_JS_URL = '/wasm/signals-simultr/signals_simultr.js';
+const DEFAULT_WASM_BIN_URL = '/wasm/signals-simultr/signals_simultr_bg.wasm';
 
 function readStored(key, fallback) {
   try {
-    return typeof localStorage !== 'undefined' ? localStorage.getItem(key) || fallback : fallback;
+    const val = typeof localStorage !== 'undefined' ? localStorage.getItem(key) || fallback : fallback;
+    // Migrate previously saved relative `./wasm/...` paths to Vite's public root `/wasm/...`
+    return typeof val === 'string' && val.startsWith('./wasm/') ? val.slice(1) : val;
   } catch {
     return fallback;
   }
@@ -41,6 +43,7 @@ export function SignalsSimulatorProvider({ simulatorId, wasmModule: initialWasmM
   const [wasmError, setWasmError] = useState(null);
   const [liveAudit, setLiveAudit] = useState(null);
   const [liveError, setLiveError] = useState(null);
+  const [dockedCount, setDockedCount] = useState(0);
 
   const activeWasm = connectionMode === 'wasm' ? loadedWasm : initialWasmModule;
   const adapter = useMemo(() => createSignalsSimultrAdapter(activeWasm), [activeWasm]);
@@ -91,6 +94,11 @@ export function SignalsSimulatorProvider({ simulatorId, wasmModule: initialWasmM
       wasmError,
       liveAudit,
       liveError,
+      isDocked: dockedCount > 0,
+      registerDocked: () => {
+        setDockedCount((c) => c + 1);
+        return () => setDockedCount((c) => Math.max(0, c - 1));
+      },
       loadWasm: async () => {
         setWasmError(null);
         setWasmStatus('loading');
@@ -130,7 +138,8 @@ export function SignalsSimulatorProvider({ simulatorId, wasmModule: initialWasmM
       wasmStatus,
       wasmError,
       liveAudit,
-      liveError
+      liveError,
+      dockedCount
     ]
   );
 
@@ -168,8 +177,14 @@ export function SignalsBackendToggleButton() {
   );
 }
 
-export function SignalsBackendDrawer({ parameterValue }) {
+export function SignalsBackendDrawer({ parameterValue, inline = false, showModelSelector = !inline, activeModelLabel = null }) {
   const ctx = useSignalsSimulator();
+  const registerDocked = ctx?.registerDocked;
+  useEffect(() => {
+    if (!inline || !registerDocked) return undefined;
+    return registerDocked();
+  }, [inline, registerDocked]);
+
   const result = useMemo(() => {
     if (!ctx?.spec || !ctx.panelOpen) return null;
     try {
@@ -179,6 +194,8 @@ export function SignalsBackendDrawer({ parameterValue }) {
     }
   }, [ctx, parameterValue]);
 
+  // Avoid rendering duplicate floating drawer when an inline params section is mounted
+  if (!inline && ctx?.isDocked) return null;
   if (!ctx?.spec || !ctx.panelOpen || !result) return null;
 
   const inputStyle = {
@@ -193,25 +210,40 @@ export function SignalsBackendDrawer({ parameterValue }) {
     fontSize: '11px'
   };
 
+  const containerStyle = inline
+    ? {
+      margin: '8px 0',
+      padding: '8px 10px',
+      borderRadius: '6px',
+      background: 'rgba(15, 23, 42, 0.72)',
+      border: '1px solid rgba(56, 189, 248, 0.4)',
+      color: '#e2e8f0',
+      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+      fontSize: '11px',
+      lineHeight: 1.4
+    }
+    : {
+      position: 'fixed',
+      right: '12px',
+      bottom: '12px',
+      zIndex: 9999,
+      maxWidth: '360px',
+      padding: '10px 12px',
+      borderRadius: '8px',
+      background: 'rgba(15, 23, 42, 0.94)',
+      border: '1px solid rgba(56, 189, 248, 0.45)',
+      color: '#e2e8f0',
+      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+      fontSize: '11px',
+      lineHeight: 1.4
+    };
+
+  const Container = inline ? 'section' : 'aside';
   return (
-    <aside
-      className="signals-backend-drawer"
+    <Container
+      className={`signals-backend-drawer${inline ? ' is-inline' : ''}`}
       aria-label="Signals model backend telemetry"
-      style={{
-        position: 'fixed',
-        right: '12px',
-        bottom: '12px',
-        zIndex: 9999,
-        maxWidth: '360px',
-        padding: '10px 12px',
-        borderRadius: '8px',
-        background: 'rgba(15, 23, 42, 0.94)',
-        border: '1px solid rgba(56, 189, 248, 0.45)',
-        color: '#e2e8f0',
-        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-        fontSize: '11px',
-        lineHeight: 1.4
-      }}
+      style={containerStyle}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' }}>
         <strong>Signals {ctx.spec.clusterId} · {ctx.spec.rustModule}</strong>
@@ -287,7 +319,8 @@ export function SignalsBackendDrawer({ parameterValue }) {
         </div>
       )}
 
-      {ctx.modelOptions.length > 0 && (
+      {activeModelLabel && <div>Model: <code>{activeModelLabel}</code></div>}
+      {showModelSelector && ctx.modelOptions.length > 0 && (
         <label style={{ display: 'block', marginTop: '6px' }}>
           <span>Signals model</span>
           <select
@@ -305,6 +338,6 @@ export function SignalsBackendDrawer({ parameterValue }) {
       <pre style={{ margin: '6px 0 0', maxHeight: '130px', overflow: 'auto', whiteSpace: 'pre-wrap' }}>
         {JSON.stringify(result.metrics, null, 2)}
       </pre>
-    </aside>
+    </Container>
   );
 }

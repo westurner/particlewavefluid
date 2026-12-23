@@ -159,10 +159,16 @@ export function evaluateTurnerGravityFactor(mode, alphaQg = 0.05, c2 = 1.0, kapp
 /**
  * Domain-specific `Signals` model-selector options across all 19 simulators.
  */
+const DDF_AND_TURNER_SIGNALS_OPTIONS = Object.freeze([
+  Object.freeze({ value: 'normed-tensor-splat-3d', label: 'NormedTensorGaussianSplat3D (Signals.DDF)' }),
+  Object.freeze({ value: 'signals-ddf', label: 'Signals.DDF (MovingSheath + RiverExterior)' }),
+  ...TURNER_GRAVITY_MODEL_OPTIONS
+]);
+
 export const SIGNALS_MODEL_OPTIONS_BY_SIMULATOR = Object.freeze({
-  amplitudegravitysim: TURNER_GRAVITY_MODEL_OPTIONS,
-  sqgblackholesim: TURNER_GRAVITY_MODEL_OPTIONS.filter((m) => m.hasDdf || m.value === 'turner-17a'),
-  ddfblackholesim: TURNER_GRAVITY_MODEL_OPTIONS.filter((m) => m.hasDdf || m.value === 'turner-17b'),
+  amplitudegravitysim: DDF_AND_TURNER_SIGNALS_OPTIONS,
+  sqgblackholesim: DDF_AND_TURNER_SIGNALS_OPTIONS,
+  ddfblackholesim: DDF_AND_TURNER_SIGNALS_OPTIONS,
   waveinterferencesim: Object.freeze([
     { value: 'segal-2026-fdtd', label: 'Segal 2026 Yee (D, B) Time-Reflection FDTD' },
     { value: 'ptc-floquet-k-gap', label: 'PTC Floquet k-Gap (time_crystals.rs)' }
@@ -219,9 +225,7 @@ export const SIGNALS_MODEL_OPTIONS_BY_SIMULATOR = Object.freeze({
   phasesignalsim: Object.freeze([
     { value: 'murch-homodyne-lock', label: 'Murch Homodyne LO Lock + Jeffrey Update' }
   ]),
-  simpleattractorsim: Object.freeze([
-    { value: 'normed-tensor-splat-3d', label: 'NormedTensorGaussianSplat3D (Signals.DDF)' }
-  ])
+  simpleattractorsim: DDF_AND_TURNER_SIGNALS_OPTIONS
 });
 
 /**
@@ -529,15 +533,38 @@ export function evaluateSignalsModelForSimulator(simulatorId, params = {}, wasmM
 
 /**
  * Load a local `wasm-bindgen --target web` build of `signals-simultr`.
- * Default paths expect the bundle under `public/wasm/signals-simultr/`.
+ * Default paths serve from Vite's `public/wasm/signals-simultr/` directory.
+ * Uses `fetch` + `Blob` module import so Vite dev never appends `?import` to `public/` assets.
  */
 export async function loadSignalsSimultrWasm({
-  jsUrl = './wasm/signals-simultr/signals_simultr.js',
-  wasmUrl = './wasm/signals-simultr/signals_simultr_bg.wasm'
+  jsUrl = '/wasm/signals-simultr/signals_simultr.js',
+  wasmUrl = '/wasm/signals-simultr/signals_simultr_bg.wasm'
 } = {}) {
-  const mod = await import(/* @vite-ignore */ jsUrl);
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:5173';
+  const normalizedJs = jsUrl.startsWith('./wasm/') ? jsUrl.slice(1) : jsUrl;
+  const normalizedWasm = wasmUrl.startsWith('./wasm/') ? wasmUrl.slice(1) : wasmUrl;
+  const resolvedJsUrl = new URL(normalizedJs, origin).href;
+  const resolvedWasmUrl = new URL(normalizedWasm, origin).href;
+
+  const response = await fetch(resolvedJsUrl);
+  if (!response.ok) {
+    throw new Error(`WASM glue not found at ${normalizedJs} (HTTP ${response.status}). Build into public/wasm/signals-simultr/ first.`);
+  }
+  const contentType = response.headers.get('content-type') || '';
+  const source = await response.text();
+  if (contentType.includes('text/html') || source.trimStart().startsWith('<!doctype html') || source.trimStart().startsWith('<html')) {
+    throw new Error(`No WASM glue at ${normalizedJs} (got HTML fallback). Run wasm-bindgen --target web --out-dir public/wasm/signals-simultr.`);
+  }
+
+  const blobUrl = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+  let mod;
+  try {
+    mod = await import(/* @vite-ignore */ blobUrl);
+  } finally {
+    URL.revokeObjectURL(blobUrl);
+  }
   if (typeof mod.default === 'function') {
-    await mod.default({ module_or_path: wasmUrl });
+    await mod.default({ module_or_path: resolvedWasmUrl });
   }
   return mod;
 }
