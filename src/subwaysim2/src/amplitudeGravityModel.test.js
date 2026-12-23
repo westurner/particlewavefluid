@@ -22,6 +22,7 @@ import {
   updateAmplitudeGravityStreamlines
 } from './amplitudeGravityModel.js';
 import { createSolarSystemBodies } from './solarSystemModel.js';
+import { propagateKeplerianTwoBody, stateToKeplerianElements } from './keplerianModel.js';
 
 test('streamline settings are bounded and colors are validated', () => {
   const settings = sanitizeAmplitudeGravity({ showStreamlines: true, streamlineLength: 100, streamlineColor: 'red', streamlineOpacity: -1 });
@@ -77,6 +78,99 @@ test('all Turner models and signals-ddf score tightly against GR 1.5PN on real s
     assert.ok(byMode[id].maxRelativeError < 5e-9, `${id}: ${byMode[id].maxRelativeError}`);
     assert.ok(byMode[id].scoreLog10 > 8.5);
   }
+});
+
+test('evaluateNBodyAmplitudeGravity actually dispatches distinct Turner UV/IR factors (and documents shared 1PN baselines)', () => {
+  const bodies = [
+    { name: 'Sun', mass: 1, position: [0, 0, 0], velocity: [0, 0, 0] },
+    { name: 'Mercury', mass: 1.66e-7, position: [0.39, 0, 0], velocity: [0, 1.6, 0] }
+  ];
+  const cfg = { gravitationalConstant: 1, grSpeedOfLight: 63241.077, softening: 1e-9, turnerAlphaQg: 0.05, turnerKappaIr: 0.1 };
+  const accelMag = (mode) => Math.hypot(...evaluateNBodyAmplitudeGravity(bodies, { ...cfg, mode }).accelerations[1]);
+  const aGr = accelMag('general-relativity');
+  const ratio = (mode) => accelMag(mode) / aGr;
+
+  // Baseline / non-UV-running models share exact GR 1PN factor = 1.0 in N-body mode
+  for (const id of ['signals-ddf', 'turner-3-6', 'turner-12', 'turner-13']) {
+    assert.ok(Math.abs(ratio(id) - 1.0) < 1e-12, `${id} ratio=${ratio(id)}`);
+  }
+  // Tier 14: 1 + 0.04 * alpha_QG (unscreened by kappa_IR)
+  for (const id of ['turner-14a', 'turner-14b']) {
+    assert.ok(Math.abs(ratio(id) - (1 + 0.04 * 0.05)) < 1e-12, `${id} ratio=${ratio(id)}`);
+  }
+  // Tier 15: 1 + 0.0958 * alpha_QG (unscreened by kappa_IR)
+  for (const id of ['turner-15a', 'turner-15b']) {
+    assert.ok(Math.abs(ratio(id) - (1 + 0.0958 * 0.05)) < 1e-12, `${id} ratio=${ratio(id)}`);
+  }
+  // Tier 16: (1 + 0.0958 * alpha_QG) * exp(-kappa_IR)
+  const expected16 = (1 + 0.0958 * 0.05) * Math.exp(-0.1);
+  for (const id of ['turner-16a', 'turner-16b']) {
+    assert.ok(Math.abs(ratio(id) - expected16) < 1e-12, `${id} ratio=${ratio(id)}`);
+  }
+  // Tier 17: exact eq-p1-g17-full = W_Cayley(0) * F_17(alpha_QG; 1) * (1 + kappa_IR) * exp(-kappa_IR)
+  const expected17 = ((1 + (41 / (10 * Math.PI)) * 0.05) / (1 + 0.05 * 0.05)) * (1 + 0.1) * Math.exp(-0.1);
+  for (const id of ['turner-17a', 'turner-17b']) {
+    assert.ok(Math.abs(ratio(id) - expected17) < 1e-12, `${id} ratio=${ratio(id)}`);
+  }
+  // All four distinct UV/IR tiers must differ from each other and from bare GR 1PN
+  assert.ok(ratio('turner-14a') !== ratio('general-relativity'));
+  assert.ok(ratio('turner-15a') > ratio('turner-14a'));
+  assert.ok(ratio('turner-16a') < ratio('turner-15a'));
+  assert.ok(Math.abs(ratio('turner-17a') - ratio('turner-16a')) > 1e-2);
+});
+
+test('keplerian appears right after newtonian, matches 2-body newtonian, and omits planet-planet perturbations', () => {
+  const newtIdx = AMPLITUDE_GRAVITY_MODES.findIndex((m) => m.value === 'newtonian');
+  const kepIdx = AMPLITUDE_GRAVITY_MODES.findIndex((m) => m.value === 'keplerian');
+  assert.equal(kepIdx, newtIdx + 1);
+
+  const twoBody = [
+    { name: 'Sun', mass: 1, position: [0, 0, 0], velocity: [0, 0, 0] },
+    { name: 'Mercury', mass: 1.66e-7, position: [0.39, 0, 0], velocity: [0, 1.6, 0] }
+  ];
+  const k2 = evaluateNBodyAmplitudeGravity(twoBody, { mode: 'keplerian', gravitationalConstant: 1, softening: 1e-9 });
+  const n2 = evaluateNBodyAmplitudeGravity(twoBody, { mode: 'newtonian', gravitationalConstant: 1, softening: 1e-9 });
+  assert.deepEqual(k2.accelerations, n2.accelerations);
+
+  const threeBody = [
+    ...twoBody,
+    { name: 'Jupiter', mass: 9.5e-4, position: [0.5, 0.2, 0], velocity: [0, 0.8, 0] }
+  ];
+  const k3 = evaluateNBodyAmplitudeGravity(threeBody, { mode: 'keplerian', gravitationalConstant: 1, softening: 1e-9 });
+  const n3 = evaluateNBodyAmplitudeGravity(threeBody, { mode: 'newtonian', gravitationalConstant: 1, softening: 1e-9 });
+  assert.deepEqual(k3.accelerations[1], k2.accelerations[1]); // ignores Jupiter
+  assert.notDeepEqual(k3.accelerations[1], n3.accelerations[1]); // differs from full N-body Newtonian
+  assert.ok(k3.forceResidual.every((v) => Math.abs(v) < 1e-12)); // still conserves momentum
+});
+
+test('analytic Keplerian solver propagates exact period and eccentric ellipse in one step', () => {
+  const mu = 4 * Math.PI * Math.PI;
+  const a = 1.5;
+  const e = 0.5;
+  const rPeri = a * (1 - e);
+  const vPeri = Math.sqrt(mu * (1 + e) / (a * (1 - e)));
+  const r0 = [rPeri, 0, 0];
+  const v0 = [0, vPeri, 0];
+
+  const el = stateToKeplerianElements(r0, v0, mu);
+  assert.ok(Math.abs(el.semiMajorAxis - a) < 1e-12);
+  assert.ok(Math.abs(el.eccentricity - e) < 1e-12);
+  const period = 2 * Math.PI * Math.sqrt((a * a * a) / mu);
+
+  // Exact half-period reaches apoapsis r_max = a(1+e) in ONE analytic step
+  const half = propagateKeplerianTwoBody(r0, v0, mu, period / 2);
+  assert.ok(Math.abs(half.position[0] + a * (1 + e)) < 1e-10);
+  assert.ok(Math.abs(half.position[1]) < 1e-10);
+
+  // Exact 10 periods return to initial (r0, v0) to machine precision (G*(M+m) == mu)
+  const bodies = [
+    { name: 'Sun', mass: 1, position: [0, 0, 0], velocity: [0, 0, 0] },
+    { name: 'Eccentric', mass: 1e-9, position: [...r0], velocity: [...v0] }
+  ];
+  const res = integrateNBodyVelocityVerlet(bodies, period * 10, { mode: 'keplerian', gravitationalConstant: mu / (1 + 1e-9) });
+  assert.equal(res.substeps, 1);
+  assert.ok(Math.hypot(bodies[1].position[0] - r0[0], bodies[1].position[1] - r0[1]) < 1e-11);
+  assert.ok(Math.hypot(bodies[1].velocity[0] - v0[0], bodies[1].velocity[1] - v0[1]) < 1e-11);
 });
 
 test('streamline sampling reuses its buffer and honors configured length', () => {

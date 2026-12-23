@@ -1,9 +1,12 @@
 import { calculateDdfMobility, calculateTensorGaussianWeight, evaluateGeneralRelativityPair as evaluateSharedGeneralRelativityPair, evaluateMechanicsResponse, evaluateRotationalGravityPair, GRAVITY_MODEL_LIBRARY } from './lib/simulationMechanics.js';
 import { DEFAULT_FIELD_MECHANICS, evaluateFieldModel, FIELD_MODEL_OPTIONS, sanitizeFieldMechanics } from './mechanicsModels.js';
 import { evaluateTurnerGravityFactor, TURNER_GRAVITY_MODEL_IDS, TURNER_GRAVITY_MODEL_OPTIONS } from './lib/signalsSimultrWasmAdapter.js';
+import { propagateKeplerianTwoBody } from './keplerianModel.js';
 
 export const AMPLITUDE_GRAVITY_MODES = [
-  ...FIELD_MODEL_OPTIONS,
+  ...FIELD_MODEL_OPTIONS.slice(0, 2),
+  { value: 'keplerian', label: 'Keplerian (two-body central inverse-square)' },
+  ...FIELD_MODEL_OPTIONS.slice(2),
   { value: 'general-relativity', label: 'GR (General Relativity)' },
   { value: 'gr-normed-tensor-gaussian', label: GRAVITY_MODEL_LIBRARY['gr-normed-tensor-gaussian'].label },
   { value: 'spin2-tree', label: 'Spin-2 EFT tree proxy' },
@@ -367,7 +370,7 @@ export function evaluateAmplitudeChannels({
     : null;
   const geometricCorrection = fieldResponse?.geometricCorrection
     ?? (geometricResponse ? geometricResponse.accelerationScale - 1 : 0);
-  const selectedKernel = settings.mode === 'newtonian'
+  const selectedKernel = settings.mode === 'newtonian' || settings.mode === 'keplerian'
     ? spin2Tree
     : settings.mode === 'spin2-tree'
       ? spin2Tree * (1 + settings.coupling / radius)
@@ -456,7 +459,12 @@ export function scoreGravityModelsAgainstGr15Pn(bodies, modelIds = [], configura
 
 export function evaluateNBodyAmplitudeGravity(bodies, configuration = DEFAULT_AMPLITUDE_GRAVITY) {
   const settings = sanitizeAmplitudeGravity(configuration);
-  if (settings.mode === 'general-relativity' || settings.mode === 'gr-normed-tensor-gaussian') {
+  if (
+    settings.mode === 'general-relativity'
+    || settings.mode === 'gr-normed-tensor-gaussian'
+    || settings.mode === 'signals-ddf'
+    || TURNER_GRAVITY_MODEL_IDS.has(settings.mode)
+  ) {
     return evaluateGeneralRelativityNBody(bodies, settings);
   }
   const accelerations = bodies.map(() => [0, 0, 0]);
@@ -465,6 +473,8 @@ export function evaluateNBodyAmplitudeGravity(bodies, configuration = DEFAULT_AM
   let maximumDifference = 0;
 
   for (let first = 0; first < bodies.length; first += 1) {
+    // Pure two-body Keplerian gravity keeps central-body interactions only (no planet-planet perturbations).
+    if (settings.mode === 'keplerian' && first > 0) continue;
     for (let second = first + 1; second < bodies.length; second += 1) {
       const offset = [0, 1, 2].map((axis) => bodies[second].position[axis] - bodies[first].position[axis]);
       const distance = Math.hypot(...offset);
@@ -548,6 +558,53 @@ export function integrateNBodyVelocityVerlet(bodies, elapsedYears, configuration
   maximumStepYears = AMPLITUDE_GRAVITY_MAX_INTEGRATION_STEP_YEARS
 } = {}) {
   if (!Number.isFinite(elapsedYears) || elapsedYears === 0 || bodies.length === 0) return { substeps: 0 };
+  const settings = sanitizeAmplitudeGravity(configuration);
+  // Analytic Keplerian orbital-element propagation (exact single step, zero truncation drift).
+  if (settings.mode === 'keplerian' && bodies.length >= 2) {
+    const central = bodies[0];
+    const centralMass = positiveMass(central.mass, 1);
+    const totalMass = bodies.reduce((sum, b) => sum + positiveMass(b.mass, 1), 0);
+    const centralPos0 = [...central.position];
+    const centralVel0 = [...central.velocity];
+    let momentumSum = [0, 0, 0];
+    for (let i = 1; i < bodies.length; i += 1) {
+      if (fixedBodyIndices.has(i)) continue;
+      const body = bodies[i];
+      const relPos = [
+        body.position[0] - centralPos0[0],
+        body.position[1] - centralPos0[1],
+        body.position[2] - centralPos0[2]
+      ];
+      const relVel = [
+        body.velocity[0] - centralVel0[0],
+        body.velocity[1] - centralVel0[1],
+        body.velocity[2] - centralVel0[2]
+      ];
+      const mu = settings.gravitationalConstant * (centralMass + positiveMass(body.mass, 1));
+      const propagated = propagateKeplerianTwoBody(relPos, relVel, mu, elapsedYears);
+      if (propagated) {
+        for (let axis = 0; axis < 3; axis += 1) {
+          body.position[axis] = centralPos0[axis] + centralVel0[axis] * elapsedYears + propagated.position[axis];
+          body.velocity[axis] = centralVel0[axis] + propagated.velocity[axis];
+        }
+      }
+      const m = positiveMass(body.mass, 1);
+      for (let axis = 0; axis < 3; axis += 1) {
+        momentumSum[axis] += m * (body.velocity[axis] - centralVel0[axis]);
+      }
+    }
+    if (!fixedBodyIndices.has(0)) {
+      for (let axis = 0; axis < 3; axis += 1) {
+        central.position[axis] = centralPos0[axis] + centralVel0[axis] * elapsedYears;
+        central.velocity[axis] = centralVel0[axis] - momentumSum[axis] / totalMass;
+      }
+    }
+    afterDrift(elapsedYears, 0);
+    return {
+      substeps: 1,
+      accelerations: evaluateNBodyAmplitudeGravity(bodies, configuration).accelerations
+    };
+  }
   const stepCount = Math.max(1, Math.ceil(Math.abs(elapsedYears) / positive(maximumStepYears, AMPLITUDE_GRAVITY_MAX_INTEGRATION_STEP_YEARS)));
   const step = elapsedYears / stepCount;
   let accelerations = initialAccelerations?.length === bodies.length
@@ -596,6 +653,9 @@ function evaluateGeneralRelativityNBody(bodies, settings) {
     for (let second = first + 1; second < bodies.length; second += 1) {
       const firstMass = positiveMass(bodies[first].mass, 1);
       const secondMass = positiveMass(bodies[second].mass, 1);
+      const pairSettings = settings.mode === 'gr-normed-tensor-gaussian'
+        ? settings
+        : { ...settings, mode: 'general-relativity' };
       const pair = evaluateGeneralRelativityPair({
         positionFirst: bodies[first].position,
         positionSecond: bodies[second].position,
@@ -603,7 +663,10 @@ function evaluateGeneralRelativityNBody(bodies, settings) {
         velocitySecond: bodies[second].velocity,
         massFirst: firstMass,
         massSecond: secondMass
-      }, settings);
+      }, pairSettings);
+      const turnerFactor = TURNER_GRAVITY_MODEL_IDS.has(settings.mode)
+        ? evaluateTurnerGravityFactor(settings.mode, settings.turnerAlphaQg, 1.0, settings.turnerKappaIr)
+        : 1;
       const rotational = settings.includeRotationalEffects
         ? evaluateRotationalGravityPair({
           positionFirst: bodies[first].position,
@@ -625,7 +688,7 @@ function evaluateGeneralRelativityNBody(bodies, settings) {
           includeJ2: true
         })
         : { total: [0, 0, 0] };
-      const pairAcceleration = pair.generalRelativity.map((value, axis) => value + rotational.total[axis]);
+      const pairAcceleration = pair.generalRelativity.map((value, axis) => value * turnerFactor + rotational.total[axis]);
       const totalMass = firstMass + secondMass;
       for (let axis = 0; axis < 3; axis += 1) {
         accelerations[first][axis] += pairAcceleration[axis] * secondMass / totalMass;

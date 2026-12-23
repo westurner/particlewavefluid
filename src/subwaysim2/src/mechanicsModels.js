@@ -45,27 +45,27 @@ export const FIELD_MODEL_DETAILS = Object.freeze({
     solver: SHARED_FIELD_SOLVER_DESCRIPTION
   },
   sqg: {
-    status: 'Speculative SQG / GR + GPE hypothesis',
-    description: 'Combines a pairwise 1PN-inspired radial GR response and GPE term with a bounded spin-axis projection of the order-parameter phase gradient and vorticity. GPU velocity and rigid-spin 2Ω are proxies; scalar-only CPU inputs use +Y for phase-gradient direction. This does not solve a complex GPE.',
-    equation: '1PN GR + GPE + k_phi [s·g/(1+|g|) + s·w/(1+|w|)]',
+    status: 'Speculative SQG / GR + GPE hypothesis (Signals.DDF Madelung-Bohm aligned)',
+    description: 'Combines 1PN GR response and GPE term with exact Signals.DDF radial Madelung-Bohm potential Q(r) = (3 - (r/r_c)²) / r_c² (core repulsion Q(0) = 3/r_c²) and bounded spin-axis phase/vorticity projection. GPU velocity and rigid-spin 2Ω are proxies; scalar-only CPU inputs use +Y for phase-gradient direction.',
+    equation: '1PN GR + GPE + Q_Bohm(r) + k_phi [s·g/(1+|g|) + s·w/(1+|w|)]',
     solver: SHARED_FIELD_SOLVER_DESCRIPTION
   },
   'sqg-tensor-gaussian': {
-    status: 'Speculative SQG / normed tensor-Gaussian hypothesis',
-    description: 'Applies a normalized tensor-Gaussian window to both the GPE and its bounded phase/vorticity spin response while retaining the GR baseline.',
-    equation: '1PN GR radial response + normed Gaussian × (GPE + spin-phase term)',
+    status: 'Speculative SQG / normed tensor-Gaussian hypothesis (Signals.DDF aligned)',
+    description: 'Applies a normalized tensor-Gaussian window to the GPE, radial Madelung-Bohm potential Q(r) = (3 - (r/r_c)²)/r_c², and bounded phase/vorticity spin response while retaining the GR baseline.',
+    equation: '1PN GR + normed Gaussian × (GPE + Q_Bohm + spin-phase term)',
     solver: SHARED_FIELD_SOLVER_DESCRIPTION
   },
   ddf: {
-    status: 'Speculative DDF hypothesis',
-    description: 'Applies speed-dependent dilatant mobility to the entire SQG response, including its phase/vorticity spin term; this is exploratory rather than experimentally validated.',
-    equation: 'DDF mobility × (GR + GPE + spin-phase response)',
+    status: 'Speculative DDF hypothesis (Signals.DDF MovingSheath + RiverExterior telemetry)',
+    description: 'Applies speed-dependent dilatant mobility to the entire SQG response and reports exact Signals.DDF MovingSheath (γ_φ, K_D = c²(γ_φ - 1)) and RiverExterior (v_φ = -√(2GM/r), Φ_φ = -GM/r, r_H = 2GM/c², κ_H = c⁴/(4GM), η_act^γ = 0) diagnostics.',
+    equation: 'DDF mobility × (GR + GPE + spin-phase), r_H = 2GM/c², η_act^γ = 0',
     solver: SHARED_FIELD_SOLVER_DESCRIPTION
   },
   'ddf-tensor-gaussian': {
-    status: 'Speculative DDF / normed tensor-Gaussian hypothesis',
-    description: 'Localizes the DDF mobility modulation of the full SQG response, including phase/vorticity spin response, with a normalized tensor-Gaussian window.',
-    equation: '(GR + GPE + spin-phase response) × localized DDF mobility',
+    status: 'Speculative DDF / normed tensor-Gaussian hypothesis (Signals.DDF aligned)',
+    description: 'Localizes the DDF mobility modulation of the full SQG response with a normalized tensor-Gaussian window while reporting exact Signals.DDF MovingSheath, RiverExterior, and core Bohm potential diagnostics.',
+    equation: '(GR + GPE + spin-phase) × localized DDF mobility, η_act^γ = 0',
     solver: SHARED_FIELD_SOLVER_DESCRIPTION
   },
   'grassmannian-amplituhedron': {
@@ -76,8 +76,8 @@ export const FIELD_MODEL_DETAILS = Object.freeze({
   },
   'signals-ddf': {
     status: 'Lean-verified Signals.DDF constitutive model',
-    description: 'Implements actual Signals.DDF MovingSheath Lorentz jamming γ_φ(v) = (1 - v²/c²)^(-1/2), RiverExterior Painlevé-Gullstrand inflow v_φ = -√(2GM/r), acoustic horizon r_H = 2GM/c², and ActiveRadiationSourcing discriminator η_act^γ = 0. Uses speedLimit as the fluid acoustic speed c (lower than grSpeedOfLight for visible jamming).',
-    equation: 'a_r = a_GR,1PN · √(1 - v²/c²), r_H = 2GM/c², η_act^γ = 0',
+    description: 'Implements Signals.DDF MovingSheath Lorentz jamming γ_φ(v) = (1 - v²/c²)^(-1/2), RiverExterior Painlevé-Gullstrand inflow v_φ = -√(2GM/r), acoustic horizon r_H = 2GM/c², and ActiveRadiationSourcing discriminator η_act^γ = 0. In N-body AmplitudeGravitySim it uses full 3D harmonic-coordinate 1PN (+4(r·v)v) to avoid double-counting -v²/c²; in SimpleAttractorSim it applies speedLimit as the fluid acoustic speed c.',
+    equation: 'N-body: a_GR,1PN (+4(r·v)v); fluid: a_r = a_GR,1PN · √(1 - v²/c²), η_act^γ = 0',
     solver: SHARED_FIELD_SOLVER_DESCRIPTION
   },
   ...Object.fromEntries(
@@ -85,10 +85,10 @@ export const FIELD_MODEL_DETAILS = Object.freeze({
       m.value,
       {
         status: `Signals.QuantumGravitySufficiency (score ${m.score}/10)`,
-        description: `${m.desc} Reproduces GR 1PN planetary orbits exactly when UV coupling turnerAlphaQg = 0 and IR screening turnerKappaIr = 0 (physical planetary limit (E/M_Pl)² ≈ 0, r/L_IR ≈ 0).${m.hasDdf ? ' Applies relativistic DDF jamming via grSpeedOfLight (η_act^γ = 0).' : ' Active-radiation branch (η_act^γ = 1).'}`,
+        description: `${m.desc} Uses full 3D harmonic-coordinate 1PN (+4(r·v)v) in N-body AmplitudeGravitySim scaled by F_Turner(α_QG, κ_IR); at planetary scale (turnerAlphaQg = 0, turnerKappaIr = 0) it matches GR 1PN identically (+42.987″/cy Mercury perihelion, E_rel = 0).${m.hasDdf ? ' DDF branch (η_act^γ = 0; SimpleAttractorSim shader applies relativistic jamming via grSpeedOfLight).' : ' Active-radiation branch (η_act^γ = 1).'}`,
         equation: m.value.startsWith('turner-17')
-          ? 'a_r = a_GR,1PN · [(1 + (41/(10π))α_QG)/(1 + α_QG²)] · e^(-κ_IR)' + (m.hasDdf ? ' · √(1 - v²/c_GR²)' : '')
-          : 'a_r = a_GR,1PN · F_Turner(α_QG, κ_IR)' + (m.hasDdf ? ' · √(1 - v²/c_GR²)' : ''),
+          ? 'a = a_GR,1PN · [(1 + (41/(10π))α_QG)/(1 + α_QG²)] · e^(-κ_IR)'
+          : 'a = a_GR,1PN · F_Turner(α_QG, κ_IR)',
         solver: SHARED_FIELD_SOLVER_DESCRIPTION
       }
     ])
@@ -281,6 +281,9 @@ export function evaluateFieldModel(model, state = {}, mechanics = DEFAULT_FIELD_
     const boundedMagnitude = magnitude / (1 + magnitude);
     const gpeAmplitude = Math.sqrt(boundedMagnitude) * Math.exp(-0.5 * coreRatio * coreRatio);
     const gpeLaplacian = gpeAmplitude * (coreRatio * coreRatio - 3) / (settings.coreRadius ** 2);
+    // Exact Signals.DDF radial Madelung-Bohm quantum potential: Q = -(ΔA / A) = (3 - (r/r_c)^2) / r_c^2
+    const bohmPotentialCore = 3 / (settings.coreRadius ** 2);
+    const bohmPotential = (3 - coreRatio * coreRatio) / (settings.coreRadius ** 2);
     const sqgResponse = evaluateSqgGpeResponse({
       generalRelativityAcceleration: grAcceleration,
       amplitude: gpeAmplitude,
@@ -299,6 +302,8 @@ export function evaluateFieldModel(model, state = {}, mechanics = DEFAULT_FIELD_
         generalRelativityAcceleration: grAcceleration,
         gpeResponse: sqgResponse.gpeResponse,
         sqgCorrection: sqgResponse.correction,
+        bohmPotential,
+        bohmPotentialCore,
         rotationalResponse: sqgResponse.rotationalResponse * sqgResponse.tensorGaussianWeight,
         phaseAlignment: spinPhase.phaseAlignment,
         vorticityAlignment: spinPhase.vorticityAlignment,
@@ -310,6 +315,15 @@ export function evaluateFieldModel(model, state = {}, mechanics = DEFAULT_FIELD_
         volumeChangeRate: null
       };
     }
+    const cRef = Math.max(0.5, settings.speedLimit);
+    const beta = Math.min(0.99, speed / cRef);
+    const gammaPhi = 1 / Math.sqrt(1 - beta * beta);
+    const kineticEnergyDdf = cRef * cRef * (gammaPhi - 1);
+    const riverInflowSpeed = Math.sqrt(2 * magnitude / radius);
+    const bernoulliPotential = -0.5 * riverInflowSpeed * riverInflowSpeed;
+    const acousticHorizonRadius = (2 * magnitude) / (cRef * cRef);
+    const horizonSurfaceGravity = magnitude > 0 ? (cRef ** 4) / (4 * magnitude) : 0;
+    const inflowBeta = riverInflowSpeed / cRef;
     const mobility = calculateDdfMobility({ radiusM: radius, speedMS: speed, coreRadiusM: settings.coreRadius, speedLimitMS: settings.speedLimit, dilatancy: settings.dilatancy, baseViscosity: settings.baseViscosity });
     const effectiveViscosity = 1 / mobility - 1;
     const response = evaluateMechanicsResponse({
@@ -323,6 +337,16 @@ export function evaluateFieldModel(model, state = {}, mechanics = DEFAULT_FIELD_
       generalRelativityAcceleration: grAcceleration,
       gpeResponse: sqgResponse.gpeResponse,
       sqgCorrection: sqgResponse.correction,
+      bohmPotential,
+      bohmPotentialCore,
+      gammaPhi,
+      kineticEnergyDdf,
+      riverInflowSpeed,
+      bernoulliPotential,
+      acousticHorizonRadius,
+      horizonSurfaceGravity,
+      inflowBeta,
+      activeRadiationEta: 0,
       rotationalResponse: sqgResponse.rotationalResponse * response.accelerationScale,
       phaseAlignment: spinPhase.phaseAlignment,
       vorticityAlignment: spinPhase.vorticityAlignment,
@@ -340,19 +364,27 @@ export function evaluateFieldModel(model, state = {}, mechanics = DEFAULT_FIELD_
     const cRef = Math.max(0.5, settings.speedLimit);
     const beta = Math.min(0.99, speed / cRef);
     const gammaPhi = 1 / Math.sqrt(1 - beta * beta);
+    const kineticEnergyDdf = cRef * cRef * (gammaPhi - 1);
     const mobility = 1 / gammaPhi; // exact reciprocal of MovingSheath Lorentz jamming
     const riverInflowSpeed = Math.sqrt(2 * magnitude / radius);
     const bernoulliPotential = -0.5 * riverInflowSpeed * riverInflowSpeed;
     const acousticHorizonRadius = (2 * magnitude) / (cRef * cRef);
+    const horizonSurfaceGravity = magnitude > 0 ? (cRef ** 4) / (4 * magnitude) : 0;
+    const inflowBeta = riverInflowSpeed / cRef;
     const grAcceleration = evaluateRadialGeneralRelativity({ radius, speed, magnitude, grSpeedOfLight: settings.grSpeedOfLight });
     return {
       radialAcceleration: grAcceleration * mobility,
       tangentialAcceleration: 0,
       generalRelativityAcceleration: grAcceleration,
+      bohmPotential: 0,
+      bohmPotentialCore: 0,
       gammaPhi,
+      kineticEnergyDdf,
       riverInflowSpeed,
       bernoulliPotential,
       acousticHorizonRadius,
+      horizonSurfaceGravity,
+      inflowBeta,
       activeRadiationEta: 0,
       quantumPressure: 0,
       effectiveViscosity: gammaPhi - 1,

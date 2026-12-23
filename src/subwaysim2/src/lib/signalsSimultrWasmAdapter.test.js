@@ -6,7 +6,12 @@ import {
   PARTICLEWAVEFLUID_TO_SIGNALS_CLUSTER_MAP,
   PARTICLEWAVEFLUID_TO_SIGNALS_SPEC,
   createSignalsSimultrAdapter,
-  evaluateSignalsModelForSimulator
+  evaluateCayleyShadowNorm,
+  evaluateDualSchubertGr24Pairing,
+  evaluateQuadraticIrScreening,
+  evaluateSignalsModelForSimulator,
+  evaluateTurnerModel17Transfer,
+  getTurnerModel17BranchMetadata
 } from './signalsSimultrWasmAdapter.js';
 
 const SIMULATORS_DEFAULTS = JSON.parse(
@@ -90,4 +95,29 @@ test('SIGNALS_MODEL_OPTIONS_BY_SIMULATOR covers all 19 simulators and includes T
   assert.equal(SIGNALS_MODEL_OPTIONS_BY_SIMULATOR.amplitudegravitysim.length, 11);
   assert.ok(Math.abs(evaluateTurnerModel17UvTransfer(0.0, 1.0) - 1.0) < 1e-12);
   assert.ok(evaluateTurnerModel17UvTransfer(0.5, 1.0) > 1.0);
+});
+
+test('Model 17a/17b blueprint eq-p1-g17-full, Dual-Schubert pairing, and Collins GW170817 gate', () => {
+  assert.ok(Math.abs(evaluateCayleyShadowNorm(0.5) - 0.5) < 1e-12);
+  assert.ok(Math.abs(evaluateQuadraticIrScreening(0.1) - 1.1 * Math.exp(-0.1)) < 1e-12);
+  assert.ok(Math.abs(evaluateTurnerModel17Transfer(0.0, 0.0, 1.0, 0.0) - 1.0) < 1e-12);
+
+  const okPair = evaluateDualSchubertGr24Pairing({ omegaSd: -1, omegaAsd: -1, alphaChiral: 0.3, custodialEps: 1e-13 });
+  assert.equal(okPair.cocycleCancelled, true);
+  assert.equal(okPair.betaTotal, 1.0);
+  assert.equal(okPair.diracAnomaly, 0.0);
+  assert.equal(okPair.satisfiesGw170817, true);
+
+  const badPair = evaluateDualSchubertGr24Pairing({ custodialEps: 1.0 });
+  assert.equal(badPair.satisfiesGw170817, false);
+
+  const m17a = getTurnerModel17BranchMetadata('turner-17a');
+  const m17b = getTurnerModel17BranchMetadata('turner-17b');
+  assert.equal(m17a.legacyScore, 10);
+  assert.equal(m17a.isSufficientConditional, true);
+  assert.equal(m17a.activeRadiationEta, 1);
+  assert.equal(m17b.legacyScore, 9);
+  assert.equal(m17b.isSufficientConditional, false);
+  assert.equal(m17b.activeRadiationEta, 0);
+  assert.ok(m17b.collinsEpsCeiling < 1.3e-12);
 });

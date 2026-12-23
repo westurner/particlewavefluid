@@ -8044,14 +8044,24 @@
           "enum": [
             "default",
             "newtonian",
+            "keplerian",
+            "general-relativity",
+            "gr-normed-tensor-gaussian",
+
+            "spin2-tree",
+
             "ns-compressible",
             "ns-incompressible",
+
             "sqg",
             "sqg-tensor-gaussian",
             "ddf",
             "ddf-tensor-gaussian",
-            "grassmannian-amplituhedron",
             "signals-ddf",
+
+            "gravituhedron",
+            "grassmannian-amplituhedron",
+
             "turner-3-6",
             "turner-12",
             "turner-13",
@@ -8062,14 +8072,10 @@
             "turner-16a",
             "turner-16b",
             "turner-17a",
-            "turner-17b",
-            "general-relativity",
-            "gr-normed-tensor-gaussian",
-            "spin2-tree",
-            "gravituhedron"
+            "turner-17b"
           ],
           "title": "Mode",
-          "description": "The selected mode option."
+          "description": "Model of gravity to simulate."
         },
         "cellGaps": {
           "type": "array",

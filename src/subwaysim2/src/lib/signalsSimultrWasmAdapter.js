@@ -35,15 +35,117 @@ export function evaluateTurnerModel17UvTransfer(alphaQg, c2 = 1.0) {
   return (1.0 + DONOGHUE_ONE_LOOP_COEFF * a) / (1.0 + c * a * a);
 }
 
-export function evaluateTurnerGravityFactor(mode, alphaQg = 0.05, c2 = 1.0, kappaIr = 0.0) {
+export const GW170817_SPEED_BOUND = 3e-15;
+export const COLLINS_RAD_PERCOLATION = 1 / (137 * Math.PI);
+export const MODEL_17B_CUSTODIAL_EPS_CEILING = GW170817_SPEED_BOUND / COLLINS_RAD_PERCOLATION;
+
+/**
+ * Exact quadratic-onset IR screening factor from `eq-p1-g17-full`:
+ * `S_IR(kappa_IR) = (1 + kappa_IR) * exp(-kappa_IR)`.
+ */
+export function evaluateQuadraticIrScreening(kappaIr = 0.0) {
+  const k = Math.max(0.0, Number.isFinite(kappaIr) ? kappaIr : 0.0);
+  return (1.0 + k) * Math.exp(-k);
+}
+
+/**
+ * Exact positive Cayley shadow norm from `eq-p1-g17-full`:
+ * `W_grav^Cayley(sigma_dev) = 1 / (1 + 4 * sigma_dev^2)`.
+ */
+export function evaluateCayleyShadowNorm(sigmaDev = 0.0) {
+  const s = Number.isFinite(sigmaDev) ? sigmaDev : 0.0;
+  return 1.0 / (1.0 + 4.0 * s * s);
+}
+
+/**
+ * Full Model 17 gravitational transfer factor `G_17` (`eq-p1-g17-full`):
+ * `G_17(sigma_dev, alpha_QG, c_2, kappa_IR) = W_Cayley(sigma_dev) * F_17(alpha_QG; c_2) * S_IR(kappa_IR)`.
+ */
+export function evaluateTurnerModel17Transfer(
+  sigmaDev = 0.0,
+  alphaQg = 0.0,
+  c2 = 1.0,
+  kappaIr = 0.0
+) {
+  return (
+    evaluateCayleyShadowNorm(sigmaDev) *
+    evaluateTurnerModel17UvTransfer(alphaQg, c2) *
+    evaluateQuadraticIrScreening(kappaIr)
+  );
+}
+
+/**
+ * Minimal Dual-Schubert `Gr_C(2,4) × Gr_C(2,4)^∨` opposite-chirality pairing diagnostics
+ * mirroring `Signals.QuantumGravity.TwistorAnomalySplit` (`eq-b0-paired-cocycle`, `eq-17a2-sd-asd-dirac`)
+ * and `Model17bCustodialSuppression` (`eq-b0-collins-barrier`).
+ */
+export function evaluateDualSchubertGr24Pairing({
+  omegaSd = -1.0,
+  omegaAsd = -1.0,
+  alphaChiral = 0.25,
+  custodialEps = 1e-13
+} = {}) {
+  const omegaTotal = omegaSd - omegaAsd;
+  const betaSd = 1.0 + alphaChiral;
+  const betaAsd = 1.0 - alphaChiral;
+  const betaTotal = 0.5 * (betaSd + betaAsd);
+  const diracAnomaly = betaTotal - 1.0;
+  const collinsShift = custodialEps * COLLINS_RAD_PERCOLATION;
+  return {
+    omegaSd,
+    omegaAsd,
+    omegaTotal,
+    cocycleCancelled: Math.abs(omegaTotal) < 1e-12,
+    betaSd,
+    betaAsd,
+    betaTotal,
+    diracAnomaly,
+    collinsShift,
+    satisfiesGw170817: collinsShift <= GW170817_SPEED_BOUND
+  };
+}
+
+/**
+ * Branch-specific Model 17a vs. 17b blueprint certificate summary
+ * (`Signals.QuantumGravitySufficiency.model17_promoted_scorecard_identities`).
+ */
+export function getTurnerModel17BranchMetadata(mode) {
+  if (mode === 'turner-17a') {
+    return Object.freeze({
+      branch: '17a',
+      isDdf: false,
+      activeRadiationEta: 1,
+      gravitonMassEv: 0,
+      legacyScore: 10,
+      isSufficientConditional: true,
+      diffeoInvariantFundamental: true,
+      pairing: evaluateDualSchubertGr24Pairing()
+    });
+  }
+  if (mode === 'turner-17b') {
+    return Object.freeze({
+      branch: '17b',
+      isDdf: true,
+      activeRadiationEta: 0,
+      backreactionBetaBr: 1,
+      legacyScore: 9,
+      isSufficientConditional: false,
+      diffeoInvariantFundamental: false,
+      collinsEpsCeiling: MODEL_17B_CUSTODIAL_EPS_CEILING,
+      gw170817Bound: GW170817_SPEED_BOUND
+    });
+  }
+  return null;
+}
+
+export function evaluateTurnerGravityFactor(mode, alphaQg = 0.05, c2 = 1.0, kappaIr = 0.0, sigmaDev = 0.0) {
   const a = Math.max(0.0, Number.isFinite(alphaQg) ? alphaQg : 0.05);
   const kIr = Math.max(0.0, Number.isFinite(kappaIr) ? kappaIr : 0.0);
-  const irScreen = Math.exp(-kIr);
   if (mode === 'turner-17a' || mode === 'turner-17b') {
-    return evaluateTurnerModel17UvTransfer(a, c2) * irScreen;
+    return evaluateTurnerModel17Transfer(sigmaDev, a, c2, kIr);
   }
   if (mode === 'turner-16a' || mode === 'turner-16b') {
-    return (1.0 + 0.0958 * a) * irScreen;
+    return (1.0 + 0.0958 * a) * Math.exp(-kIr);
   }
   if (mode === 'turner-15a' || mode === 'turner-15b') {
     return 1.0 + 0.0958 * a;
@@ -426,10 +528,26 @@ export function evaluateSignalsModelForSimulator(simulatorId, params = {}, wasmM
 }
 
 /**
+ * Load a local `wasm-bindgen --target web` build of `signals-simultr`.
+ * Default paths expect the bundle under `public/wasm/signals-simultr/`.
+ */
+export async function loadSignalsSimultrWasm({
+  jsUrl = './wasm/signals-simultr/signals_simultr.js',
+  wasmUrl = './wasm/signals-simultr/signals_simultr_bg.wasm'
+} = {}) {
+  const mod = await import(/* @vite-ignore */ jsUrl);
+  if (typeof mod.default === 'function') {
+    await mod.default({ module_or_path: wasmUrl });
+  }
+  return mod;
+}
+
+/**
  * Optional live fetch to a running `signals-simultr` headless `tauri-web` server.
  */
 export async function fetchSimultrAudit(baseUrl = 'http://127.0.0.1:8787') {
-  const response = await fetch(`${baseUrl}/api/sim/audit`);
+  const normalized = String(baseUrl || 'http://127.0.0.1:8787').replace(/\/+$/, '');
+  const response = await fetch(`${normalized}/api/sim/audit`);
   if (!response.ok) {
     throw new Error(`signals-simultr HTTP ${response.status}`);
   }

@@ -37,11 +37,30 @@ test('Signals.DDF and all 11 Turner models evaluate inside shared FIELD_MODEL_OP
   const state = { radius: 2, speed: 4.8, magnitude: 4, rotation: 0.2 };
   const ddf = evaluateFieldModel('signals-ddf', state, { ...DEFAULT_FIELD_MECHANICS, speedLimit: 8 });
   assert.ok(Math.abs(ddf.gammaPhi - 1.25) < 1e-12); // (1 - 0.6^2)^(-1/2) = 1.25
+  assert.ok(Math.abs(ddf.kineticEnergyDdf - 16.0) < 1e-12); // c^2 * (gamma - 1) = 64 * 0.25 = 16
   assert.ok(Math.abs(ddf.mobility - 0.8) < 1e-12);
   assert.ok(Math.abs(ddf.riverInflowSpeed - 2.0) < 1e-12);
   assert.ok(Math.abs(ddf.bernoulliPotential - (-2.0)) < 1e-12);
   assert.ok(Math.abs(ddf.acousticHorizonRadius - 0.125) < 1e-12);
+  assert.ok(Math.abs(ddf.horizonSurfaceGravity - 256.0) < 1e-12); // 8^4 / (4*4) = 256
+  assert.ok(Math.abs(ddf.inflowBeta - 0.25) < 1e-12);
   assert.equal(ddf.activeRadiationEta, 0);
+
+  // Verify Signals.DDF Madelung-Bohm, MovingSheath, and RiverExterior alignment on all 4 legacy variants
+  const coreSqg = evaluateFieldModel('sqg', { radius: 0.05, speed: 0, magnitude: 1 }, { ...DEFAULT_FIELD_MECHANICS, coreRadius: 1 });
+  const nodeSqg = evaluateFieldModel('sqg-tensor-gaussian', { radius: Math.sqrt(3), speed: 0, magnitude: 1 }, { ...DEFAULT_FIELD_MECHANICS, coreRadius: 1 });
+  assert.ok(Math.abs(coreSqg.bohmPotentialCore - 3.0) < 1e-12);
+  assert.ok(Math.abs(nodeSqg.bohmPotential) < 1e-12); // Q(sqrt(3) * r_c) = 0
+  for (const id of ['ddf', 'ddf-tensor-gaussian']) {
+    const out = evaluateFieldModel(id, state, { ...DEFAULT_FIELD_MECHANICS, speedLimit: 8, coreRadius: 1 });
+    assert.ok(Math.abs(out.gammaPhi - 1.25) < 1e-12);
+    assert.ok(Math.abs(out.kineticEnergyDdf - 16.0) < 1e-12);
+    assert.ok(Math.abs(out.bernoulliPotential - (-2.0)) < 1e-12);
+    assert.ok(Math.abs(out.acousticHorizonRadius - 0.125) < 1e-12);
+    assert.ok(Math.abs(out.horizonSurfaceGravity - 256.0) < 1e-12);
+    assert.ok(Math.abs(out.bohmPotentialCore - 3.0) < 1e-12);
+    assert.equal(out.activeRadiationEta, 0);
+  }
 
   for (const id of ['turner-3-6', 'turner-12', 'turner-13', 'turner-14a', 'turner-14b', 'turner-15a', 'turner-15b', 'turner-16a', 'turner-16b', 'turner-17a', 'turner-17b']) {
     const out = evaluateFieldModel(id, state, DEFAULT_FIELD_MECHANICS);
@@ -63,7 +82,7 @@ test('Signals.DDF and all 11 Turner models evaluate inside shared FIELD_MODEL_OP
     const out = evaluateFieldModel(id, earthState, grEarthMech);
     const relErr = Math.abs(out.radialAcceleration - out.generalRelativityAcceleration) / Math.abs(out.generalRelativityAcceleration);
     assert.ok(relErr < 1e-7, `${id} deviated from GR 1PN at 1 AU: relErr=${relErr}`);
-    assert.match(FIELD_MODEL_DETAILS[id].description, /GR 1PN planetary orbits/i);
+    assert.match(FIELD_MODEL_DETAILS[id].description, /harmonic-coordinate 1PN/i);
   }
   const m17aUv = evaluateFieldModel('turner-17a', earthState, { ...grEarthMech, turnerAlphaQg: 0.05 });
   assert.ok(m17aUv.turnerFactor > 1.05);
