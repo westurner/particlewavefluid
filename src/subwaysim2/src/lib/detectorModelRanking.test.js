@@ -24,21 +24,25 @@ test('Turner 3, 6, 18a, and 18b achieve exact superposition (E_rel = 0) against 
 
   // Non-zero DDF beta=0.6 => fringe visibility V = sqrt(1 - 0.36) = 0.8 on cosine term ONLY
   // (conserves envelope mean intensity per Signals.DDF / Huygens.lean:1616).
-  const ddfRel = rankDetectorModelsSynthetic({ referenceModel: 'pilot-wave', ddfBeta: 0.6, grid: 256 });
+  const ddfRel = rankDetectorModelsSynthetic({ referenceModel: 'pilot-wave', ddfBeta: 0.6, grid: 256, halfSpan: 12 });
   const ddfRow = ddfRel.rankings.find((r) => r.model === 'signals-ddf');
   const pwRow = ddfRel.rankings.find((r) => r.model === 'pilot-wave');
   assert.ok(ddfRow.scorePoints > 5 && ddfRow.scorePoints < 20, `expected visibility-only diff (5-20%), got ${ddfRow.scorePoints}`);
   // Envelope-normalized Michelson contrast reflects exact V = sqrt(1 - 0.6^2) = 0.8 while conserving mean intensity
   assert.ok(ddfRow.visibility < pwRow.visibility, `expected DDF visibility < pilot-wave (${ddfRow.visibility} vs ${pwRow.visibility})`);
   assert.ok(Math.abs(ddfRow.visibility - 0.8) < 0.005, `expected V ≈ 0.8, got ${ddfRow.visibility}`);
-  assert.ok(Math.abs(ddfRow.meanDeltaPct) < 2.0, `expected near-zero Mean Δ%, got ${ddfRow.meanDeltaPct}`);
+  assert.ok(Math.abs(ddfRow.meanDeltaPct) < 0.5, `expected widened Win Δ% < 0.5%, got ${ddfRow.meanDeltaPct}`);
   // Exact additive split: Mean Δ% = Env Δ% (true DC/energy drift ≈ 0%) + Win Δ% (truncated-window aliasing)
   assert.ok(Math.abs(ddfRow.envDeltaPct) < 0.05, `expected Env Δ% ≈ 0%, got ${ddfRow.envDeltaPct}`);
   assert.ok(Math.abs(ddfRow.meanDeltaPct - (ddfRow.envDeltaPct + ddfRow.windowAliasPct)) < 1e-12);
   // Signed symmetry: -beta produces identical visibility V = sqrt(1 - beta^2)
-  const ddfNeg = rankDetectorModelsSynthetic({ referenceModel: 'pilot-wave', ddfBeta: -0.6, grid: 256 });
+  const ddfNeg = rankDetectorModelsSynthetic({ referenceModel: 'pilot-wave', ddfBeta: -0.6, grid: 256, halfSpan: 12 });
   const ddfNegRow = ddfNeg.rankings.find((r) => r.model === 'signals-ddf');
   assert.ok(Math.abs(ddfRow.rmsDifference - ddfNegRow.rmsDifference) < 1e-15);
+  // Ultra-wide Fresnel-Kirchhoff detector (H = 50) drives Win Δ% below 0.05%
+  const ddfWide = rankDetectorModelsSynthetic({ referenceModel: 'pilot-wave', ddfBeta: 0.6, grid: 1024, halfSpan: 50 });
+  const wideRow = ddfWide.rankings.find((r) => r.model === 'signals-ddf');
+  assert.ok(Math.abs(wideRow.windowAliasPct) < 0.05, `expected wide Win Δ% < 0.05%, got ${wideRow.windowAliasPct}`);
 });
 
 test('non-zero chiral phase slip breaks Turner 6/18a/18b away from E_rel = 0', () => {

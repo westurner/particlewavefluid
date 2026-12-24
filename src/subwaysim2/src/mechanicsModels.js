@@ -76,7 +76,7 @@ export const FIELD_MODEL_DETAILS = Object.freeze({
   },
   'signals-ddf': {
     status: 'Lean-verified Signals.DDF constitutive model',
-    description: 'Implements Signals.DDF MovingSheath Lorentz jamming γ_φ(v) = (1 - v²/c²)^(-1/2), RiverExterior Painlevé-Gullstrand inflow v_φ = -√(2GM/r), acoustic horizon r_H = 2GM/c², and ActiveRadiationSourcing discriminator η_act^γ = 0. In N-body AmplitudeGravitySim it uses full 3D harmonic-coordinate 1PN (+4(r·v)v) to avoid double-counting -v²/c²; in SimpleAttractorSim it applies speedLimit as the fluid acoustic speed c.',
+    description: 'Implements Signals.DDF MovingSheath Lorentz jamming γ_φ(v) = (1 - v²/c²)^(-1/2), RiverExterior Painlevé-Gullstrand inflow v_φ = -√(2GM/r), acoustic horizon r_H = 2GM/c², and ActiveRadiationSourcing discriminator η_act^γ = 0. In N-body AmplitudeGravitySim it uses full 3D harmonic-coordinate 1PN (+4(r·v)v) to avoid double-counting -v²/c²; in SimpleAttractorSim it applies speedLimit as the fluid acoustic speed c. Simulator limitation (not a DDF limitation): in finite-aperture double-slit detector rankings, small non-zero Win Δ% values (e.g. +0.1% at half-span H=12, +1.9% at H=3) arise strictly from truncating the outer fringes on a finite sensor window while Env Δ% = 0.0% confirms DDF conserves integrated intensity (visibility V = √(1 - |β|²) damps only fringe contrast).',
     equation: 'N-body: a_GR,1PN (+4(r·v)v); fluid: a_r = a_GR,1PN · √(1 - v²/c²), η_act^γ = 0',
     solver: SHARED_FIELD_SOLVER_DESCRIPTION
   },

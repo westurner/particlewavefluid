@@ -26,7 +26,11 @@ export const DETECTOR_RANKING_MODEL_OPTIONS = Object.freeze([
   { value: 'turner-6-plucker-igpe', label: 'Turner 6: Plücker Q_4 iGPE Superposition' },
   { value: 'turner-18a-superposition', label: 'Turner 18a: Nonlocal Twistor Superposition' },
   { value: 'turner-18b-superposition', label: 'Turner 18b: Custodial DDF Superposition' },
-  { value: 'signals-ddf', label: 'Signals: DDF' },
+  {
+    value: 'signals-ddf',
+    label: 'Signals: DDF',
+    description: 'Applies exact Signals.DDF visibility damping V = √(1 - |β|²) strictly to the interference cosine term (conserving energy: Env Δ% = 0.0%). Simulator limitation (not a DDF limitation): small non-zero Win Δ% values reflect finite-aperture truncation of outer fringes on the sensor window (e.g. +1.9% at H=3, +0.1% at H=12, +0.0% at H=50 with Fresnel–Kirchhoff falloff).'
+  },
   { value: 'signals-plucker-3ch-qfim', label: 'Signals: 3-Ch Plücker–Madelung–QFIM (4 g^FS)' },
   { value: 'signals-dual-schubert-6ch', label: 'Signals: 6-Ch Dual-Schubert Gr(2,4)×Gr(2,4)^∨' },
   { value: 'signals-lax-b2-b3', label: 'Signals: Baker–Akhiezer Lax Pair (B2/B3)' },
@@ -167,7 +171,8 @@ export function attachRankingDiagnostics(
 export function rankDetectorModelsSynthetic({
   referenceModel = 'pilot-wave',
   candidateModel = 'turner-18a-superposition',
-  grid = 32,
+  grid = 64,
+  halfSpan = 12.0,
   phaseSlip = 0,
   alphaQg = 0,
   kappaIr = 0,
@@ -184,25 +189,31 @@ export function rankDetectorModelsSynthetic({
   const envelopeValues = [];
   const fringeCosValues = [];
   const k = (2 * Math.PI) / wavelength;
+  const H = Math.max(0.5, Number(halfSpan) || 12.0);
   const oamCharge = Math.trunc(Number(oamDeltaL) || 0);
   const oamAzimuth = Number(oamPhi) || 0;
   const oamShift = 0.5 * oamCharge * oamAzimuth;
   for (let i = 0; i < grid; i += 1) {
-    const y = -3.0 + (6.0 * (i + 0.5)) / grid;
-    const theta = Math.atan2(y, screenDistance);
-    const beta = 0.5 * k * slitWidth * Math.sin(theta);
+    const y = -H + (2 * H * (i + 0.5)) / grid;
+    const r = Math.hypot(y, screenDistance);
+    const sinTheta = y / r;
+    const cosTheta = screenDistance / r;
+    // Exact Fresnel–Kirchhoff radiometric falloff (L/r)^2 and obliquity ((1 + cos θ)/2)^2 (double_slit.rs:498).
+    const obliquity = 0.5 * (1 + cosTheta);
+    const fkWeight = ((screenDistance * screenDistance) / (r * r)) * obliquity * obliquity;
+    const beta = 0.5 * k * slitWidth * sinTheta;
     const sinc = Math.abs(beta) < 1e-12 ? 1 : Math.sin(beta) / beta;
-    const alpha = 0.5 * k * slitSeparation * Math.sin(theta) + oamShift;
+    const alpha = 0.5 * k * slitSeparation * sinTheta + oamShift;
     // OAM doughnut radial core suppression when Δℓ ≠ 0 (matches Laguerre-Gaussian r^{|Δℓ|}).
     const rNorm = Math.abs(y) / 1.5;
     const oamEnvelope = oamCharge === 0 ? 1 : Math.min(1, rNorm ** Math.min(Math.abs(oamCharge), 2));
     const fringeCos = Math.cos(2 * alpha);
-    const envelopeValue = 0.14 * oamEnvelope * sinc * sinc;
+    const envelopeValue = 0.14 * fkWeight * oamEnvelope * sinc * sinc;
     envelopeValues.push(envelopeValue);
     fringeCosValues.push(fringeCos);
-    const classicalValue = 0.18 * oamEnvelope * sinc * sinc * Math.cos(alpha) ** 2;
+    const classicalValue = 0.18 * fkWeight * oamEnvelope * sinc * sinc * Math.cos(alpha) ** 2;
     const pilotWaveValue = envelopeValue * (0.5 + 0.5 * fringeCos);
-    const wignerValue = 0.12 * oamEnvelope * sinc * sinc * fringeCos * Math.exp(-0.08 * y * y);
+    const wignerValue = 0.12 * fkWeight * oamEnvelope * sinc * sinc * fringeCos * Math.exp(-0.08 * y * y);
     const sample = evaluateDetectorModelSample({
       classicalValue,
       pilotWaveValue,
