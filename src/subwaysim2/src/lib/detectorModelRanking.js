@@ -42,7 +42,9 @@ export function complexGr24CrossingIntensity({
 }
 
 export const DETECTOR_RANKING_MODEL_OPTIONS = Object.freeze([
-  { value: 'fresnel-kirchhoff', label: 'Fresnel–Kirchhoff (independent physical baseline)' },
+  { value: 'rayleigh-sommerfeld-rs1', label: 'Rayleigh–Sommerfeld RS-I (exact scalar Dirichlet)' },
+  { value: 'rayleigh-sommerfeld-rs2', label: 'Rayleigh–Sommerfeld RS-II (exact scalar Neumann)' },
+  { value: 'fresnel-kirchhoff', label: 'Fresnel–Kirchhoff (mean of RS-I & RS-II)' },
   { value: 'classical', label: 'Classical intensity' },
   { value: 'pilot-wave', label: 'Pilot-wave probability current' },
   { value: 'wigner-function', label: 'Wigner function' },
@@ -51,6 +53,8 @@ export const DETECTOR_RANKING_MODEL_OPTIONS = Object.freeze([
   { value: 'turner-6-plucker-igpe', label: 'Turner 6: Plücker Q_4 iGPE Superposition' },
   { value: 'turner-18a-superposition', label: 'Turner 18a: Nonlocal Twistor Superposition' },
   { value: 'turner-18b-superposition', label: 'Turner 18b: Custodial DDF Superposition' },
+  { value: 'turner-19a-superposition', label: 'Turner 19a: Locked-Hermitian RS-I / Stratton–Chu' },
+  { value: 'turner-19b-superposition', label: 'Turner 19b: Custodial DDF + Tunable ΔS / RS-I' },
   {
     value: 'signals-ddf',
     label: 'Signals: DDF',
@@ -64,6 +68,8 @@ export const DETECTOR_RANKING_MODEL_OPTIONS = Object.freeze([
 ]);
 
 export const DETECTOR_RANKING_MODEL_LABELS = Object.freeze({
+  'rayleigh-sommerfeld-rs1': 'Rayleigh–Sommerfeld RS-I',
+  'rayleigh-sommerfeld-rs2': 'Rayleigh–Sommerfeld RS-II',
   'fresnel-kirchhoff': 'Fresnel–Kirchhoff (ref)',
   classical: 'Classical intensity',
   'pilot-wave': 'Pilot-wave current',
@@ -72,6 +78,8 @@ export const DETECTOR_RANKING_MODEL_LABELS = Object.freeze({
   'turner-6-plucker-igpe': 'Turner 6: Plücker Q_4 iGPE',
   'turner-18a-superposition': 'Turner 18a: Nonlocal Twistor',
   'turner-18b-superposition': 'Turner 18b: Custodial DDF',
+  'turner-19a-superposition': 'Turner 19a: Locked-Hermitian RS-I',
+  'turner-19b-superposition': 'Turner 19b: Custodial Tunable ΔS',
   'signals-ddf': 'Signals: DDF',
   'signals-plucker-3ch-qfim': 'Signals: 3-Ch Plücker–QFIM',
   'signals-dual-schubert-6ch': 'Signals: 6-Ch Dual-Schubert',
@@ -95,6 +103,8 @@ export function evaluateDetectorModelSample({
   pilotWaveValue,
   wignerValue,
   envelopeValue = null,
+  rs1EnvelopeValue = null,
+  rs2EnvelopeValue = null,
   fringeCos = 1,
   alpha = null,
   phaseSlip = 0,
@@ -108,15 +118,24 @@ export function evaluateDetectorModelSample({
   // Strictly symmetric in beta (|beta| < 1); damped strictly on the interference cosine term per Huygens.lean:1616.
   const clampedAbsBeta = Math.min(0.99, Math.abs(Number(ddfBeta) || 0));
   const ddfVisibility = Math.sqrt(1 - clampedAbsBeta * clampedAbsBeta);
-  // Non-circular complex Gr_C(2,4) crossing-minor computation for Turner 3 / 6 / 18a / 18b / DDF
+  // Non-circular complex Gr_C(2,4) crossing-minor computation for Turner 3 / 6 / 18a / 18b / 19a / 19b / DDF
   // whenever envelopeValue and alpha are supplied; gracefully falls back when called from generic shader grids.
   const hasGr24Args = envelopeValue !== null && alpha !== null;
   const fkBaseline = envelopeValue !== null
     ? envelopeValue * (0.5 + 0.5 * fringeCos)
     : pilotWaveValue;
+  const rs1Baseline = rs1EnvelopeValue !== null
+    ? rs1EnvelopeValue * (0.5 + 0.5 * fringeCos)
+    : fkBaseline;
+  const rs2Baseline = rs2EnvelopeValue !== null
+    ? rs2EnvelopeValue * (0.5 + 0.5 * fringeCos)
+    : fkBaseline;
   const turner3Gr24 = hasGr24Args
     ? complexGr24CrossingIntensity({ envelopeValue, alpha, visibility: 1.0 })
     : pilotWaveValue;
+  const turner19aRs1 = rs1EnvelopeValue !== null && alpha !== null
+    ? complexGr24CrossingIntensity({ envelopeValue: rs1EnvelopeValue, alpha, visibility: 1.0 })
+    : turner3Gr24;
   const ddfValue = hasGr24Args
     ? complexGr24CrossingIntensity({ envelopeValue, alpha, visibility: ddfVisibility })
     : (envelopeValue !== null
@@ -126,11 +145,19 @@ export function evaluateDetectorModelSample({
     ((1 + DONOGHUE_ONE_LOOP_COEFF * Math.max(0, alphaQg)) / (1 + Math.max(0, alphaQg) ** 2))
     * (1 + Math.max(0, kappaIr))
     * Math.exp(-Math.max(0, kappaIr));
-  // Dual-Grassmannian continuity source vanishes identically at phaseSlip = 0 (s_dual = s_real)
-  const pluckerIgpe = turner3Gr24 * (1 - slipPenalty) + classicalValue * slipPenalty;
+  // Dual-Grassmannian chiral phase slip ΔS = s_dual - s_real shifts the interference phase
+  // 2*alpha -> 2*alpha + phaseSlip (conserving envelope/energy; vanishes identically at phaseSlip = 0).
+  const pluckerIgpe = hasGr24Args
+    ? complexGr24CrossingIntensity({ envelopeValue, alpha: alpha + 0.5 * phaseSlip, visibility: 1.0 })
+    : pilotWaveValue * (1 - slipPenalty) + classicalValue * slipPenalty;
+  const turner19bRs1 = rs1EnvelopeValue !== null && alpha !== null
+    ? complexGr24CrossingIntensity({ envelopeValue: rs1EnvelopeValue, alpha: alpha + 0.5 * phaseSlip, visibility: 1.0 })
+    : pluckerIgpe;
   const qfimWeight = 1 / (1 + Math.abs(classicalValue));
 
   return {
+    'rayleigh-sommerfeld-rs1': rs1Baseline,
+    'rayleigh-sommerfeld-rs2': rs2Baseline,
     'fresnel-kirchhoff': fkBaseline,
     classical: classicalValue,
     'pilot-wave': pilotWaveValue,
@@ -139,6 +166,8 @@ export function evaluateDetectorModelSample({
     'turner-6-plucker-igpe': pluckerIgpe,
     'turner-18a-superposition': pluckerIgpe * uvIrFactor,
     'turner-18b-superposition': pluckerIgpe * uvIrFactor * (1 + Math.abs(custodialG)),
+    'turner-19a-superposition': turner19aRs1 * uvIrFactor,
+    'turner-19b-superposition': turner19bRs1 * uvIrFactor * (1 + Math.abs(custodialG)),
     'signals-ddf': ddfValue,
     'signals-plucker-3ch-qfim': 0.5 * (classicalValue + pilotWaveValue) * (1 + 0.15 * qfimWeight),
     'signals-dual-schubert-6ch': 0.5 * (classicalValue + pilotWaveValue) + 0.08 * Math.abs(classicalValue - pilotWaveValue),
@@ -241,6 +270,8 @@ export function rankDetectorModelsSynthetic({
     // Exact Fresnel–Kirchhoff radiometric falloff (L/r)^2 and obliquity ((1 + cos θ)/2)^2 (double_slit.rs:498).
     const obliquity = 0.5 * (1 + cosTheta);
     const fkWeight = ((screenDistance * screenDistance) / (r * r)) * obliquity * obliquity;
+    const rs1Weight = ((screenDistance * screenDistance) / (r * r)) * cosTheta * cosTheta;
+    const rs2Weight = (screenDistance * screenDistance) / (r * r);
     const beta = 0.5 * k * slitWidth * sinTheta;
     const sinc = Math.abs(beta) < 1e-12 ? 1 : Math.sin(beta) / beta;
     const alpha = 0.5 * k * slitSeparation * sinTheta + oamShift;
@@ -249,9 +280,12 @@ export function rankDetectorModelsSynthetic({
     const oamEnvelope = oamCharge === 0 ? 1 : Math.min(1, rNorm ** Math.min(Math.abs(oamCharge), 2));
     const fringeCos = Math.cos(2 * alpha);
     const envelopeValue = 0.14 * fkWeight * oamEnvelope * sinc * sinc;
+    const rs1EnvelopeValue = 0.14 * rs1Weight * oamEnvelope * sinc * sinc;
+    const rs2EnvelopeValue = 0.14 * rs2Weight * oamEnvelope * sinc * sinc;
     envelopeValues.push(envelopeValue);
     fringeCosValues.push(fringeCos);
-    const classicalValue = 0.18 * fkWeight * oamEnvelope * sinc * sinc * Math.cos(alpha) ** 2;
+    // Equalized incident power (0.14 matching envelopeValue) removes artificial +28.6% normalization bias.
+    const classicalValue = envelopeValue * Math.cos(alpha) ** 2;
     const pilotWaveValue = envelopeValue * (0.5 + 0.5 * fringeCos);
     const wignerValue = 0.12 * fkWeight * oamEnvelope * sinc * sinc * fringeCos * Math.exp(-0.08 * y * y);
     const sample = evaluateDetectorModelSample({
@@ -259,6 +293,8 @@ export function rankDetectorModelsSynthetic({
       pilotWaveValue,
       wignerValue,
       envelopeValue,
+      rs1EnvelopeValue,
+      rs2EnvelopeValue,
       fringeCos,
       alpha,
       phaseSlip,
