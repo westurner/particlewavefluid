@@ -103,6 +103,8 @@ export function rankDetectorModelsSynthetic({
   alphaQg = 0,
   kappaIr = 0,
   custodialG = 3e-15,
+  oamDeltaL = 0,
+  oamPhi = 0,
   slitSeparation = 2.0,
   slitWidth = 0.35,
   wavelength = 0.5,
@@ -110,15 +112,21 @@ export function rankDetectorModelsSynthetic({
 } = {}) {
   const modelValues = Object.fromEntries(DETECTOR_RANKING_MODEL_IDS.map((m) => [m, []]));
   const k = (2 * Math.PI) / wavelength;
+  const oamCharge = Math.trunc(Number(oamDeltaL) || 0);
+  const oamAzimuth = Number(oamPhi) || 0;
+  const oamShift = 0.5 * oamCharge * oamAzimuth;
   for (let i = 0; i < grid; i += 1) {
     const y = -3.0 + (6.0 * (i + 0.5)) / grid;
     const theta = Math.atan2(y, screenDistance);
     const beta = 0.5 * k * slitWidth * Math.sin(theta);
     const sinc = Math.abs(beta) < 1e-12 ? 1 : Math.sin(beta) / beta;
-    const alpha = 0.5 * k * slitSeparation * Math.sin(theta);
-    const classicalValue = 0.18 * sinc * sinc * Math.cos(alpha) ** 2;
-    const pilotWaveValue = 0.14 * sinc * sinc * (0.5 + 0.5 * Math.cos(2 * alpha));
-    const wignerValue = 0.12 * sinc * sinc * Math.cos(2 * alpha) * Math.exp(-0.08 * y * y);
+    const alpha = 0.5 * k * slitSeparation * Math.sin(theta) + oamShift;
+    // OAM doughnut radial core suppression when Δℓ ≠ 0 (matches Laguerre-Gaussian r^{|Δℓ|}).
+    const rNorm = Math.abs(y) / 1.5;
+    const oamEnvelope = oamCharge === 0 ? 1 : Math.min(1, rNorm ** Math.min(Math.abs(oamCharge), 2));
+    const classicalValue = 0.18 * oamEnvelope * sinc * sinc * Math.cos(alpha) ** 2;
+    const pilotWaveValue = 0.14 * oamEnvelope * sinc * sinc * (0.5 + 0.5 * Math.cos(2 * alpha));
+    const wignerValue = 0.12 * oamEnvelope * sinc * sinc * Math.cos(2 * alpha) * Math.exp(-0.08 * y * y);
     const sample = evaluateDetectorModelSample({
       classicalValue,
       pilotWaveValue,

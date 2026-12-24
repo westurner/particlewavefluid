@@ -15,6 +15,8 @@
  *   --alpha-qg <val>     Turner 18a/18b UV coupling (default: 0)
  *   --kappa-ir <val>     Turner 18a/18b IR screening (default: 0)
  *   --custodial-g <val>  Turner 18b GW170817 coupling |g|/c0^2 (default: 3e-15)
+ *   --oam-delta-l <int>  OAM topological charge difference Δℓ (default: 0)
+ *   --oam-phi <rad>      OAM azimuthal angle φ in radians (default: 0)
  *   --list               List all supported model ids
  *   -h, --help           Show this help text
  */
@@ -36,6 +38,8 @@ function parseArgs(argv) {
     alphaQg: 0,
     kappaIr: 0,
     custodialG: 3e-15,
+    oamDeltaL: 0,
+    oamPhi: 0,
     list: false,
     help: false
   };
@@ -52,6 +56,8 @@ function parseArgs(argv) {
     else if (arg === '--alpha-qg') opts.alphaQg = Number(argv[++i]) || 0;
     else if (arg === '--kappa-ir') opts.kappaIr = Number(argv[++i]) || 0;
     else if (arg === '--custodial-g') opts.custodialG = Number(argv[++i]) || 0;
+    else if (arg === '--oam-delta-l') opts.oamDeltaL = Math.trunc(Number(argv[++i]) || 0);
+    else if (arg === '--oam-phi') opts.oamPhi = Number(argv[++i]) || 0;
   }
   return opts;
 }
@@ -69,6 +75,8 @@ if (opts.help) {
     '  --alpha-qg <val>     Turner UV coupling (default: 0)',
     '  --kappa-ir <val>     Turner IR screening (default: 0)',
     '  --custodial-g <val>  Turner 18b |g|/c0^2 (default: 3e-15)',
+    '  --oam-delta-l <int>  OAM charge difference Δℓ (default: 0)',
+    '  --oam-phi <rad>      OAM azimuthal angle φ rad (default: 0)',
     '  --list               List model ids',
     '  -h, --help           Show help'
   ].join('\n'));

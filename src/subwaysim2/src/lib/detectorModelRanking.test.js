@@ -46,3 +46,32 @@ test('CLI rank-detector-models outputs valid markdown and JSON rankings', () => 
   const mdDirect = formatRankingMarkdown(parsed);
   assert.match(mdDirect, /\| Rank \| Model \| Backend \| Relative difference \| RMS difference \|/);
 });
+
+test('OAM double-slit mode preserves E_rel = 0 for Turner 3/6/18a/18b across non-zero Δℓ and shifts fringes', () => {
+  for (const oamDeltaL of [-2, -1, 1, 2, 3]) {
+    const oamReport = rankDetectorModelsSynthetic({
+      referenceModel: 'pilot-wave',
+      oamDeltaL,
+      oamPhi: Math.PI / 3,
+      phaseSlip: 0
+    });
+    const byId = Object.fromEntries(oamReport.rankings.map((r) => [r.model, r]));
+    assert.equal(byId['turner-3-superposition'].scorePoints, 0);
+    assert.equal(byId['turner-6-plucker-igpe'].scorePoints, 0);
+    assert.equal(byId['turner-18a-superposition'].scorePoints, 0);
+    assert.ok(byId['turner-18b-superposition'].scorePoints < 1e-11);
+  }
+  const jsonOam = execFileSync(
+    process.execPath,
+    [CLI_PATH, '--reference', 'pilot-wave', '--oam-delta-l', '2', '--oam-phi', '1.0472', '--json'],
+    { encoding: 'utf8' }
+  );
+  const parsedOam = JSON.parse(jsonOam);
+  const oamById = Object.fromEntries(parsedOam.rankings.map((r) => [r.model, r]));
+  assert.equal(oamById['turner-6-plucker-igpe'].scorePoints, 0);
+  assert.ok(oamById['signals-ptc-floquet-k-gap'].rmsDifference > 0);
+  // Confirm non-zero OAM shifts the fringe pattern relative to Δℓ = 0
+  const baseReport = rankDetectorModelsSynthetic({ referenceModel: 'pilot-wave', oamDeltaL: 0, oamPhi: 0 });
+  const baseClassical = baseReport.rankings.find((r) => r.model === 'classical').rmsDifference;
+  assert.notEqual(oamById.classical.rmsDifference, baseClassical);
+});
