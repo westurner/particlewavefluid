@@ -127,6 +127,18 @@ Expose the existing pure-Rust N-soliton kernels directly (zero reimplementation 
 | P2 | `solitonWaveModel.js` (bathymetry cache) | Skip recomputing `evaluateBathymetryAt` across the grid when `poolDepthM` and bathymetry profile key are unchanged | Removes redundant trig/branching on every 60 fps frame |
 | P2 | Stokes / compressible acoustic waves | Route `stokes_acoustic_attenuation_dispersion` & `CompressibleNskDualSchubertSolver1D` (`0.0317%` damping match) through WASM | Exact causal damping $\operatorname{Im}(\omega) = -\frac{1}{2}\delta k^2 \le 0$ without artificial numerical viscosity |
 
+### `WaveInterferenceSim` Selector & Ranking-Table Integration (`Signals` WASM + JS)
+
+Wire our Lean-verified `Signals` models (with dynamic `[WASM]` / `[Remote]` / `[JS]` / `[Legacy JS]` suffixes via `formatModelBackendSuffix` from `lib/SignalsBackendControl.jsx`) directly into all four `WaveInterferenceSim` dropdowns and the detector ranking table, reusing the same `Backend` column pattern shipped in `AmplitudeGravitySim` (`819a9a8`):
+
+| UI Control (`WaveInterferenceSim.jsx`) | Owning Constant | `Signals` Models to Add (WASM + JS Fallback) | Authoritative Lean / Rust Source |
+| :--- | :--- | :--- | :--- |
+| **`Soliton equation`** (line `2156`) | `SOLITON_EQUATION_OPTIONS` (`solitonWaveModel.js`) | `signals-kp2-plabic-kn` (`KP-II` N-soliton web), `signals-kdv-hirota-n` (Hirota `KdV` N-soliton), `signals-akns-bright-dark` (`NLS` bright / `GPE` dark), `signals-ns-bateman-if4` (2D incompressible NS), `signals-nsk-compressible-1d` (1D compressible NSK / Stokes), `signals-cole-hopf-burgers` (viscous Burgers shock) | `Signals.SatoGrassmannian` (`sato_grassmannian.rs`), `Signals.NavierStokes` (`navier_stokes.rs`), `Signals.SatoNavierStokesYoshida` (`sato_ns_yoshida.rs`) |
+| **`Detector mechanics`** (line `2537`) | `DETECTOR_MECHANICS_OPTIONS` | `signals-plucker-3ch-qfim` (3-channel Plücker–Madelung–QFIM, $F_{\mu\nu}=4g_{\mu\nu}^{\mathrm{FS}}$), `signals-dual-schubert-6ch` (6-channel $\mathrm{Gr}_{\mathbb{C}}(2,4)\times\mathrm{Gr}_{\mathbb{C}}(2,4)^\vee$), `signals-lax-b2-b3` (Baker–Akhiezer $B_2$/$B_3$), `signals-murch-homodyne-lock` (`Signals.Homodyne` readout), `signals-ptc-floquet-k-gap` (`Signals.TimeCrystals`) | `Signals.SatoGrassmannian.SchubertQFIM`, `LaxPair`, `Signals.Homodyne`, `Signals.TimeCrystals` |
+| **`Comparison reference model`** (line `2544`) | `DETECTOR_COMPARISON_MODEL_OPTIONS` / `DETECTOR_COMPARISON_MODELS` | Mirror the same `Signals` detector models above (with dynamic backend suffix) so users can score legacy JS vs. `Signals` `[WASM]`/`[JS]` baselines | `Signals.SatoGrassmannian`, `Signals.QuantumTrajectories`, `Signals.Homodyne` |
+| **`Comparison candidate model`** (line `2545`) | `DETECTOR_COMPARISON_MODEL_OPTIONS` / `DETECTOR_COMPARISON_MODELS` | Same shared list as reference selector (auto-avoiding identical reference/candidate pair) | Same as above |
+| **Model rankings table** (lines `648`, `2566–2571`) | `wave-detector-ranking-table` (`rankModelOutputs` + `DETECTOR_MODEL_LABELS`) | Include all added `Signals` models and add a **`Backend`** column showing `formatModelBackendSuffix(model, backendState)` (`[WASM]`, `[Remote]`, `[JS]`, or `[Legacy JS]`) on every ranked row | `lib/SignalsBackendControl.jsx`, `lib/model-comparison.js` |
+
 ---
 
 ## Recommended Implementation Sequence
