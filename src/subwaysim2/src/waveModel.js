@@ -1065,8 +1065,17 @@ export function calculateWaveTensorGaussian(waves, x, z, time, interferenceModes
 }
 
 export function calculateWaveDerivative(waves, x, z, time, order, interferenceModes = DEFAULT_INTERFERENCE_MODES, y = 0) {
-  if (order <= 0) return combineWaves(waves, x, z, time, interferenceModes, y);
-  const step = 0.05;
-  return (calculateWaveDerivative(waves, x + step, z, time, order - 1, interferenceModes, y)
-    - calculateWaveDerivative(waves, x - step, z, time, order - 1, interferenceModes, y)) / (step * 2);
+  const n = Math.max(0, Math.floor(Number(order) || 0));
+  if (n === 0) return combineWaves(waves, x, z, time, interferenceModes, y);
+  // Exact O(n + 1) binomial central-difference stencil replacing O(2^n) recursion.
+  const step = n <= 2 ? 0.01 : n <= 4 ? 0.02 : 0.04;
+  let coeff = 1;
+  let sum = 0;
+  for (let k = 0; k <= n; k += 1) {
+    const sign = (k & 1) === 0 ? 1 : -1;
+    const sampleX = x + (0.5 * n - k) * step;
+    sum += sign * coeff * combineWaves(waves, sampleX, z, time, interferenceModes, y);
+    coeff = (coeff * (n - k)) / (k + 1);
+  }
+  return sum / (step ** n);
 }

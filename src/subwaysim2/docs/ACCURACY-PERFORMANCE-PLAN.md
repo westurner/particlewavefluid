@@ -109,6 +109,26 @@ Expose the existing pure-Rust N-soliton kernels directly (zero reimplementation 
 
 ---
 
+## 6. `WaveInterferenceSim`, Stokes, & `solitonWaveModel.js` Optimizations
+
+### Completed Immediate Fixes
+
+- **`solitonWaveModel.js` zero-allocation scratch buffers (`stepCfd2d` & `stepSolitonSolver`):** Eliminated all **9 per-frame `new Float64Array(...)` allocations** (`nextU`, `nextW`, `div`, `nextP`, `nextU1`, `nextU2`, `nextV1`, `nextOam`, `nextLdl`) by caching `cfd._scratch` and `state._scratch`, and hoisted `inv2Dx`, `invDx2`, `inv2Dx3` out of the `size × substeps` hot loop.
+- **`solitonWaveModel.js` exact anisotropic 5-point Poisson stencil (`stepCfd2d`):** Replaced the inaccurate isotropic `0.25 * (... - dx * dz * div)` update with `(dz² (p_L + p_R) + dx² (p_B + p_T) - dx² dz² div) / (2 (dx² + dz²))` for non-square `dx ≠ dz` pool/plasma grids.
+- **`waveModel.js` $O(n+1)$ binomial central-difference stencil (`calculateWaveDerivative`):** Replaced exponential $O(2^n)$ recursion (coarse `step = 0.05`) with an exact binomial stencil and adaptive step (`0.01` / `0.02` / `0.04`), reducing `order = 4` from `16` to `5` evaluations while tightening truncation error.
+
+### Next `WaveInterferenceSim` / Stokes / Soliton Upgrades
+
+| Priority | Target | Upgrade | Expected Gain |
+| :- | :--- | :--- | :--- |
+| P1 | `solitonWaveModel.js` (`cfd-2d`) | Replace explicit Euler + Gauss–Seidel loop with **`IncompressibleDualSchubertSolver2D::step_bateman_if4`** (WASM) | **`366,733×`** Taylor–Green $L^2$ gain; escapes viscous CFL |
+| P1 | `solitonWaveModel.js` (`kdv`, `gardner-mkdv`) | Add **`PlabicGrKNSolver`** (WASM) analytic N-soliton presets alongside explicit `substeps = 6` FD | **`24×–80×`** vs. `RK4`; zero $\Delta t \propto \Delta x^3$ CFL stiffness; overflow-proof |
+| P2 | `waveModel.js` (`sampleTransverseWignerFunction`) | Replace fixed uniform transverse quadrature with Gauss–Legendre / Chebyshev `C₀..C₄` + cache `prepareApertureField` | Eliminates redundant aperture rebuilds & cuts quadrature error orders of magnitude |
+| P2 | `solitonWaveModel.js` (bathymetry cache) | Skip recomputing `evaluateBathymetryAt` across the grid when `poolDepthM` and bathymetry profile key are unchanged | Removes redundant trig/branching on every 60 fps frame |
+| P2 | Stokes / compressible acoustic waves | Route `stokes_acoustic_attenuation_dispersion` & `CompressibleNskDualSchubertSolver1D` (`0.0317%` damping match) through WASM | Exact causal damping $\operatorname{Im}(\omega) = -\frac{1}{2}\delta k^2 \le 0$ without artificial numerical viscosity |
+
+---
+
 ## Recommended Implementation Sequence
 
 1. **Phase A (GPU Stability):** Upgrade `SimpleAttractorSim` fragment shader from explicit Euler to fused semi-implicit Verlet + exact Boris gyro rotation + forward exponential damping (`1` pass).

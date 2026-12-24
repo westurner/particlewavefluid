@@ -899,10 +899,20 @@ function step2dCrossSectionCfd(state, physics, dt) {
   const { nx, nz, u, w, p, vorticity } = cfd;
   const dx = SOLITON_DOMAIN_SPAN / (nx - 1);
   const dz = Math.max(0.4, physics.config.poolDepthM) / nz;
+  const dx2 = dx * dx;
+  const dz2 = dz * dz;
+  const poissonInvDenom = 1 / (2 * (dx2 + dz2));
   const nu = clamp(0.015 + physics.effectiveViscosity * 0.45, 0.004, 0.35);
   const c0Sq = physics.normalizedWaveSpeed ** 2;
-  const nextU = new Float64Array(u.length);
-  const nextW = new Float64Array(w.length);
+  if (!cfd._scratch || cfd._scratch.nextU.length !== u.length) {
+    cfd._scratch = {
+      nextU: new Float64Array(u.length),
+      nextW: new Float64Array(w.length),
+      div: new Float64Array(u.length),
+      nextP: new Float64Array(p.length)
+    };
+  }
+  const { nextU, nextW, div, nextP } = cfd._scratch;
 
   for (let iz = 0; iz < nz; iz += 1) {
     for (let ix = 0; ix < nx; ix += 1) {
@@ -955,7 +965,6 @@ function step2dCrossSectionCfd(state, physics, dt) {
     nextW[ix] = 0;
   }
 
-  const div = new Float64Array(u.length);
   for (let iz = 0; iz < nz; iz += 1) {
     for (let ix = 0; ix < nx; ix += 1) {
       const ixL = Math.max(0, ix - 1);
@@ -968,7 +977,7 @@ function step2dCrossSectionCfd(state, physics, dt) {
   }
 
   const iterations = cfd.pressureIterations;
-  const nextP = new Float64Array(p);
+  nextP.set(p);
   for (let iter = 0; iter < iterations; iter += 1) {
     for (let iz = 0; iz < nz; iz += 1) {
       for (let ix = 0; ix < nx; ix += 1) {
@@ -977,13 +986,12 @@ function step2dCrossSectionCfd(state, physics, dt) {
         const izB = Math.max(0, iz - 1);
         const izT = Math.min(nz - 1, iz + 1);
         const idx = iz * nx + ix;
-        nextP[idx] = 0.25 * (
-          nextP[iz * nx + ixL]
-          + nextP[iz * nx + ixR]
-          + nextP[izB * nx + ix]
-          + nextP[izT * nx + ix]
-          - dx * dz * div[idx]
-        );
+        // Exact anisotropic 5-point Poisson stencil for non-square (dx != dz) grids.
+        nextP[idx] = (
+          dz2 * (nextP[iz * nx + ixL] + nextP[iz * nx + ixR])
+          + dx2 * (nextP[izB * nx + ix] + nextP[izT * nx + ix])
+          - dx2 * dz2 * div[idx]
+        ) * poissonInvDenom;
       }
     }
   }
@@ -1072,11 +1080,19 @@ export function stepSolitonSolver(state, rawConfig = {}, deltaSeconds = 1 / 60) 
   const damping = physics.dampingRate;
   const boundary = config.boundaryCondition;
 
-  const nextU1 = new Float64Array(size);
-  const nextU2 = new Float64Array(size);
-  const nextV1 = new Float64Array(size);
-  const nextOam = new Float64Array(size);
-  const nextLdl = new Float64Array(size);
+  if (!state._scratch || state._scratch.nextU1.length !== size) {
+    state._scratch = {
+      nextU1: new Float64Array(size),
+      nextU2: new Float64Array(size),
+      nextV1: new Float64Array(size),
+      nextOam: new Float64Array(size),
+      nextLdl: new Float64Array(size)
+    };
+  }
+  const { nextU1, nextU2, nextV1, nextOam, nextLdl } = state._scratch;
+  const inv2Dx = 1 / (2 * dx);
+  const invDx2 = 1 / (dx * dx);
+  const inv2Dx3 = 1 / (2 * dx * dx * dx);
 
   for (let step = 0; step < substeps; step += 1) {
     const { u1, u2, v1, oamField, ldlFraction, depthRatio } = state;
@@ -1089,19 +1105,19 @@ export function stepSolitonSolver(state, rawConfig = {}, deltaSeconds = 1 / 60) 
 
       const u = u1[i];
       const w = u2[i];
-      const du1dx = (u1[iP1] - u1[iM1]) / (2 * dx);
-      const d2u1dx2 = (u1[iP1] - 2 * u + u1[iM1]) / (dx * dx);
-      const d3u1dx3 = (u1[iP2] - 2 * u1[iP1] + 2 * u1[iM1] - u1[iM2]) / (2 * dx ** 3);
+      const du1dx = (u1[iP1] - u1[iM1]) * inv2Dx;
+      const d2u1dx2 = (u1[iP1] - 2 * u + u1[iM1]) * invDx2;
+      const d3u1dx3 = (u1[iP2] - 2 * u1[iP1] + 2 * u1[iM1] - u1[iM2]) * inv2Dx3;
       const hyperFilter1 = (u1[iP2] - 4 * u1[iP1] + 6 * u - 4 * u1[iM1] + u1[iM2]) * 0.018;
 
-      const du2dx = (u2[iP1] - u2[iM1]) / (2 * dx);
-      const d2u2dx2 = (u2[iP1] - 2 * w + u2[iM1]) / (dx * dx);
-      const d3u2dx3 = (u2[iP2] - 2 * u2[iP1] + 2 * u2[iM1] - u2[iM2]) / (2 * dx ** 3);
+      const du2dx = (u2[iP1] - u2[iM1]) * inv2Dx;
+      const d2u2dx2 = (u2[iP1] - 2 * w + u2[iM1]) * invDx2;
+      const d3u2dx3 = (u2[iP2] - 2 * u2[iP1] + 2 * u2[iM1] - u2[iM2]) * inv2Dx3;
       const hyperFilter2 = (u2[iP2] - 4 * u2[iP1] + 6 * w - 4 * u2[iM1] + u2[iM2]) * 0.018;
 
       const rH = config.domain === 'wave-pool' ? depthRatio[i] : 1;
       const drHdx = config.domain === 'wave-pool'
-        ? (depthRatio[iP1] - depthRatio[iM1]) / (2 * dx)
+        ? (depthRatio[iP1] - depthRatio[iM1]) * inv2Dx
         : 0;
       const localCScale = Math.sqrt(rH);
       const shoalingSteepScale = Math.pow(rH, -0.65);
