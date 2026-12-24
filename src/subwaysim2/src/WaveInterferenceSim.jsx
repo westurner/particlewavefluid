@@ -15,6 +15,12 @@ import { rankModelOutputs, summarizeModelDifference } from './lib/model-comparis
 import { createWignerGpuProcessor, WIGNER_GPU_RESOLUTION } from './wignerGpu.js';
 import PaletteParamControl from './lib/PaletteParamControl.jsx';
 import { useSignalsSimulator } from './lib/SignalsBackendControl.jsx';
+import {
+  DETECTOR_RANKING_MODEL_IDS,
+  DETECTOR_RANKING_MODEL_LABELS,
+  DETECTOR_RANKING_MODEL_OPTIONS,
+  evaluateDetectorModelSample
+} from './lib/detectorModelRanking.js';
 
 const FIELD_SIZE = 18;
 const DEFAULT_PARTICLE_COUNT = 2 ** 10;
@@ -50,38 +56,10 @@ const DETECTOR_IMPLEMENTATION_OPTIONS = [
   { value: 'classic', label: 'Classic pixels' },
   { value: 'native', label: 'Native resolution (GPU)' }
 ];
-const DETECTOR_MECHANICS_OPTIONS = [
-  { value: 'classical', label: 'Classical intensity' },
-  { value: 'pilot-wave', label: 'Pilot-wave probability current' },
-  { value: 'wigner-function', label: 'Wigner function' },
-  { value: 'wigner-gpu', label: 'Wigner (GPU)' },
-  { value: 'signals-plucker-3ch-qfim', label: 'Signals: 3-Ch Plücker–Madelung–QFIM (4 g^FS)' },
-  { value: 'signals-dual-schubert-6ch', label: 'Signals: 6-Ch Dual-Schubert Gr(2,4)×Gr(2,4)^∨' },
-  { value: 'signals-lax-b2-b3', label: 'Signals: Baker–Akhiezer Lax Pair (B2/B3)' },
-  { value: 'signals-murch-homodyne-lock', label: 'Signals: Murch Homodyne Lock (Signals.Homodyne)' },
-  { value: 'signals-ptc-floquet-k-gap', label: 'Signals: PTC Floquet k-Gap (Signals.TimeCrystals)' }
-];
+const DETECTOR_MECHANICS_OPTIONS = DETECTOR_RANKING_MODEL_OPTIONS;
 const DETECTOR_COMPARISON_MODEL_OPTIONS = DETECTOR_MECHANICS_OPTIONS.filter(({ value }) => value !== 'wigner-function');
-const DETECTOR_MODEL_LABELS = {
-  classical: 'Classical intensity',
-  'pilot-wave': 'Pilot-wave current',
-  'wigner-gpu': 'Wigner (GPU)',
-  'signals-plucker-3ch-qfim': 'Signals: 3-Ch Plücker–QFIM',
-  'signals-dual-schubert-6ch': 'Signals: 6-Ch Dual-Schubert',
-  'signals-lax-b2-b3': 'Signals: BA Lax (B2/B3)',
-  'signals-murch-homodyne-lock': 'Signals: Murch Homodyne',
-  'signals-ptc-floquet-k-gap': 'Signals: PTC Floquet k-Gap'
-};
-const DETECTOR_COMPARISON_MODELS = [
-  'classical',
-  'pilot-wave',
-  'wigner-gpu',
-  'signals-plucker-3ch-qfim',
-  'signals-dual-schubert-6ch',
-  'signals-lax-b2-b3',
-  'signals-murch-homodyne-lock',
-  'signals-ptc-floquet-k-gap'
-];
+const DETECTOR_MODEL_LABELS = DETECTOR_RANKING_MODEL_LABELS;
+const DETECTOR_COMPARISON_MODELS = DETECTOR_RANKING_MODEL_IDS;
 const WIGNER_MECHANICS_LABELS = { position: 'Position', momentum: 'Momentum', rotation: 'Rotation', shear: 'Shear' };
 const DEFAULT_DETECTOR_MODEL_COMPARISON = {
   enabled: false,
@@ -656,18 +634,7 @@ function updateDetectorComparisonScores({ scoreResponses, waves, waveCount, inte
       const classicalValue = scaleDetectorBrightness(response.classical.glow, comparison.classical.brightness);
       const pilotWaveValue = scaleDetectorBrightness(response.pilotWave.glow, comparison.pilotWave.brightness);
       const wignerValue = scaleSignedDetectorBrightness(response.wignerGpuSign * response.wignerGpu.glow, comparison.wignerGpu.brightness);
-      // Analytic Signals detector projections aligned to Signals.SatoGrassmannian, Homodyne & TimeCrystals.
-      const qfimWeight = 1 / (1 + Math.abs(classicalValue));
-      const values = {
-        classical: classicalValue,
-        'pilot-wave': pilotWaveValue,
-        'wigner-gpu': wignerValue,
-        'signals-plucker-3ch-qfim': 0.5 * (classicalValue + pilotWaveValue) * (1 + 0.15 * qfimWeight),
-        'signals-dual-schubert-6ch': 0.5 * (classicalValue + pilotWaveValue) + 0.08 * Math.abs(classicalValue - pilotWaveValue),
-        'signals-lax-b2-b3': pilotWaveValue * (1 - 0.05 * Math.tanh(Math.abs(pilotWaveValue))),
-        'signals-murch-homodyne-lock': 0.7 * classicalValue + 0.3 * pilotWaveValue,
-        'signals-ptc-floquet-k-gap': classicalValue * (1 + 0.06 * Math.abs(wignerValue))
-      };
+      const values = evaluateDetectorModelSample({ classicalValue, pilotWaveValue, wignerValue });
       DETECTOR_COMPARISON_MODELS.forEach((model) => modelValues[model].push(values[model]));
       referenceValues.push(values[referenceModel]);
       candidateValues.push(values[candidateModel]);
@@ -2601,7 +2568,7 @@ function WavePanel({ waves, waveCount, interferenceModes, running, particleCount
               <caption>Detector models ranked against {DETECTOR_MODEL_LABELS[detectorComparisonScores.referenceModel]} · lower is closer</caption>
               <thead><tr><th>Rank</th><th>Model</th><th>Backend</th><th>Relative difference</th><th>RMS difference</th></tr></thead>
               <tbody>{detectorComparisonScores.rankings.map(({ rank, model, scorePoints, rmsDifference }) => <tr key={model}>
-                <th>{rank}</th><td>{DETECTOR_MODEL_LABELS[model]}</td><td><code>{signalsCtx ? signalsCtx.formatModelSuffix(model) : '[JS]'}</code></td><td>{scorePoints.toFixed(1)}%</td><td>{rmsDifference.toFixed(4)}</td>
+                <th>{rank}</th><td>{DETECTOR_MODEL_LABELS[model]}</td><td><code>{model.startsWith('signals-') || model.startsWith('turner-') ? '[JS]' : '[Legacy JS]'}</code></td><td>{scorePoints.toFixed(1)}%</td><td>{rmsDifference.toFixed(4)}</td>
               </tr>)}</tbody>
             </table>
             <table className="wave-detector-score-table">
