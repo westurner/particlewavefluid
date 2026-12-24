@@ -13,7 +13,29 @@
 
 ---
 
-## 1. Time Integrators & Stability (Accuracy + CFL Escape)
+## 1. Authoritative Lean 4 `Signals.NavierStokes` Stack (`docs/grass*stokes*.md`)
+
+Replace ad-hoc JS fluid/response approximations in `SubwaySim`, `FtleLabSim`, and `QuantumFluidSim` with our three zero-`sorry` Lean 4 modules and compiled Rust/WASM solvers described across the three `docs/grass*stokes*.md` papers:
+
+| Module / Rust Solver | Exact Verified Capabilities & Check Figures | Target `particlewavefluid` Sim(s) |
+| :--- | :--- | :--- |
+| **`Signals.NavierStokes.PluckerFrame`** (`navier_stokes.rs`) | $4\times 2$ 1-jet Stiefel frame, Klein quadric $1/p_{01}^2$ cancellation, smooth Schubert chart transition $\Omega_0 \leftrightarrow \Omega_{02}$ across $\Sigma_1 = \{p_{01} = 0\}$, 2-spinor Clebsch Berry vorticity ($\omega_z \ne 0$, `clebsch_berry_curl_eq_vorticityZ`), Riccati tangent orthogonality, and **Bateman doubled anti-Hermitian viscous operator** (replaces Hermitian off-diagonal defect). | `SubwaySim`, `SimpleAttractorSim` (`plucker-vortex`), `QuantumFluidSim` |
+| **`Signals.NavierStokes.Incompressible`** + **`IncompressibleDualSchubertSolver2D`** | Annihilates osmotic Channel 2 ($\nabla\rho = \mathbf{0} \implies \mathrm{Ch.\,2} = 0$), separates raw ISF spin-tension from classical NS, proves 2D **Taylor–Green**, 2D **Lamb–Oseen**, plane **Poiseuille**, and 3D **Beltrami/ABC** PDEs. Baseline `step_rk2` reaches $L^2 = 4.27\times 10^{-8}$ (`5.78e-10` TG); **`step_bateman_if4`** reaches **`1.58e-15`** (**`366,733×` gain**), $\max\|\nabla\cdot\mathbf{v}\| = 3.22\times 10^{-15}$, escaping $\nu k_{\max}^2 \Delta t = 2.56 > 2$ CFL (`qfim_fs_ratio_residual = 0.0`). | `SubwaySim` (`dual-schubert-ns`), `FtleLabSim` (`dual-schubert-qfim`), `SimpleAttractorSim` |
+| **`Signals.NavierStokes.Compressible`** + **`CompressibleNskDualSchubertSolver1D`** | Proves 3D viscous dissipation positivity ($\Phi_{\mathrm{visc}} \ge 0$), exact **Korteweg capillary stress divergence** ($-\frac{\rho}{m}\partial_x Q = \partial_x K_{xx}$), **Bresch–Desjardins Dual-Schubert QFIM split** ($v_\pm = v \pm \nu\rho_x/\rho$), unified **Bogoliubov–Korteweg–Stokes** dispersion (`Signals.DDF.standardBogoliubovPhaseVelSq` at $\delta = 0$), Rankine–Hugoniot jump, and **Cole–Hopf viscous Burgers tanh shock**. Runtime drifts: mass `8.88e-16` (`7.07e-16` OSID), momentum `2.08e-17`, BD `1.73e-18` (`6.78e-21`), damping match **`0.0317%`**, 3-param `(c_s², κ_K, δ)` weak-form `G-SHP-OSID` **`65.5×`** noisy gain. | `SubwaySim` (compressible/shock modes), `QuantumFluidSim` (`Euler–Korteweg`), `RailHeatSim` |
+| **`Signals.SatoNavierStokesYoshida`** (`sato_ns_yoshida.rs`) | Integrates `PlabicGrKNSolver`, `AKNS`, `Bateman-IF4`, `Yoshida4`, and 3D `NormedTensorGaussianSplat3D` curl vortex ($\sigma^2(t) = \sigma_0^2 + 2\nu t$, `1.91e-17` PDE err, exact $\nabla\cdot\mathbf{v}=0$). | `SubwaySim`, `OamSolitonSim`, `FrcFusionSim`, `SpaceTieAcceleratorSim` |
+
+> **Epistemic Boundary (`Signals.Pending.DualSchubertNavierStokesPendingBoundary`):** Formal Schubert chart transitions, exact 2D/3D analytical flows, Korteweg/Bresch–Desjardins identities, and 1D Cole–Hopf linearization do **not** claim Clay Millennium 3D global regularity, 3D Hirota linearization, turbulence closure validation, or laboratory PIV/DDF calibration. Expose all `particlewavefluid` NS modes with clear analytical/benchmark provenance.
+
+### WASM Integration Target (`src/signals-simultr/src/wasm_api.rs`)
+
+Wrap the existing pure-Rust solvers directly (zero reimplementation in JS):
+- `simultr_ns_incompressible_step_bateman_if4(...)` → `IncompressibleDualSchubertSolver2D::step_bateman_if4`
+- `simultr_ns_compressible_nsk_step(...)` → `CompressibleNskDualSchubertSolver1D`
+- `simultr_ns_dual_schubert_audit_json()` → parity check against `Signals.NavierStokes` (`14/14` Rust tests, `20/20` SymPy proofs)
+
+---
+
+## 2. Time Integrators & Stability (Accuracy + CFL Escape)
 
 | Priority | Improvement | Measured Gain (Parent Benchmarks) | Target Simulator(s) | Caveats / Constraints |
 | :- | :--- | :--- | :--- | :--- |
@@ -26,7 +48,7 @@
 
 ---
 
-## 2. Spatial Compression & Basis Reductions (`~100×–500×`)
+## 3. Spatial Compression & Basis Reductions (`~100×–500×`)
 
 | Priority | Improvement | Measured Gain (Parent Benchmarks) | Target Simulator(s) |
 | :- | :--- | :--- | :--- |
@@ -37,7 +59,7 @@
 
 ---
 
-## 3. WASM / GPU Offload & Columnar Telemetry
+## 4. WASM / GPU Offload & Columnar Telemetry
 
 | Priority | Improvement | Expected Benefit | Target Simulator(s) |
 | :- | :--- | :--- | :--- |
@@ -51,9 +73,9 @@
 ## Recommended Implementation Sequence
 
 1. **Phase A (GPU Stability):** Upgrade `SimpleAttractorSim` fragment shader from explicit Euler to fused semi-implicit Verlet + exact Boris gyro rotation + forward exponential damping (`1` pass).
-2. **Phase B (Diffusion Accuracy):** Add a reusable pure-JS `batemanIfIntegrator.js` mirroring `Bateman-IF` / `Bateman-IF4` and wire it into `QuantumFluidSim` (`Euler–Korteweg`) and `SubwaySim` (`dual-schubert-ns`) with parity tests against Rust.
-3. **Phase C (WASM Batch Sweeps):** Export a batch DE441 orbit stepper from `signals-simultr` WASM (`wasm_api.rs`) and call it inside `AmplitudeGravitySim`'s `Run all model tests` runner (with automatic JS fallback).
-4. **Phase D (3D Field Speedup):** Port `NormedTensorGaussianSplat3D` Mahalanobis pruning and 6-mode Galerkin stepping into `FrcFusionSim` and `SpaceTieAcceleratorSim`.
+2. **Phase B (`Signals.NavierStokes` WASM + `Bateman-IF4`):** Export `IncompressibleDualSchubertSolver2D::step_bateman_if4`, `CompressibleNskDualSchubertSolver1D`, and `simultr_ns_dual_schubert_audit_json()` from `src/signals-simultr/src/wasm_api.rs`; wire into `SubwaySim` (`dual-schubert-ns`, compressible/shock modes), `FtleLabSim` (`dual-schubert-qfim`), and `QuantumFluidSim` (`Euler–Korteweg`) with automatic JS fallback (`Bateman-IF` for diffusive substeps, `366,733×` Taylor–Green gain, `0.0317%` NSK damping match).
+3. **Phase C (WASM Batch Orbit Sweeps):** Export a batch DE441 orbit stepper from `signals-simultr` WASM (`wasm_api.rs`) and call it inside `AmplitudeGravitySim`'s `Run all model tests` runner (with automatic JS fallback).
+4. **Phase D (3D Field Speedup):** Port `NormedTensorGaussianSplat3D` Mahalanobis pruning and 6-mode Galerkin stepping (plus 3D curl-vortex $\sigma^2(t) = \sigma_0^2 + 2\nu t$) into `FrcFusionSim` and `SpaceTieAcceleratorSim`.
 
 ---
 
@@ -77,6 +99,8 @@ git diff --check
 
 ### Related Sources (Parent `sustainablefactory` Repo)
 
+- `docs/grassmannian-dual-schubert-qfim-navier-stokes-compressible-incompressible-paper.md` — `Signals.NavierStokes` (`PluckerFrame`, `Incompressible`, `Compressible`), `IncompressibleDualSchubertSolver2D`, `CompressibleNskDualSchubertSolver1D`, `DualSchubertNavierStokesPendingBoundary`
+- `docs/grassmannian-sato-kp2-akns-navier-stokes-yoshida-splat-osid-paper.md` — `Signals.SatoNavierStokesYoshida`, `step_bateman_if4`, `AKNS` FSAL `Yoshida4`, 3D `Splat3D` curl vortex, and `G-SHP-OSID`
+- `docs/grassmannian-dissipative-symplectic-navier-stokes-gddftem-paper.md` — `CS-Yoshida4`, HLW barrier, and `Bateman-IF` proofs and benchmarks
 - `docs/signals-simultr-plan.md` — `signals-simultr` + `signals-astrolaber` (`wgpu_orbit.rs`, `cubecl-wgpu`, `sqlite`/`hdf5`/`vortex`/`arrow`/`media`) architecture plan
 - `docs/grassmannian-unification-applications-roadmap-paper.md` — Sec. 2.27 (`QG-ENG-7`–`13`, `Splat3D` Galerkin, `G-SHP-OSID`), Sec. 2.28 (`Bateman-IF`, `Bateman-IF4`, `CS-Yoshida4`, `PlabicGrKNSolver`, `AKNS`), Sec. 2.29 (`Chebyshev C₀..C₄`, `Jet2`)
-- `docs/grassmannian-dissipative-symplectic-navier-stokes-gddftem-paper.md` — `CS-Yoshida4`, HLW barrier, and `Bateman-IF` proofs and benchmarks
