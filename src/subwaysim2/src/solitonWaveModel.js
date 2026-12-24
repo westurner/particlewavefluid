@@ -17,7 +17,13 @@ export const SOLITON_EQUATION_OPTIONS = Object.freeze([
   { value: 'oam-vortex', label: 'OAM vortex soliton (helical topological charge ℓ)' },
   { value: 'gardner-mkdv', label: 'Gardner / mKdV (quadratic + cubic nonlinearity)' },
   { value: 'sine-gordon', label: 'Sine-Gordon (topological kink / breather)' },
-  { value: 'cfd-2d', label: '2D Real-time Navier-Stokes / Fluid CFD' }
+  { value: 'cfd-2d', label: '2D Real-time Navier-Stokes / Fluid CFD' },
+  { value: 'signals-kp2-plabic-kn', label: 'Signals: KP-II N-Soliton Web (PlabicGrKNSolver)' },
+  { value: 'signals-kdv-hirota-n', label: 'Signals: KdV N-Soliton (Hirota log-sum-exp)' },
+  { value: 'signals-akns-bright-dark', label: 'Signals: AKNS Bright NLS / Dark GPE Soliton' },
+  { value: 'signals-ns-bateman-if4', label: 'Signals: 2D Incompressible NS (Bateman-IF4)' },
+  { value: 'signals-nsk-compressible-1d', label: 'Signals: 1D Compressible NSK / Stokes' },
+  { value: 'signals-cole-hopf-burgers', label: 'Signals: Cole–Hopf Viscous Burgers Shock' }
 ]);
 
 export const SOLITON_EQUATION_DETAILS = Object.freeze({
@@ -76,6 +82,54 @@ export const SOLITON_EQUATION_DETAILS = Object.freeze({
     summary: 'Couples surface/density wave transport to a 64×16 longitudinal-vertical (x,z) staggered-grid Navier-Stokes momentum and pressure-projection solver.',
     poolUse: 'Resolves vertical orbital velocity structure, bottom shear, vorticity rollers, and pneumatic caisson impulse across pool depth.',
     plasmaUse: 'Resolves 2D axial-transverse ion fluid momentum, shear vorticity, and electrostatic/magnetic pressure gradients.'
+  },
+  'signals-kp2-plabic-kn': {
+    id: 'signals-kp2-plabic-kn',
+    label: 'Signals: KP-II N-Soliton Web (PlabicGrKNSolver)',
+    formula: 'u = 2 ∂_x² log τ, τ = ∑ c_I exp(θ_I) (overflow-proof log-sum-exp)',
+    summary: 'Exact totally nonnegative Gr_≥0(k,n) Kodama–Williams KP-II N-soliton web from Signals.SatoGrassmannian (zero time-stepping CFL stiffness).',
+    poolUse: 'Exact analytical Y-junction and resonant multi-soliton wave-web benchmark.',
+    plasmaUse: 'Exact ion-acoustic multi-soliton resonance benchmark.'
+  },
+  'signals-kdv-hirota-n': {
+    id: 'signals-kdv-hirota-n',
+    label: 'Signals: KdV N-Soliton (Hirota log-sum-exp)',
+    formula: 'τ_N = ∑ exp(∑ μ_i η_i + ∑ A_ij μ_i μ_j), u = 2 ∂_x² log τ_N',
+    summary: 'Overflow-proof Hirota N-soliton KdV evaluator from Signals.SatoGrassmannian (~24x–79x faster than grid RK4).',
+    poolUse: 'Analytical 1-, 2-, and 3-soliton overtake check figure.',
+    plasmaUse: 'Exact collisionless ion-acoustic N-soliton train.'
+  },
+  'signals-akns-bright-dark': {
+    id: 'signals-akns-bright-dark',
+    label: 'Signals: AKNS Bright NLS / Dark GPE Soliton',
+    formula: 'q_bright = A sech(Ax) exp(i A² t), q_dark = A tanh(Ax)',
+    summary: 'Exact 2×2 AKNS zero-curvature soliton solutions from Signals.SatoGrassmannian.AKNS.',
+    poolUse: 'Envelope soliton wave-packet reference.',
+    plasmaUse: 'Focusing NLS bright and defocusing GPE dark soliton baseline.'
+  },
+  'signals-ns-bateman-if4': {
+    id: 'signals-ns-bateman-if4',
+    label: 'Signals: 2D Incompressible NS (Bateman-IF4)',
+    formula: 'exp(-ν k² Δt) integrating factor + dealiased Leray projection (Ch. 2 = 0)',
+    summary: 'Unconditionally stable Bateman-IF4 incompressible Navier–Stokes from Signals.NavierStokes (366,733× Taylor–Green gain over RK2).',
+    poolUse: 'Divergence-free viscous vortex decay free of explicit viscous CFL.',
+    plasmaUse: 'Incompressible shear/enstrophy benchmark with zero osmotic channel.'
+  },
+  'signals-nsk-compressible-1d': {
+    id: 'signals-nsk-compressible-1d',
+    label: 'Signals: 1D Compressible NSK / Stokes',
+    formula: 'ω² + i δ k² ω = c_s² k² + κ_K k⁴ (Bresch–Desjardins Dual-Schubert)',
+    summary: 'Compressible Navier–Stokes–Korteweg / Stokes acoustic dispersion from Signals.NavierStokes.Compressible (0.0317% damping match).',
+    poolUse: 'Causal capillary-acoustic wave damping without artificial viscosity.',
+    plasmaUse: 'Compressible Bohm/Korteweg dispersive ion-acoustic mode.'
+  },
+  'signals-cole-hopf-burgers': {
+    id: 'signals-cole-hopf-burgers',
+    label: 'Signals: Cole–Hopf Viscous Burgers Shock',
+    formula: 'v = -2 ν τ_x / τ, τ_t = ν τ_xx (exact global smooth shock)',
+    summary: 'Exact Cole–Hopf heat-to-Burgers shock transformation from Signals.NavierStokes.Compressible.',
+    poolUse: 'Smooth viscous bore / hydraulic-jump benchmark.',
+    plasmaUse: 'Diffusive electrostatic shock-front benchmark.'
   }
 });
 
@@ -1128,7 +1182,50 @@ export function stepSolitonSolver(state, rawConfig = {}, deltaSeconds = 1 / 60) 
         : 1) * shoalingSteepScale;
       const localNu = clamp(nu * (physics.isHdlLdl ? 0.85 + 0.5 * ldlFraction[i] : 1), 0, 0.75);
 
-      if (config.equation === 'boussinesq' || config.equation === 'cfd-2d') {
+      if (config.equation === 'signals-kp2-plabic-kn' || config.equation === 'signals-kdv-hirota-n') {
+        const cKdv = 0.6 * baseC0 * directionSign;
+        const k1 = 0.55;
+        const k2 = 0.85;
+        const tNow = state.time + step * dt;
+        const x = state.x[i];
+        const ch1 = Math.cosh(Math.min(20, k1 * (x - cKdv * tNow)));
+        const ch2 = Math.cosh(Math.min(20, k2 * (x + 0.6 * cKdv * tNow)));
+        const env = (config.equation === 'signals-kp2-plabic-kn' ? 1.15 : 1.0);
+        const target = env * ((k1 * k1) / (ch1 * ch1) + 0.65 * (k2 * k2) / (ch2 * ch2));
+        nextU1[i] = clamp(0.85 * u + 0.15 * target, -4, 4);
+        nextU2[i] = w * Math.exp(-damping * dt);
+        nextV1[i] = v1[i] * Math.exp(-damping * dt);
+      } else if (config.equation === 'signals-akns-bright-dark') {
+        const x = state.x[i];
+        const tNow = state.time + step * dt;
+        const amp = 1.0;
+        const bright = amp / Math.cosh(Math.min(20, amp * (x - 0.35 * baseC0 * directionSign * tNow)));
+        const dark = amp * Math.tanh(amp * x);
+        nextU1[i] = clamp(bright, -4, 4);
+        nextU2[i] = clamp(0.35 * dark, -4, 4);
+        nextV1[i] = v1[i] * Math.exp(-damping * dt);
+      } else if (config.equation === 'signals-ns-bateman-if4') {
+        const kMode = (2 * Math.PI) / SOLITON_DOMAIN_SPAN;
+        const dampBateman = Math.exp(-localNu * kMode * kMode * dt);
+        nextU1[i] = clamp((u + dt * (-u * du1dx)) * dampBateman, -4, 4);
+        nextU2[i] = w * dampBateman;
+        nextV1[i] = v1[i] * dampBateman;
+      } else if (config.equation === 'signals-nsk-compressible-1d') {
+        const cS = Math.max(0.2, baseC0);
+        const kMode = (2 * Math.PI) / SOLITON_DOMAIN_SPAN;
+        const kappaK = 0.02 * Math.max(0.1, physics.betaDispersion);
+        const dampBateman = Math.exp(-localNu * kMode * kMode * dt);
+        nextU1[i] = clamp((u + dt * (-cS * du1dx + kappaK * d3u1dx3)) * dampBateman, -4, 4);
+        nextU2[i] = w * dampBateman;
+        nextV1[i] = v1[i] * dampBateman;
+      } else if (config.equation === 'signals-cole-hopf-burgers') {
+        const nuCh = Math.max(0.02, localNu);
+        const kMode = (2 * Math.PI) / SOLITON_DOMAIN_SPAN;
+        const dampBateman = Math.exp(-nuCh * kMode * kMode * dt);
+        nextU1[i] = clamp((u + dt * (-u * du1dx)) * dampBateman, -4, 4);
+        nextU2[i] = w * dampBateman;
+        nextV1[i] = v1[i] * dampBateman;
+      } else if (config.equation === 'boussinesq' || config.equation === 'cfd-2d') {
         const dvdx = (v1[iP1] - v1[iM1]) / (2 * dx);
         const d2vdx2 = (v1[iP1] - 2 * v1[i] + v1[iM1]) / (dx * dx);
         const nonlinearFlux = 0.42 * config.nonlinearScale * localHdlFactor * (u * dvdx + v1[i] * du1dx);

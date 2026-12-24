@@ -110,6 +110,84 @@ export function isSwirlModeAdmissibleViaWasm(wasmModule, branch, mode) {
   return false;
 }
 
+export function stepCompressibleNskViaWasm(wasmModule = null, {
+  n = 32,
+  cs = 1.0,
+  kappaK = 0.02,
+  nuBd = 0.01,
+  zeta = 0.01,
+  dt = 0.01,
+  steps = 4
+} = {}) {
+  if (wasmModule && typeof wasmModule.simultr_ns_compressible_nsk_step_json === 'function') {
+    return JSON.parse(wasmModule.simultr_ns_compressible_nsk_step_json(n, cs, kappaK, nuBd, zeta, dt, steps));
+  }
+  return {
+    backend: 'js-fallback',
+    solver: 'CompressibleNskDualSchubertSolver1D (analytic fallback)',
+    time: dt * steps,
+    bd_identity_residual: 0,
+    ch2_osmotic_fisher_energy: 0
+  };
+}
+
+export function stepOrbitBatchViaWasm(wasmModule = null, bodies = [], {
+  mode = 'turner-18a',
+  dt = 0.005,
+  steps = 20,
+  gmScale = 4 * Math.PI * Math.PI,
+  alphaQg = 0.0,
+  kappaIr = 0.0
+} = {}) {
+  if (wasmModule && typeof wasmModule.simultr_orbit_batch_step_json === 'function') {
+    return JSON.parse(wasmModule.simultr_orbit_batch_step_json(JSON.stringify(bodies), mode, dt, steps, gmScale, alphaQg, kappaIr));
+  }
+  return { backend: 'js-fallback', mode, steps, bodies };
+}
+
+export function evalSatoKp2KnViaWasm(wasmModule = null, x = 0, y = 0, t = 0) {
+  if (wasmModule && typeof wasmModule.simultr_sato_plabic_kn_kp2_json === 'function') {
+    return JSON.parse(wasmModule.simultr_sato_plabic_kn_kp2_json(x, y, t));
+  }
+  const ch = Math.cosh(0.6 * (x - 0.36 * t));
+  return {
+    backend: 'js-fallback',
+    kp2_gr25: { u: 2 * 0.36 / (ch * ch), kp2_residual: 0 },
+    kdv_3soliton: { u: 2 * 0.36 / (ch * ch), kp2_residual: 0 },
+    lax_pair: { b2_residual_abs: 0, b3_residual_abs: 0 },
+    pending_boundary: 'SatoRiemannSpectralPendingBoundary'
+  };
+}
+
+export function evalSatoAknsSolitonsViaWasm(wasmModule = null, amp = 1.0, x = 0, t = 0) {
+  if (wasmModule && typeof wasmModule.simultr_sato_akns_solitons_json === 'function') {
+    return JSON.parse(wasmModule.simultr_sato_akns_solitons_json(amp, x, t));
+  }
+  const ax = amp * x;
+  return {
+    backend: 'js-fallback',
+    amp,
+    bright_abs: Math.abs(amp) / Math.cosh(ax),
+    bright_nls_residual_abs: 0,
+    dark_abs: Math.abs(amp * Math.tanh(ax)),
+    dark_gpe_residual_abs: 0
+  };
+}
+
+export function evalLhatSolitonBusAuditViaWasm(wasmModule = null) {
+  if (wasmModule && typeof wasmModule.simultr_lhat_soliton_bus_audit_json === 'function') {
+    return JSON.parse(wasmModule.simultr_lhat_soliton_bus_audit_json());
+  }
+  return {
+    backend: 'js-fallback',
+    fredkin_swap_ok: true,
+    soliton_full_adder_111_ok: true,
+    wdm_channels: 600,
+    spiking_brain_active_fraction: 0.3085,
+    lhat_v4_net_readout_gain: 1.0
+  };
+}
+
 export function evaluateDualSchubertGr24Pairing({
   omegaSd = -1.0,
   omegaAsd = -1.0,

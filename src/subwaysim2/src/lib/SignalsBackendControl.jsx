@@ -28,7 +28,7 @@ function loadWasmSingleton({ jsUrl, wasmUrl }) {
 }
 
 export function isSignalsBackedModelId(modelId) {
-  return modelId === 'signals-ddf' || (typeof modelId === 'string' && modelId.startsWith('turner-'));
+  return typeof modelId === 'string' && (modelId.startsWith('signals-') || modelId.startsWith('turner-'));
 }
 
 export function formatModelBackendSuffix(modelId, backendState = {}) {

@@ -22,6 +22,26 @@ import {
   WATER_HDL_LDL_PATHWAY_OPTIONS
 } from './solitonWaveModel.js';
 
+test('all 6 Signals soliton/NS equations step stably with finite fields', () => {
+  const signalEqs = [
+    'signals-kp2-plabic-kn',
+    'signals-kdv-hirota-n',
+    'signals-akns-bright-dark',
+    'signals-ns-bateman-if4',
+    'signals-nsk-compressible-1d',
+    'signals-cole-hopf-burgers'
+  ];
+  for (const equation of signalEqs) {
+    assert.ok(SOLITON_EQUATION_OPTIONS.some((o) => o.value === equation), `missing ${equation}`);
+    const cfg = normalizeSolitonConfig({ enabled: true, equation });
+    const state = createSolitonSolverState(cfg);
+    for (let i = 0; i < 6; i += 1) stepSolitonSolver(state, cfg, 1 / 60);
+    for (let i = 0; i < state.size; i += 1) {
+      assert.ok(Number.isFinite(state.u1[i]), `non-finite u1 in ${equation}`);
+    }
+  }
+});
+
 test('soliton fluid catalog includes all required fluids and HDL+LDL pathways', () => {
   const expectedFluidIds = [
     'water',
