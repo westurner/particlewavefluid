@@ -7,6 +7,11 @@ import { stepIncompressibleBatemanIf4ViaWasm, taylorGreenDecayFactor } from './b
 import {
   DONOGHUE_ONE_LOOP_COEFF,
   evalLhatSolitonBusAuditViaWasm,
+  evalStrattonChuAuditViaWasm,
+  evalERelZeroLadderViaWasm,
+  evalTurnerModel19AuditViaWasm,
+  evalCircuitPhase23AuditViaWasm,
+  solveSpiceDcViaWasm,
   evalSatoAknsSolitonsViaWasm,
   evalSatoKp2KnViaWasm,
   evaluateTurnerModel17Transfer,
@@ -157,4 +162,45 @@ test('live Rust-in-WASM <-> JS parity: batch orbit stepper matches Turner 18a tr
 
   // Exact MNA voltage divider check: 5V across 1k/1k = 2.5V
   assert.ok(Math.abs(wasm.simultr_mna_divider_dc(5.0, 1000.0, 1000.0) - 2.5) < 1e-12);
+});
+
+test('live Rust-in-WASM <-> JS parity: C3 (Stratton-Chu/Kottler/Franz/Drude), C4 (Turner -19a-19b-), E_rel->0 ladder, and Phase 2/3 circuit sim', async (t) => {
+  const wasm = await loadRealWasmModule();
+  if (!wasm) return t.skip('public/wasm/signals-simultr bundle not built');
+
+  const vsc = evalStrattonChuAuditViaWasm(wasm);
+  assert.equal(vsc.backend, 'signals-simultr-wasm');
+  assert.equal(vsc.cluster_id, 'C3');
+  assert.ok(vsc.kottler_vs_franz_rel_err < 1e-14);
+  assert.ok(vsc.sc_no_rim_vs_franz_rel_err > 0.05);
+  assert.equal(vsc.drude_yee_passive, true);
+  assert.equal(vsc.chiral_plus_fminus_residual, 0);
+
+  const lad = evalERelZeroLadderViaWasm(wasm);
+  assert.equal(lad.backend, 'signals-simultr-wasm');
+  assert.ok(lad.rs_gl8_sub2_rel_err < 1e-11);
+  assert.ok(lad.qci_gxc_zero_residual_rel_err < 1e-15);
+
+  const m19 = evalTurnerModel19AuditViaWasm(wasm);
+  assert.equal(m19.backend, 'signals-simultr-wasm');
+  assert.equal(m19.cluster_id, 'C4');
+  assert.equal(m19.m19a_allows_chiral_slip, false);
+  assert.equal(m19.m19b_allows_chiral_slip, true);
+  assert.ok(Math.abs(m19.ddf_visibility_0p6 - 0.8) < 1e-15);
+
+  const p23 = evalCircuitPhase23AuditViaWasm(wasm);
+  assert.equal(p23.backend, 'signals-simultr-wasm');
+  assert.equal(p23.sparse_ladder_nodes, 1000);
+  assert.ok(p23.sparse_ladder_max_err < 1e-8);
+  assert.ok(Math.abs(p23.spice_subckt_vout_v - 2.5) < 1e-12);
+  assert.ok(p23.sparam_mzi_unitarity_err < 1e-13);
+  assert.ok(Math.abs(p23.sparam_cnc_10m_net_t2 - 1.0) < 1e-13);
+  assert.equal(p23.batch_qfim_evals, 1024);
+
+  const sp = solveSpiceDcViaWasm(
+    wasm,
+    '* wasm divider\nV1 in 0 DC 10\nR1 in mid 2k\nR2 mid 0 2k\n.op\n.end\n'
+  );
+  assert.equal(sp.backend, 'signals-simultr-wasm');
+  assert.ok(Math.abs(sp.nodes.mid - 5.0) < 1e-12);
 });

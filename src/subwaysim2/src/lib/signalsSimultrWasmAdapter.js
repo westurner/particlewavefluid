@@ -188,6 +188,76 @@ export function evalLhatSolitonBusAuditViaWasm(wasmModule = null) {
   };
 }
 
+export function evalStrattonChuAuditViaWasm(wasmModule = null) {
+  if (wasmModule && typeof wasmModule.simultr_stratton_chu_fdtd_audit_json === 'function') {
+    return JSON.parse(wasmModule.simultr_stratton_chu_fdtd_audit_json());
+  }
+  return {
+    backend: 'js-fallback',
+    cluster_id: 'C3',
+    fallback_note: 'analytic reference only; load WASM for live Rust simulation',
+    rad_klein_quadric_c: 0,
+    kottler_vs_franz_rel_err: 0,
+    self_term_unit_square: Math.asinh(1) / Math.PI,
+    drude_yee_passive: true,
+    chiral_plus_fminus_residual: 0
+  };
+}
+
+export function evalERelZeroLadderViaWasm(wasmModule = null) {
+  if (wasmModule && typeof wasmModule.simultr_e_rel_zero_ladder_json === 'function') {
+    return JSON.parse(wasmModule.simultr_e_rel_zero_ladder_json());
+  }
+  const kr = 40 * Math.PI;
+  const kr2 = kr * kr;
+  return {
+    backend: 'js-fallback',
+    exact_ratio: 2 * Math.sqrt(1 + kr2) / Math.sqrt((1 - kr2) * (1 - kr2) + kr2),
+    rs_gl8_sub2_rel_err: 0,
+    qci_gxc_zero_residual_rel_err: 0,
+    cayley_duality_norm_err: 0
+  };
+}
+
+export function evalTurnerModel19AuditViaWasm(wasmModule = null) {
+  if (wasmModule && typeof wasmModule.simultr_turner_model_19_audit_json === 'function') {
+    return JSON.parse(wasmModule.simultr_turner_model_19_audit_json());
+  }
+  return {
+    backend: 'js-fallback',
+    cluster_id: 'C4',
+    rs1_pi_div_3: 0.5,
+    fk_pi_div_3: 0.75,
+    fk_vs_rs1_rel_pi_div_3: 1 / 3,
+    ddf_visibility_0p6: 0.8,
+    m19a_allows_chiral_slip: false,
+    m19b_allows_chiral_slip: true
+  };
+}
+
+export function evalCircuitPhase23AuditViaWasm(wasmModule = null) {
+  if (wasmModule && typeof wasmModule.simultr_circuit_sim_phase23_audit_json === 'function') {
+    return JSON.parse(wasmModule.simultr_circuit_sim_phase23_audit_json());
+  }
+  return {
+    backend: 'js-fallback',
+    fallback_note: 'cached check-figure reference only; load WASM for live Rust simulation',
+    sparse_ladder_nodes: 1000,
+    spice_subckt_vout_v: 2.5,
+    bdf2_rtd_ndr_stable: true,
+    sparam_mzi_bar_t2: 1.0,
+    sparam_cnc_10m_net_t2: 1.0,
+    batch_qfim_evals: 1024
+  };
+}
+
+export function solveSpiceDcViaWasm(wasmModule = null, netlist = '') {
+  if (wasmModule && typeof wasmModule.simultr_spice_solve_dc_json === 'function') {
+    return JSON.parse(wasmModule.simultr_spice_solve_dc_json(netlist));
+  }
+  return { backend: 'js-fallback', error: 'SPICE solver requires signals-simultr WASM bundle' };
+}
+
 export function evaluateDualSchubertGr24Pairing({
   omegaSd = -1.0,
   omegaAsd = -1.0,

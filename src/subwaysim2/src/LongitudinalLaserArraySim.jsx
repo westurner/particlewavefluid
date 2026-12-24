@@ -60,6 +60,27 @@ const CIRCUITS = {
       [[-2.0, -0.6], [-1.0, -0.6], [-1.0, 0.6], [0.0, 0.6], [0.0, -0.6], [1.0, -0.6], [1.0, 0.6], [2.0, 0.6]],
       [[-2.0, 0.0], [2.0, 0.0]]
     ]
+  },
+  stratton_chu_kottler_franz: {
+    label: 'Signals: 3D Stratton–Chu / Kottler–Franz (1.4e-16)',
+    paths: [
+      [[-1.8, -1.1], [1.8, -1.1], [1.8, 1.1], [-1.8, 1.1], [-1.8, -1.1]],
+      [[-1.2, 0.0], [1.2, 0.0]]
+    ]
+  },
+  drude_enz_ade_bateman: {
+    label: 'Signals: Drude/ENZ 2×2 CN–Bateman ADE',
+    paths: [
+      [[-2.0, -0.4], [-0.8, -0.4], [-0.4, 0.4], [0.4, -0.4], [0.8, 0.4], [2.0, 0.4]],
+      [[-2.0, 0.0], [2.0, 0.0]]
+    ]
+  },
+  chiral_rs_fplus: {
+    label: 'Signals: Chiral RS F_+ Fast Path (2×)',
+    paths: [
+      [[-1.8, 0.0], [-0.9, 0.9], [0.0, 0.0], [0.9, -0.9], [1.8, 0.0]],
+      [[-1.8, 0.0], [1.8, 0.0]]
+    ]
   }
 };
 const BLOCK_EDGE_GEOMETRY = new EdgesGeometry(new BoxGeometry(5.2, 0.86, 3.25));
