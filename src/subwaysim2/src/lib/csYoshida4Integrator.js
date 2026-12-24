@@ -54,13 +54,14 @@ export function borisRotateVelocity(v, omega, dt) {
   const sx = (2 * tx) / (1 + t2);
   const sy = (2 * ty) / (1 + t2);
   const sz = (2 * tz) / (1 + t2);
-  const vpx = v[0] + (v[1] * tz - v[2] * ty);
-  const vpy = v[1] + (v[2] * tx - v[0] * tz);
-  const vpz = v[2] + (v[0] * ty - v[1] * tx);
+  // Solve dv/dt = +omega x v (exact sign: t x v, s x vPrime).
+  const vpx = v[0] + (ty * v[2] - tz * v[1]);
+  const vpy = v[1] + (tz * v[0] - tx * v[2]);
+  const vpz = v[2] + (tx * v[1] - ty * v[0]);
   return [
-    v[0] + (vpy * sz - vpz * sy),
-    v[1] + (vpz * sx - vpx * sz),
-    v[2] + (vpx * sy - vpy * sx)
+    v[0] + (sy * vpz - sz * vpy),
+    v[1] + (sz * vpx - sx * vpz),
+    v[2] + (sx * vpy - sy * vpx)
   ];
 }
 

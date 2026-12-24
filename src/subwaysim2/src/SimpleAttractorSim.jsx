@@ -228,6 +228,7 @@ const MIXED_VELOCITY_SHADER = `
     vec4 positionData = texture2D(uPositionTex, uv);
     vec4 velocityData = texture2D(uVelocityTex, uv);
     vec3 force = vec3(0.0);
+    vec3 gyroOmega = vec3(0.0);
     vec3 particlePosition = positionData.xyz;
     vec3 particleVelocity = velocityData.xyz;
     float particleMass = uParticleGlobalMass * positionData.w;
@@ -250,12 +251,19 @@ const MIXED_VELOCITY_SHADER = `
           vec3 tangentDirection = normalize(cross(uAttractorRotationAxes[index], direction) + vec3(0.0001, 0.0, 0.0));
           force += tangentDirection * response.y * gravityScale * 0.12;
           if (uLenseThirringEnabled > 0.5 && uLenseThirringSpin > 0.0) {
-            vec3 aLT = lenseThirringAccel(-toAttractor, particleVelocity, GRAVITY_CONSTANT * attractorMagnitude, uAttractorRotationAxes[index], uLenseThirringSpin, uGravitySpeedOfLight);
-            force += aLT * particleMass;
+            // Exact Boris rotation preserves v . a_LT = 0 (no secular energy drift).
+            gyroOmega += lenseThirringBGrav(-toAttractor, GRAVITY_CONSTANT * attractorMagnitude, uAttractorRotationAxes[index], uLenseThirringSpin, uGravitySpeedOfLight);
           }
           if (uGeometricSwirlMode > 0.5 && uGeometricSwirlScale > 0.0) {
-            vec3 aGeom = geometricSwirlAccel(uGeometricSwirlMode, uGeometricSwirlScale, uPluckerVortexCore, -toAttractor, particleVelocity, uAttractorRotationAxes[index], sign(rotation + 0.0001));
-            force += aGeom * particleMass;
+            if (uGeometricSwirlMode < 1.5) {
+              vec3 sAxis = uAttractorRotationAxes[index];
+              float sLen = length(sAxis);
+              vec3 sHat = sLen > 0.00000001 ? sAxis / sLen : vec3(0.0, 1.0, 0.0);
+              gyroOmega += sHat * (uGeometricSwirlScale * sign(rotation + 0.0001) * 0.25);
+            } else {
+              vec3 aGeom = geometricSwirlAccel(uGeometricSwirlMode, uGeometricSwirlScale, uPluckerVortexCore, -toAttractor, particleVelocity, uAttractorRotationAxes[index], sign(rotation + 0.0001));
+              force += aGeom * particleMass;
+            }
           }
           ddfViscosity = max(ddfViscosity, response.z);
           if (uComparisonEnabled) {
@@ -332,11 +340,14 @@ const MIXED_VELOCITY_SHADER = `
       }
     }
 
-    particleVelocity += force * uDt;
+    // Single-pass Strang-split kick + exact Boris gyro rotation + forward Bateman damping.
+    vec3 halfKick = force * (0.5 * uDt);
+    particleVelocity += halfKick;
+    particleVelocity = borisRotate(particleVelocity, gyroOmega, uDt);
+    particleVelocity += halfKick;
     float speed = length(particleVelocity);
     if (speed > uMaxSpeed) particleVelocity = particleVelocity / speed * uMaxSpeed;
-    particleVelocity *= exp(-ddfViscosity * uDt);
-    particleVelocity *= (1.0 - uVelocityDamping);
+    particleVelocity *= exp(-(ddfViscosity * uDt + max(uVelocityDamping, 0.0)));
     gl_FragColor = vec4(particleVelocity, uComparisonEnabled ? modelDifference : clamp(blackHoleStress, 0.0, 1.0));
   }
 `;

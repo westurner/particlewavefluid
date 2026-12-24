@@ -31,6 +31,9 @@ test('borisRotateVelocity preserves kinetic energy to machine precision', () => 
   }
   const e1 = v[0] ** 2 + v[1] ** 2 + v[2] ** 2;
   assert.ok(Math.abs(e1 - e0) < 1e-12, `energy drift ${Math.abs(e1 - e0)}`);
+  // Verify exact rotation sign for dv/dt = +omega x v: (0,0,1) x (1,0,0) = (0,+1,0)
+  const vRot = borisRotateVelocity([1, 0, 0], [0, 0, 1], 0.1);
+  assert.ok(vRot[1] > 0.09 && vRot[0] < 1.0 && Math.abs(vRot[2]) < 1e-15);
 });
 
 test('stepCsYoshida4 achieves 4th-order convergence on a harmonic oscillator', () => {

@@ -90,20 +90,34 @@ export const SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL = `
     return vec4(-inverseSquare * (1.0 + geometryCorrection), tangent * (1.0 + geometryCorrection), 0.0, gaussianWeight * geometryWeight);
   }
 
-  // Exact weak-field 1.5PN Lense-Thirring gravitomagnetic frame-dragging acceleration:
-  // a_LT = (2 G / (c^2 r^3)) * (3 (J . rHat) rHat - J) x v, with J = a_* (G M^2 / c) sHat.
-  vec3 lenseThirringAccel(vec3 rVec, vec3 vVec, float gm, vec3 spinAxis, float kerrSpin, float cLight) {
+  // Weak-field 1.5PN Lense-Thirring gravitomagnetic field B_g = (2/(c^2 r^3))(3(J.rHat)rHat - J).
+  vec3 lenseThirringBGrav(vec3 rVec, float gm, vec3 spinAxis, float kerrSpin, float cLight) {
     float r = max(length(rVec), 0.05);
     vec3 rHat = rVec / r;
     float sLen = length(spinAxis);
     vec3 sHat = sLen > 0.00000001 ? spinAxis / sLen : vec3(0.0, 1.0, 0.0);
     float cSafe = max(cLight, 1.0);
     float aStar = clamp(kerrSpin, 0.0, 0.998);
-    float jMag = aStar * (gm * gm) / cSafe;
-    vec3 jVec = sHat * jMag;
+    vec3 jVec = sHat * (aStar * (gm * gm) / cSafe);
     float r3 = r * r * r;
-    vec3 bGrav = (2.0 / (cSafe * cSafe * r3)) * (3.0 * dot(jVec, rHat) * rHat - jVec);
-    return cross(bGrav, vVec);
+    return (2.0 / (cSafe * cSafe * r3)) * (3.0 * dot(jVec, rHat) * rHat - jVec);
+  }
+
+  // Exact weak-field 1.5PN Lense-Thirring gravitomagnetic frame-dragging acceleration:
+  // a_LT = B_g x v (work-free: v . a_LT = 0).
+  vec3 lenseThirringAccel(vec3 rVec, vec3 vVec, float gm, vec3 spinAxis, float kerrSpin, float cLight) {
+    return cross(lenseThirringBGrav(rVec, gm, spinAxis, kerrSpin, cLight), vVec);
+  }
+
+  // Exact energy-preserving Rodrigues/Boris rotation for dv/dt = omega x v.
+  // Preserves |v|^2 to floating-point precision in a single GPU pass.
+  vec3 borisRotate(vec3 v, vec3 omega, float dt) {
+    vec3 t = 0.5 * omega * dt;
+    float t2 = dot(t, t);
+    if (t2 <= 0.0) return v;
+    vec3 s = (2.0 * t) / (1.0 + t2);
+    vec3 vPrime = v + cross(t, v);
+    return v + cross(s, vPrime);
   }
 
   // Three-mode geometric swirl derived from Gr_C(2,4) Q_mu_nu = g^FS_mu_nu - (i/2) Omega^Berry_mu_nu
