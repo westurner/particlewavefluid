@@ -393,6 +393,28 @@ test('substepped velocity-Verlet keeps a Newtonian circular orbit energy-bounded
   assert.ok(Math.abs((finalInvariants.totalEnergy - initialInvariants.totalEnergy) / initialInvariants.totalEnergy) < 1e-5);
 });
 
+test('optional cs-yoshida4 integrator beats velocity-Verlet on a coarse eccentric orbit', () => {
+  const gravitationalConstant = 4 * Math.PI ** 2;
+  const e = 0.4;
+  const vPeri = Math.sqrt((gravitationalConstant * (1 + e)) / (1 - e));
+  const makeBodies = () => [
+    { position: [0, 0, 0], velocity: [0, 0, 0], mass: 1 },
+    { position: [1 - e, 0, 0], velocity: [0, vPeri, 0], mass: 1e-6 }
+  ];
+  const baseCfg = { mode: 'newtonian', gravitationalConstant, softening: 1e-9 };
+  const verletBodies = makeBodies();
+  const yoshidaBodies = makeBodies();
+  const stepMax = 1 / 50;
+  const rV = integrateNBodyVelocityVerlet(verletBodies, 1.0, { ...baseCfg, integrator: 'velocity-verlet' }, { fixedBodyIndices: new Set([0]), maximumStepYears: stepMax });
+  const rY = integrateNBodyVelocityVerlet(yoshidaBodies, 1.0, { ...baseCfg, integrator: 'cs-yoshida4' }, { fixedBodyIndices: new Set([0]), maximumStepYears: stepMax });
+  const verletErr = Math.hypot(verletBodies[1].position[0] - (1 - e), verletBodies[1].position[1]);
+  const yoshidaErr = Math.hypot(yoshidaBodies[1].position[0] - (1 - e), yoshidaBodies[1].position[1]);
+  assert.equal(rV.substeps, 50);
+  assert.equal(rY.substeps, 50);
+  assert.equal(rY.forceEvals, 150, '3 force evaluations per step (25% fewer than RK4)');
+  assert.ok(yoshidaErr * 20 < verletErr, `expected CS-Yoshida4 >20x better than Verlet (y=${yoshidaErr}, v=${verletErr})`);
+});
+
 test('the 1PN two-body orbit advances periapsis in the direction predicted by GR', () => {
   const gravitationalConstant = 4 * Math.PI ** 2;
   const semiMajorAxis = 0.4;

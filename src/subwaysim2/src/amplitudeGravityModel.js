@@ -2,6 +2,9 @@ import { calculateDdfMobility, calculateTensorGaussianWeight, evaluateGeneralRel
 import { DEFAULT_FIELD_MECHANICS, evaluateFieldModel, FIELD_MODEL_OPTIONS, sanitizeFieldMechanics } from './mechanicsModels.js';
 import { evaluateTurnerGravityFactor, TURNER_GRAVITY_MODEL_IDS, TURNER_GRAVITY_MODEL_OPTIONS } from './lib/signalsSimultrWasmAdapter.js';
 import { propagateKeplerianTwoBody } from './keplerianModel.js';
+import { INTEGRATOR_OPTIONS, integrateNBodyCsYoshida4 } from './lib/csYoshida4Integrator.js';
+
+export { INTEGRATOR_OPTIONS };
 
 export const AMPLITUDE_GRAVITY_MODES = [
   ...FIELD_MODEL_OPTIONS.slice(0, 2),
@@ -23,6 +26,7 @@ const DIFFERENCE_REFERENCE_IDS = new Set(DIFFERENCE_REFERENCE_OPTIONS.map(({ val
 
 export const DEFAULT_AMPLITUDE_GRAVITY = Object.freeze({
   mode: 'spin2-tree',
+  integrator: 'velocity-verlet',
   cellGaps: [0.8, 1.1, 0.9],
   fourthColumnWeight: 1,
   coupling: 0.35,
@@ -133,10 +137,13 @@ function amplitudeFieldMechanics(settings) {
   });
 }
 
+const INTEGRATOR_IDS = new Set(INTEGRATOR_OPTIONS.map(({ value }) => value));
+
 export function sanitizeAmplitudeGravity(value = {}) {
   const gaps = Array.isArray(value.cellGaps) ? value.cellGaps : DEFAULT_AMPLITUDE_GRAVITY.cellGaps;
   return {
     mode: MODE_IDS.has(value.mode) ? value.mode : DEFAULT_AMPLITUDE_GRAVITY.mode,
+    integrator: INTEGRATOR_IDS.has(value.integrator) ? value.integrator : DEFAULT_AMPLITUDE_GRAVITY.integrator,
     cellGaps: [0, 1, 2].map((index) => positive(gaps[index], DEFAULT_AMPLITUDE_GRAVITY.cellGaps[index])),
     fourthColumnWeight: positive(value.fourthColumnWeight, DEFAULT_AMPLITUDE_GRAVITY.fourthColumnWeight),
     coupling: clamp(finiteOr(value.coupling, DEFAULT_AMPLITUDE_GRAVITY.coupling), 0, 4),
@@ -604,6 +611,14 @@ export function integrateNBodyVelocityVerlet(bodies, elapsedYears, configuration
       substeps: 1,
       accelerations: evaluateNBodyAmplitudeGravity(bodies, configuration).accelerations
     };
+  }
+  if (settings.integrator === 'cs-yoshida4') {
+    return integrateNBodyCsYoshida4(
+      bodies,
+      elapsedYears,
+      (bs) => evaluateNBodyAmplitudeGravity(bs, configuration).accelerations,
+      { fixedBodyIndices, afterDrift, maximumStepYears }
+    );
   }
   const stepCount = Math.max(1, Math.ceil(Math.abs(elapsedYears) / positive(maximumStepYears, AMPLITUDE_GRAVITY_MAX_INTEGRATION_STEP_YEARS)));
   const step = elapsedYears / stepCount;
