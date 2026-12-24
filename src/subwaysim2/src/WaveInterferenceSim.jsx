@@ -19,6 +19,7 @@ import {
   DETECTOR_RANKING_MODEL_IDS,
   DETECTOR_RANKING_MODEL_LABELS,
   DETECTOR_RANKING_MODEL_OPTIONS,
+  attachRankingDiagnostics,
   evaluateDetectorModelSample
 } from './lib/detectorModelRanking.js';
 
@@ -644,7 +645,7 @@ function updateDetectorComparisonScores({ scoreResponses, waves, waveCount, inte
     ...summarizeModelDifference(referenceValues, candidateValues),
     referenceModel,
     candidateModel,
-    rankings: rankModelOutputs(modelValues, referenceModel)
+    rankings: attachRankingDiagnostics(rankModelOutputs(modelValues, referenceModel), modelValues, referenceModel)
   });
 }
 
@@ -2566,9 +2567,9 @@ function WavePanel({ waves, waveCount, interferenceModes, running, particleCount
           {detectorComparisonScores && <div className="wave-detector-score-table-wrap">
             <table className="wave-detector-ranking-table">
               <caption>Detector models ranked against {DETECTOR_MODEL_LABELS[detectorComparisonScores.referenceModel]} · lower is closer</caption>
-              <thead><tr><th>Rank</th><th>Model</th><th>Backend</th><th>Relative difference</th><th>RMS difference</th></tr></thead>
-              <tbody>{detectorComparisonScores.rankings.map(({ rank, model, scorePoints, rmsDifference }) => <tr key={model}>
-                <th>{rank}</th><td>{DETECTOR_MODEL_LABELS[model]}</td><td><code>{model.startsWith('signals-') || model.startsWith('turner-') ? '[JS]' : '[Legacy JS]'}</code></td><td>{scorePoints.toFixed(1)}%</td><td>{rmsDifference.toFixed(4)}</td>
+              <thead><tr><th>Rank</th><th>Model</th><th>Backend</th><th>Relative difference</th><th>RMS difference</th><th>Visibility V</th><th>Mean Δ%</th><th>Env Δ%</th><th>Win Δ%</th></tr></thead>
+              <tbody>{detectorComparisonScores.rankings.map(({ rank, model, scorePoints, rmsDifference, visibility, meanDeltaPct, envDeltaPct, windowAliasPct }) => <tr key={model}>
+                <th>{rank}</th><td>{DETECTOR_MODEL_LABELS[model]}</td><td><code>{model.startsWith('signals-') || model.startsWith('turner-') ? '[JS]' : '[Legacy JS]'}</code></td><td>{scorePoints.toFixed(1)}%</td><td>{rmsDifference.toFixed(4)}</td><td>{Number.isFinite(visibility) ? visibility.toFixed(3) : 'N/A'}</td><td>{Number.isFinite(meanDeltaPct) ? `${meanDeltaPct >= 0 ? '+' : ''}${meanDeltaPct.toFixed(1)}%` : 'N/A'}</td><td>{Number.isFinite(envDeltaPct) ? `${envDeltaPct >= 0 ? '+' : ''}${envDeltaPct.toFixed(1)}%` : 'N/A'}</td><td>{Number.isFinite(windowAliasPct) ? `${windowAliasPct >= 0 ? '+' : ''}${windowAliasPct.toFixed(1)}%` : 'N/A'}</td>
               </tr>)}</tbody>
             </table>
             <table className="wave-detector-score-table">

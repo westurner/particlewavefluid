@@ -19,7 +19,26 @@ test('Turner 3, 6, 18a, and 18b achieve exact superposition (E_rel = 0) against 
   assert.equal(byId['turner-6-plucker-igpe'].scorePoints, 0);
   assert.equal(byId['turner-18a-superposition'].scorePoints, 0);
   assert.ok(byId['turner-18b-superposition'].scorePoints < 1e-11, `18b=${byId['turner-18b-superposition'].scorePoints}`);
-  assert.ok(DETECTOR_RANKING_MODEL_IDS.length >= 12);
+  assert.equal(byId['signals-ddf'].scorePoints, 0);
+  assert.ok(DETECTOR_RANKING_MODEL_IDS.length >= 13);
+
+  // Non-zero DDF beta=0.6 => fringe visibility V = sqrt(1 - 0.36) = 0.8 on cosine term ONLY
+  // (conserves envelope mean intensity per Signals.DDF / Huygens.lean:1616).
+  const ddfRel = rankDetectorModelsSynthetic({ referenceModel: 'pilot-wave', ddfBeta: 0.6, grid: 256 });
+  const ddfRow = ddfRel.rankings.find((r) => r.model === 'signals-ddf');
+  const pwRow = ddfRel.rankings.find((r) => r.model === 'pilot-wave');
+  assert.ok(ddfRow.scorePoints > 5 && ddfRow.scorePoints < 20, `expected visibility-only diff (5-20%), got ${ddfRow.scorePoints}`);
+  // Envelope-normalized Michelson contrast reflects exact V = sqrt(1 - 0.6^2) = 0.8 while conserving mean intensity
+  assert.ok(ddfRow.visibility < pwRow.visibility, `expected DDF visibility < pilot-wave (${ddfRow.visibility} vs ${pwRow.visibility})`);
+  assert.ok(Math.abs(ddfRow.visibility - 0.8) < 0.005, `expected V ≈ 0.8, got ${ddfRow.visibility}`);
+  assert.ok(Math.abs(ddfRow.meanDeltaPct) < 2.0, `expected near-zero Mean Δ%, got ${ddfRow.meanDeltaPct}`);
+  // Exact additive split: Mean Δ% = Env Δ% (true DC/energy drift ≈ 0%) + Win Δ% (truncated-window aliasing)
+  assert.ok(Math.abs(ddfRow.envDeltaPct) < 0.05, `expected Env Δ% ≈ 0%, got ${ddfRow.envDeltaPct}`);
+  assert.ok(Math.abs(ddfRow.meanDeltaPct - (ddfRow.envDeltaPct + ddfRow.windowAliasPct)) < 1e-12);
+  // Signed symmetry: -beta produces identical visibility V = sqrt(1 - beta^2)
+  const ddfNeg = rankDetectorModelsSynthetic({ referenceModel: 'pilot-wave', ddfBeta: -0.6, grid: 256 });
+  const ddfNegRow = ddfNeg.rankings.find((r) => r.model === 'signals-ddf');
+  assert.ok(Math.abs(ddfRow.rmsDifference - ddfNegRow.rmsDifference) < 1e-15);
 });
 
 test('non-zero chiral phase slip breaks Turner 6/18a/18b away from E_rel = 0', () => {
@@ -44,7 +63,7 @@ test('CLI rank-detector-models outputs valid markdown and JSON rankings', () => 
   assert.equal(parsed.rankings.length, DETECTOR_RANKING_MODEL_IDS.length);
 
   const mdDirect = formatRankingMarkdown(parsed);
-  assert.match(mdDirect, /\| Rank \| Model \| Backend \| Relative difference \| RMS difference \|/);
+  assert.match(mdDirect, /\| Rank \| Model \| Backend \| Relative difference \| RMS difference \| Visibility V \| Mean Δ% \| Env Δ% \| Win Δ% \|/);
 });
 
 test('OAM double-slit mode preserves E_rel = 0 for Turner 3/6/18a/18b across non-zero Δℓ and shifts fringes', () => {

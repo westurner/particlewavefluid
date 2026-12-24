@@ -26,6 +26,7 @@ export const DETECTOR_RANKING_MODEL_OPTIONS = Object.freeze([
   { value: 'turner-6-plucker-igpe', label: 'Turner 6: Plücker Q_4 iGPE Superposition' },
   { value: 'turner-18a-superposition', label: 'Turner 18a: Nonlocal Twistor Superposition' },
   { value: 'turner-18b-superposition', label: 'Turner 18b: Custodial DDF Superposition' },
+  { value: 'signals-ddf', label: 'Signals: DDF' },
   { value: 'signals-plucker-3ch-qfim', label: 'Signals: 3-Ch Plücker–Madelung–QFIM (4 g^FS)' },
   { value: 'signals-dual-schubert-6ch', label: 'Signals: 6-Ch Dual-Schubert Gr(2,4)×Gr(2,4)^∨' },
   { value: 'signals-lax-b2-b3', label: 'Signals: Baker–Akhiezer Lax Pair (B2/B3)' },
@@ -41,6 +42,7 @@ export const DETECTOR_RANKING_MODEL_LABELS = Object.freeze({
   'turner-6-plucker-igpe': 'Turner 6: Plücker Q_4 iGPE',
   'turner-18a-superposition': 'Turner 18a: Nonlocal Twistor',
   'turner-18b-superposition': 'Turner 18b: Custodial DDF',
+  'signals-ddf': 'Signals: DDF',
   'signals-plucker-3ch-qfim': 'Signals: 3-Ch Plücker–QFIM',
   'signals-dual-schubert-6ch': 'Signals: 6-Ch Dual-Schubert',
   'signals-lax-b2-b3': 'Signals: BA Lax (B2/B3)',
@@ -62,12 +64,22 @@ export function evaluateDetectorModelSample({
   classicalValue,
   pilotWaveValue,
   wignerValue,
+  envelopeValue = null,
+  fringeCos = 1,
   phaseSlip = 0,
   alphaQg = 0,
   kappaIr = 0,
-  custodialG = 3e-15
+  custodialG = 3e-15,
+  ddfBeta = 0
 }) {
   const slipPenalty = Math.sin(0.5 * phaseSlip) ** 2;
+  // Exact Signals.DDF.MovingSheath reciprocal jamming factor: visibility V = gamma_phi^-1 = sqrt(1 - beta^2).
+  // Strictly symmetric in beta (|beta| < 1); damped strictly on the interference cosine term per Huygens.lean:1616.
+  const clampedAbsBeta = Math.min(0.99, Math.abs(Number(ddfBeta) || 0));
+  const ddfVisibility = Math.sqrt(1 - clampedAbsBeta * clampedAbsBeta);
+  const ddfValue = envelopeValue !== null
+    ? envelopeValue * (0.5 + 0.5 * ddfVisibility * fringeCos)
+    : pilotWaveValue * (0.5 + 0.5 * ddfVisibility);
   const uvIrFactor =
     ((1 + DONOGHUE_ONE_LOOP_COEFF * Math.max(0, alphaQg)) / (1 + Math.max(0, alphaQg) ** 2))
     * (1 + Math.max(0, kappaIr))
@@ -83,6 +95,7 @@ export function evaluateDetectorModelSample({
     'turner-6-plucker-igpe': pluckerIgpe,
     'turner-18a-superposition': pluckerIgpe * uvIrFactor,
     'turner-18b-superposition': pluckerIgpe * uvIrFactor * (1 + Math.abs(custodialG)),
+    'signals-ddf': ddfValue,
     'signals-plucker-3ch-qfim': 0.5 * (classicalValue + pilotWaveValue) * (1 + 0.15 * qfimWeight),
     'signals-dual-schubert-6ch': 0.5 * (classicalValue + pilotWaveValue) + 0.08 * Math.abs(classicalValue - pilotWaveValue),
     'signals-lax-b2-b3': pilotWaveValue * (1 - 0.05 * Math.tanh(Math.abs(pilotWaveValue))),
@@ -95,6 +108,62 @@ export function evaluateDetectorModelSample({
  * Evaluate and rank all detector models over a synthetic double-slit grid
  * (used by the CLI when running headless outside Three.js).
  */
+/**
+ * Attach orthogonal diagnostic columns to ranked rows without altering sort order:
+ *   - `visibility`: Michelson contrast `(max - min) / (|max| + |min|)` (envelope-normalized
+ *     when `envelopeValues` is supplied, recovering exact `V = sqrt(1 - beta^2)` for DDF).
+ *   - `meanDeltaPct`: total relative mean drift `100 * (mean_cand - mean_ref) / |mean_ref|`.
+ *   - `windowAliasPct`: finite-window fringe-leakage contribution from `(V_cand - V_ref)`
+ *     on the truncated `[-3, 3]` grid (`100 * (V_cand - V_ref) * mean(0.5 * env * cos(2α)) / |mean_ref|`).
+ *   - `envDeltaPct`: true DC/energy drift `meanDeltaPct - windowAliasPct` (`0.0%` for DDF visibility damping).
+ */
+export function attachRankingDiagnostics(
+  rankings,
+  modelValues,
+  referenceModel,
+  envelopeValues = null,
+  fringeCosValues = null
+) {
+  const meanOf = (arr) => (arr.length > 0 ? arr.reduce((s, v) => s + v, 0) / arr.length : 0);
+  const refVals = modelValues[referenceModel] ?? [];
+  const refMean = meanOf(refVals);
+  const denomMean = Math.abs(refMean) > 1e-12 ? Math.abs(refMean) : 1;
+  const computeVisibility = (vals) => {
+    let minV = Infinity;
+    let maxV = -Infinity;
+    for (let i = 0; i < vals.length; i += 1) {
+      let sample = vals[i];
+      if (envelopeValues) {
+        const env = envelopeValues[i];
+        if (!(env > 1e-6)) continue;
+        sample = vals[i] / env;
+      }
+      if (sample < minV) minV = sample;
+      if (sample > maxV) maxV = sample;
+    }
+    const visDenom = Math.abs(maxV) + Math.abs(minV);
+    return Number.isFinite(minV) && Number.isFinite(maxV) && visDenom > 1e-12
+      ? Math.min(1, Math.max(0, (maxV - minV) / visDenom))
+      : 0;
+  };
+  const refVisibility = computeVisibility(refVals);
+  const windowCosMean = envelopeValues && fringeCosValues && envelopeValues.length === fringeCosValues.length
+    ? meanOf(envelopeValues.map((env, i) => 0.5 * env * fringeCosValues[i]))
+    : 0;
+
+  return rankings.map((row) => {
+    const vals = modelValues[row.model] ?? [];
+    const candMean = meanOf(vals);
+    const meanDeltaPct = Math.abs(refMean) > 1e-12 ? ((candMean - refMean) / denomMean) * 100 : 0;
+    const visibility = computeVisibility(vals);
+    const windowAliasPct = envelopeValues && fringeCosValues && Math.abs(refMean) > 1e-12
+      ? (((visibility - refVisibility) * windowCosMean) / denomMean) * 100
+      : 0;
+    const envDeltaPct = meanDeltaPct - windowAliasPct;
+    return { ...row, visibility, meanDeltaPct, windowAliasPct, envDeltaPct };
+  });
+}
+
 export function rankDetectorModelsSynthetic({
   referenceModel = 'pilot-wave',
   candidateModel = 'turner-18a-superposition',
@@ -103,6 +172,7 @@ export function rankDetectorModelsSynthetic({
   alphaQg = 0,
   kappaIr = 0,
   custodialG = 3e-15,
+  ddfBeta = 0,
   oamDeltaL = 0,
   oamPhi = 0,
   slitSeparation = 2.0,
@@ -111,6 +181,8 @@ export function rankDetectorModelsSynthetic({
   screenDistance = 6.0
 } = {}) {
   const modelValues = Object.fromEntries(DETECTOR_RANKING_MODEL_IDS.map((m) => [m, []]));
+  const envelopeValues = [];
+  const fringeCosValues = [];
   const k = (2 * Math.PI) / wavelength;
   const oamCharge = Math.trunc(Number(oamDeltaL) || 0);
   const oamAzimuth = Number(oamPhi) || 0;
@@ -124,17 +196,24 @@ export function rankDetectorModelsSynthetic({
     // OAM doughnut radial core suppression when Δℓ ≠ 0 (matches Laguerre-Gaussian r^{|Δℓ|}).
     const rNorm = Math.abs(y) / 1.5;
     const oamEnvelope = oamCharge === 0 ? 1 : Math.min(1, rNorm ** Math.min(Math.abs(oamCharge), 2));
+    const fringeCos = Math.cos(2 * alpha);
+    const envelopeValue = 0.14 * oamEnvelope * sinc * sinc;
+    envelopeValues.push(envelopeValue);
+    fringeCosValues.push(fringeCos);
     const classicalValue = 0.18 * oamEnvelope * sinc * sinc * Math.cos(alpha) ** 2;
-    const pilotWaveValue = 0.14 * oamEnvelope * sinc * sinc * (0.5 + 0.5 * Math.cos(2 * alpha));
-    const wignerValue = 0.12 * oamEnvelope * sinc * sinc * Math.cos(2 * alpha) * Math.exp(-0.08 * y * y);
+    const pilotWaveValue = envelopeValue * (0.5 + 0.5 * fringeCos);
+    const wignerValue = 0.12 * oamEnvelope * sinc * sinc * fringeCos * Math.exp(-0.08 * y * y);
     const sample = evaluateDetectorModelSample({
       classicalValue,
       pilotWaveValue,
       wignerValue,
+      envelopeValue,
+      fringeCos,
       phaseSlip,
       alphaQg,
       kappaIr,
-      custodialG
+      custodialG,
+      ddfBeta
     });
     for (const id of DETECTOR_RANKING_MODEL_IDS) {
       modelValues[id].push(sample[id]);
@@ -146,22 +225,24 @@ export function rankDetectorModelsSynthetic({
     ...summarizeModelDifference(modelValues[ref], modelValues[cand]),
     referenceModel: ref,
     candidateModel: cand,
-    rankings: rankModelOutputs(modelValues, ref)
+    rankings: attachRankingDiagnostics(rankModelOutputs(modelValues, ref), modelValues, ref, envelopeValues, fringeCosValues)
   };
 }
 
 export function formatRankingMarkdown(report, backendSuffix = () => '[JS]') {
   const refLabel = DETECTOR_RANKING_MODEL_LABELS[report.referenceModel] ?? report.referenceModel;
+  const fmtPct = (v) => (Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${v.toFixed(1)}%` : 'N/A');
   const lines = [
     `Detector models ranked against ${refLabel} · lower is closer`,
     '',
-    '| Rank | Model | Backend | Relative difference | RMS difference |',
-    '| ---: | :--- | :--- | ---: | ---: |'
+    '| Rank | Model | Backend | Relative difference | RMS difference | Visibility V | Mean Δ% | Env Δ% | Win Δ% |',
+    '| ---: | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |'
   ];
   for (const row of report.rankings) {
     const label = DETECTOR_RANKING_MODEL_LABELS[row.model] ?? row.model;
+    const vis = Number.isFinite(row.visibility) ? row.visibility.toFixed(3) : 'N/A';
     lines.push(
-      `| ${row.rank} | ${label} | \`${backendSuffix(row.model)}\` | ${row.scorePoints.toFixed(1)}% | ${row.rmsDifference.toFixed(4)} |`
+      `| ${row.rank} | ${label} | \`${backendSuffix(row.model)}\` | ${row.scorePoints.toFixed(1)}% | ${row.rmsDifference.toFixed(4)} | ${vis} | ${fmtPct(row.meanDeltaPct)} | ${fmtPct(row.envDeltaPct)} | ${fmtPct(row.windowAliasPct)} |`
     );
   }
   return lines.join('\n');
