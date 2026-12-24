@@ -15,6 +15,7 @@ const ThermalLoopSim = lazy(() => import('./ThermalLoopSim.jsx'));
 const PhaseSignalSim = lazy(() => import('./PhaseSignalSim.jsx'));
 const OamSolitonSim = lazy(() => import('./OamSolitonSim.jsx'));
 const QuantumCircuitSim = lazy(() => import('./QuantumCircuitSim.jsx'));
+const SolitonBusCircuitSim = lazy(() => import('./SolitonBusCircuitSim.jsx'));
 const TwistorSpinorTrainer = lazy(() => import('./TwistorSpinorTrainer.jsx'));
 const FrcFusionSim = lazy(() => import('./FrcFusionSim.jsx'));
 const SubwaySim = lazy(() => import('./SubwaySim.jsx').then(({ SubwaySim: component }) => ({ default: component })));
@@ -194,6 +195,15 @@ const SIMULATION_MODES = [
     description: 'Construct one null twistor from a spacetime point and spinor, then inspect its expression, tensor, projective, and 3D forms.',
     detail: 'INCIDENCE / SPINORS / AMPLITUDE GEOMETRY',
     accent: 'orange'
+  },
+  {
+    id: 'solitonbuscircuitsim',
+    index: '20',
+    name: 'solitonbuscircuitsim',
+    label: 'Soliton bus + circuit workbench',
+    description: 'Interactive 7-stage Soliton Bus (QNIC, CORDIC, CROW, Semi-Dirac Tautochrone, CO₂-XPM, LHAT+LIF), RTD-NDR MNA, OAM fork holography, and Stratton–Chu with HUD and point tooltips.',
+    detail: 'SOLITON BUS / MNA / OAM / OSID',
+    accent: 'teal'
   }
 ];
 
@@ -235,6 +245,7 @@ function SimulationLoader() {
   if (selectedSimulation === 'spacetieaccelerator') simulation = <SpaceTieAcceleratorSim onBack={onBack} />;
   if (selectedSimulation === 'halbachlinearmotor') simulation = <HalbachLinearMotorSim onBack={onBack} />;
   if (selectedSimulation === 'quantumcircuitsim') simulation = <QuantumCircuitSim onBack={onBack} />;
+  if (selectedSimulation === 'solitonbuscircuitsim') simulation = <SolitonBusCircuitSim onBack={onBack} />;
   if (selectedSimulation === 'twistorspinortrainer') simulation = <TwistorSpinorTrainer onBack={onBack} />;
   if (simulation) return <ParameterDescriptionsProvider simulationId={selectedSimulation}><SignalsSimulatorProvider simulatorId={selectedSimulation}><Suspense fallback={<LoadingScreen />}>{simulation}</Suspense></SignalsSimulatorProvider></ParameterDescriptionsProvider>;
 

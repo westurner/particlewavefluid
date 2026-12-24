@@ -1,0 +1,280 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { TelemetryHud } from './lib/TelemetryHud.jsx';
+import {
+  buildCircuitMnaNodes,
+  buildStrattonChuLadderPoints,
+  DEFAULT_SOLITON_BUS_PARAMS,
+  evalOamAndNoisyOsidViaWasm,
+  findNearestPoint,
+  simulateSolitonBusViaWasm,
+  SOLITON_BUS_PRESETS,
+  WORKBENCH_MODES
+} from './solitonBusCircuitModel.js';
+
+const PARAM_SLIDERS = [
+  { key: 'crow_ng', label: 'CROW group index n_g', min: 1.5, max: 600, step: 1.5 },
+  { key: 'oam_charge', label: 'OAM charge ℓ', min: -4, max: 4, step: 1 },
+  { key: 'chi3_mult', label: 'CO₂-carbonate χ⁽³⁾ boost', min: 1, max: 10, step: 0.5 },
+  { key: 'pwm_duty', label: '4K PWM duty cycle', min: 0.1, max: 1.0, step: 0.025 },
+  { key: 'lhat_bragg_layers', label: 'LHAT Bragg layers', min: 30, max: 480, step: 30 },
+  { key: 'opa_gain', label: 'SHG-OPA gain', min: 1, max: 32, step: 1 },
+  { key: 'eod_gain', label: 'Superabsorption EOD gain', min: 1, max: 32, step: 1 },
+  { key: 'v_supply', label: 'V_supply (V)', min: 0.4, max: 3.3, step: 0.1 },
+  { key: 'r_series', label: 'R_series (Ω)', min: 1, max: 100, step: 1 },
+  { key: 'i_pulse', label: 'I_pulse (SA / LIF)', min: 0.05, max: 2.5, step: 0.05 },
+  { key: 'noise_sigma', label: 'Detector noise σ (OSID)', min: 0.0, max: 0.08, step: 0.005 },
+  { key: 'tautochrone_omega_trad_s', label: 'Tautochrone ω (Trad/s)', min: 1.0, max: 10.0, step: 0.1 }
+];
+
+export default function SolitonBusCircuitSim({ onBack }) {
+  const [mode, setMode] = useState('soliton-bus');
+  const [params, setParams] = useState({ ...DEFAULT_SOLITON_BUS_PARAMS });
+  const [wasmMod, setWasmMod] = useState(null);
+  const [wasmStatus, setWasmStatus] = useState('loading');
+  const [hovered, setHovered] = useState(null);
+  const [pinnedId, setPinnedId] = useState('tautochrone');
+  const [running, setRunning] = useState(true);
+  const canvasRef = useRef(null);
+  const timeRef = useRef(0);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const base = import.meta.env.BASE_URL || '/';
+        const mod = await import(/* @vite-ignore */ `${base}wasm/signals-simultr/signals_simultr.js`);
+        if (typeof mod.default === 'function') await mod.default();
+        if (active) { setWasmMod(mod); setWasmStatus('wasm'); }
+      } catch {
+        if (active) setWasmStatus('fallback');
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  const snapshot = useMemo(() => simulateSolitonBusViaWasm(wasmMod, params), [wasmMod, params]);
+  const oamAudit = useMemo(() => evalOamAndNoisyOsidViaWasm(wasmMod), [wasmMod]);
+
+  const points = useMemo(() => {
+    if (mode === 'circuit-mna') return buildCircuitMnaNodes(snapshot);
+    if (mode === 'stratton-chu') return buildStrattonChuLadderPoints();
+    return snapshot.nodes;
+  }, [mode, snapshot]);
+
+  const pinnedNode = points.find((n) => n.id === pinnedId) || points[0] || null;
+  const h = snapshot.hud;
+
+  const hudItems = useMemo(() => [
+    { id: 'crow', label: 'CROW Length', value: `${h.crow_length_mm.toFixed(1)} mm (${h.crow_compression_x.toFixed(0)}×)`, tone: 'ok' },
+    { id: 'cryo', label: '4K PWM Power', value: `${h.cryo_pwm_power_mw.toFixed(1)} mW`, tone: h.cryo_within_budget ? 'ok' : 'warn' },
+    { id: 'lhat', label: 'LHAT Net Gain', value: `${h.lhat_net_readout_gain.toFixed(2)}×`, tone: h.lhat_net_readout_gain >= 0.999 ? 'ok' : 'warn' },
+    { id: 'qfim', label: 'OAM QFIM 4ℓ²', value: `${h.oam_qfim_4l2.toFixed(0)} (ℓ=${snapshot.params.oam_charge})`, tone: h.oam_qfim_4l2 > 0 ? 'ok' : 'warn' },
+    { id: 'taut', label: 'T_arr (Taut)', value: `${h.tautochrone_t_arr_ps.toFixed(3)} ps` },
+    { id: 'osid', label: 'OSID TIE / iGPE', value: `${oamAudit.noisy_tie_osid_gain.toFixed(1)}× / ${oamAudit.noisy_igpe_osid_gain.toFixed(1)}×`, tone: 'ok' },
+    { id: 'rtd', label: 'RTD V₂ / LIF', value: `${h.rtd_v_node2_v.toFixed(3)} V · ${h.lif_fired ? 'SPIKE' : 'INT'}` }
+  ], [h, snapshot.params.oam_charge, oamAudit]);
+
+  useEffect(() => {
+    let rafId = 0;
+    const draw = () => {
+      if (running) timeRef.current += 0.016;
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        const cw = Math.max(1, Math.round(rect.width * dpr));
+        const ch = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const W = rect.width;
+        const H = rect.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.strokeStyle = 'rgba(56,189,248,0.08)';
+        ctx.lineWidth = 1;
+        for (let x = 0; x < W; x += 36) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+        for (let y = 0; y < H; y += 36) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+        if (mode === 'oam-phase') {
+          const l = snapshot.params.oam_charge;
+          const size = Math.min(W, H) * 0.68;
+          const ox = (W - size) / 2;
+          const oy = (H - size) / 2;
+          const res = 68;
+          const cell = size / res;
+          for (let iy = 0; iy < res; iy += 1) {
+            const y = -3 + (6 * iy) / res;
+            for (let ix = 0; ix < res; ix += 1) {
+              const x = -3 + (6 * ix) / res;
+              const r = Math.hypot(x, y);
+              const th = Math.atan2(y, x);
+              const amp = (r ** Math.abs(l)) * Math.exp(-r * r * 0.7);
+              const I = amp * amp + 1 + 2 * amp * Math.cos(l * th - 9 * x - timeRef.current * 0.8);
+              const g = Math.max(0, Math.min(255, Math.round(I * 92)));
+              ctx.fillStyle = `rgb(${Math.round(g * 0.32)}, ${Math.round(g * 0.85)}, ${g})`;
+              ctx.fillRect(ox + ix * cell, oy + iy * cell, cell + 0.6, cell + 0.6);
+            }
+          }
+          ctx.strokeStyle = 'rgba(56,189,248,0.7)';
+          ctx.strokeRect(ox, oy, size, size);
+          ctx.fillStyle = '#e2e8f0';
+          ctx.font = '600 12px system-ui';
+          ctx.fillText(`Single-Frame Off-Axis Fork Hologram (ℓ=${l}, QFIM=${4 * l * l})`, ox, Math.max(16, oy - 10));
+        } else {
+          if (mode === 'soliton-bus') {
+            const byId = Object.fromEntries(points.map((n) => [n.id, n]));
+            for (const lk of snapshot.links) {
+              const a = byId[lk.from];
+              const b = byId[lk.to];
+              if (!a || !b) continue;
+              const ax = a.x_norm * W; const ay = a.y_norm * H;
+              const bx = b.x_norm * W; const by = b.y_norm * H;
+              ctx.strokeStyle = lk.active ? 'rgba(56,189,248,0.68)' : 'rgba(148,163,184,0.28)';
+              ctx.lineWidth = lk.active ? 2.5 : 1.5;
+              ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+              if (lk.active) {
+                const u = (timeRef.current * 0.45 + (a.stage_index || 0) * 0.17) % 1;
+                const px = ax + (bx - ax) * u; const py = ay + (by - ay) * u;
+                const grad = ctx.createRadialGradient(px, py, 1, px, py, 11);
+                grad.addColorStop(0, 'rgba(52,211,153,0.95)');
+                grad.addColorStop(1, 'rgba(52,211,153,0)');
+                ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(px, py, 11, 0, Math.PI * 2); ctx.fill();
+              }
+              ctx.fillStyle = '#94a3b8'; ctx.font = '10px system-ui';
+              ctx.fillText(lk.label, (ax + bx) / 2 - 14, (ay + by) / 2 - 8);
+            }
+          } else {
+            ctx.strokeStyle = 'rgba(56,189,248,0.58)'; ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            points.forEach((n, i) => {
+              const x = n.x_norm * W; const y = n.y_norm * H;
+              if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+          }
+
+          for (const n of points) {
+            const x = n.x_norm * W; const y = n.y_norm * H;
+            const isPinned = n.id === pinnedId;
+            const isHover = hovered && hovered.node.id === n.id;
+            const r = isHover ? 20 : isPinned ? 18 : 14;
+            const color = n.epistemic_status === 'pending-hardware' ? '#fbbf24' : '#34d399';
+            if (isPinned || isHover) {
+              ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+              ctx.beginPath(); ctx.arc(x, y, r + 6, 0, Math.PI * 2); ctx.stroke();
+            }
+            ctx.fillStyle = '#0f172a'; ctx.strokeStyle = color; ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#e2e8f0'; ctx.font = '600 11px system-ui'; ctx.textAlign = 'center';
+            ctx.fillText(n.short_label, x, y + r + 15);
+            ctx.fillStyle = color; ctx.font = '10px system-ui';
+            ctx.fillText((n.tap_metric || '').slice(0, 20), x, y - r - 8);
+            ctx.textAlign = 'start';
+          }
+        }
+      }
+      rafId = requestAnimationFrame(draw);
+    };
+    rafId = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(rafId);
+  }, [mode, points, snapshot, pinnedId, hovered, running]);
+
+  const handleMouseMove = (event) => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect || mode === 'oam-phase') { setHovered(null); return; }
+    const mx = event.clientX - rect.left;
+    const my = event.clientY - rect.top;
+    const hit = findNearestPoint(points, mx, my, rect.width, rect.height, 30);
+    setHovered(hit ? { ...hit, width: rect.width } : null);
+  };
+
+  return (
+    <main style={{ minHeight: '100vh', background: '#070d19', color: '#e2e8f0', display: 'flex', flexDirection: 'column', fontFamily: 'Inter, system-ui, sans-serif' }}>
+      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.65rem 1rem', background: '#0f172a', borderBottom: '1px solid #263552', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          {onBack && <button type="button" onClick={onBack} style={{ background: '#162238', color: '#e2e8f0', border: '1px solid #263552', borderRadius: 6, padding: '0.32rem 0.65rem', cursor: 'pointer' }}>← Back</button>}
+          <strong>Soliton Bus & Hybrid Circuit Simulator</strong>
+          <span style={{ fontSize: '0.74rem', padding: '0.18rem 0.55rem', borderRadius: 999, background: '#162238', border: '1px solid #263552', color: wasmStatus === 'wasm' ? '#34d399' : '#fbbf24' }}>
+            {wasmStatus === 'wasm' ? `LIVE WASM (${snapshot.backend})` : wasmStatus === 'loading' ? 'Loading WASM…' : 'JS Fallback'}
+          </span>
+        </div>
+        <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+          {WORKBENCH_MODES.map((m) => (
+            <button key={m.id} type="button" onClick={() => setMode(m.id)} style={{ background: mode === m.id ? 'rgba(56,189,248,0.18)' : 'transparent', color: mode === m.id ? '#38bdf8' : '#94a3b8', border: `1px solid ${mode === m.id ? '#38bdf8' : '#263552'}`, borderRadius: 6, padding: '0.3rem 0.65rem', cursor: 'pointer', fontSize: '0.78rem' }}>
+              {m.label}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <TelemetryHud label="Soliton Bus and Circuit HUD" items={hudItems} className="soliton-bus-hud" />
+
+      <section style={{ flex: 1, display: 'grid', gridTemplateColumns: '275px 1fr 295px', minHeight: 520 }}>
+        <aside style={{ background: '#0f172a', borderRight: '1px solid #263552', padding: '0.75rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+          <label style={{ fontSize: '0.72rem', textTransform: 'uppercase', color: '#94a3b8' }}>Preset
+            <select onChange={(e) => { const pr = SOLITON_BUS_PRESETS.find((x) => x.id === e.target.value); if (pr) setParams({ ...pr.params }); }} style={{ width: '100%', marginTop: 4, background: '#162238', color: '#e2e8f0', border: '1px solid #263552', borderRadius: 6, padding: '0.35rem' }}>
+              {SOLITON_BUS_PRESETS.map((pr) => <option key={pr.id} value={pr.id}>{pr.label}</option>)}
+            </select>
+          </label>
+          {PARAM_SLIDERS.map((s) => (
+            <label key={s.key} style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: '0.75rem' }}>
+              <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>{s.label}</span><strong style={{ color: '#38bdf8' }}>{params[s.key]}</strong>
+              </span>
+              <input type="range" min={s.min} max={s.max} step={s.step} value={params[s.key]} onChange={(e) => setParams((prev) => ({ ...prev, [s.key]: Number(e.target.value) }))} style={{ width: '100%', accentColor: '#38bdf8' }} />
+            </label>
+          ))}
+          <button type="button" onClick={() => setRunning((r) => !r)} style={{ background: '#162238', color: '#e2e8f0', border: '1px solid #263552', borderRadius: 6, padding: '0.4rem', cursor: 'pointer' }}>
+            {running ? 'Pause Pulses' : 'Resume Pulses'}
+          </button>
+          {snapshot.warnings.map((w) => (
+            <div key={w} style={{ background: 'rgba(251,113,133,0.12)', border: '1px solid rgba(251,113,133,0.45)', color: '#fecdd3', borderRadius: 6, padding: '0.45rem', fontSize: '0.72rem' }}>{w}</div>
+          ))}
+        </aside>
+
+        <div style={{ position: 'relative', background: 'radial-gradient(circle at 50% 45%, #11203d 0%, #070d19 72%)' }}>
+          <canvas ref={canvasRef} onMouseMove={handleMouseMove} onMouseLeave={() => setHovered(null)} onClick={() => { if (hovered) setPinnedId(hovered.node.id); }} style={{ width: '100%', height: '100%', minHeight: 500, display: 'block', cursor: 'crosshair' }} />
+          {hovered && (
+            <div role="tooltip" style={{ position: 'absolute', pointerEvents: 'none', left: Math.min((hovered.width || 600) - 255, hovered.x + 14), top: Math.max(8, hovered.y - 12), background: 'rgba(15,23,42,0.96)', border: '1px solid #38bdf8', borderRadius: 8, padding: '0.55rem 0.7rem', fontSize: '0.74rem', maxWidth: 250, boxShadow: '0 10px 30px rgba(0,0,0,0.5)' }}>
+              <div style={{ fontWeight: 700, color: '#38bdf8', marginBottom: 4 }}>{hovered.node.label}</div>
+              <div>I / Φ: <b>{hovered.node.intensity.toFixed(3)} / {hovered.node.phase_rad.toFixed(2)} rad</b></div>
+              <div>V / P: <b>{hovered.node.voltage_v.toFixed(3)} V / {hovered.node.power_mw.toFixed(1)} mW</b></div>
+              <div>ℓ / QFIM: <b>{hovered.node.oam_charge} / {hovered.node.qfim.toFixed(0)}</b></div>
+              <div>Tap: <b>{hovered.node.measurement_tap}</b></div>
+            </div>
+          )}
+        </div>
+
+        <aside style={{ background: '#0f172a', borderLeft: '1px solid #263552', padding: '0.75rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+          <h3 style={{ margin: 0, fontSize: '0.74rem', textTransform: 'uppercase', color: '#94a3b8' }}>Pinned Point Inspector</h3>
+          {pinnedNode && (
+            <div style={{ background: '#162238', border: '1px solid #263552', borderRadius: 8, padding: '0.65rem', fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <strong style={{ color: '#38bdf8' }}>{pinnedNode.label}</strong>
+              <span style={{ alignSelf: 'flex-start', padding: '2px 8px', borderRadius: 999, fontSize: '0.66rem', background: pinnedNode.epistemic_status === 'pending-hardware' ? 'rgba(251,191,36,0.16)' : 'rgba(52,211,153,0.16)', color: pinnedNode.epistemic_status === 'pending-hardware' ? '#fbbf24' : '#34d399' }}>
+                {pinnedNode.epistemic_status}
+              </span>
+              <div>Intensity I: <b>{pinnedNode.intensity.toFixed(4)}</b></div>
+              <div>Phase Φ: <b>{pinnedNode.phase_rad.toFixed(4)} rad</b></div>
+              <div>Chirp ∂ₓΦ: <b>{pinnedNode.chirp_rad_per_x.toFixed(3)}</b></div>
+              <div>Group index n_g: <b>{pinnedNode.group_index.toFixed(2)}</b></div>
+              <div>Voltage / Power: <b>{pinnedNode.voltage_v.toFixed(4)} V / {pinnedNode.power_mw.toFixed(2)} mW</b></div>
+              <div>OAM ℓ / QFIM: <b>{pinnedNode.oam_charge} / {pinnedNode.qfim.toFixed(0)}</b></div>
+              <div>Loss: <b>{pinnedNode.loss_db.toFixed(2)} dB</b></div>
+              <div>Tap: <b>{pinnedNode.measurement_tap}</b></div>
+              <div>Metric: <b style={{ color: '#34d399' }}>{pinnedNode.tap_metric}</b></div>
+              <p style={{ margin: '4px 0 0', color: '#94a3b8', lineHeight: 1.35 }}>{pinnedNode.detail}</p>
+            </div>
+          )}
+          <h3 style={{ margin: '0.25rem 0 0', fontSize: '0.74rem', textTransform: 'uppercase', color: '#94a3b8' }}>Measurement Taps (M0–M8)</h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.71rem' }}>
+            {snapshot.measurement_taps.map((t) => (
+              <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 6, padding: '0.22rem 0.4rem', background: '#162238', border: '1px solid #263552', borderRadius: 5 }}>
+                <b>{t.id}</b><span style={{ color: '#94a3b8', flex: 1 }}>{t.method}</span><span style={{ color: '#34d399' }}>{t.reference_metric}</span>
+              </div>
+            ))}
+          </div>
+        </aside>
+      </section>
+    </main>
+  );
+}
