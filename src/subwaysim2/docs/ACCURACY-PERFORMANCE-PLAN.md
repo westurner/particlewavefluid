@@ -35,7 +35,46 @@ Wrap the existing pure-Rust solvers directly (zero reimplementation in JS):
 
 ---
 
-## 2. Time Integrators & Stability (Accuracy + CFL Escape)
+## 2. Authoritative Lean 4 N-Soliton Implementations (`Signals.SatoGrassmannian` & `Signals.SolitonBus`)
+
+Replace ad-hoc JS wave/soliton approximations in `OamSolitonSim`, `QuantumFluidSim`, `WaveInterferenceSim`, `SubwaySim`, and `QuantumCircuitSim` with our two machine-checked N-soliton families (zero `sorry` in Lean 4, compiled Rust/WASM cores):
+
+### 2A. Integrable Continuum N-Soliton Solvers (`Signals.SatoGrassmannian`, `sato_grassmannian.rs`)
+
+11 Lean 4 modules (`Base`, `RieszSchauder`, `CircleL2`, `Gr24Truncation`, `KPFlow`, `HirotaKP`, `KP2Nonlinear`, `PDESolver`, `LaxPair`, `AKNS`, `SchubertQFIM`), `8/8` Rust unit tests, `9/9` `pytest`, and `17` exact SymPy proofs:
+
+| Solver / Module | Exact Verified Capabilities & Check Figures | Target `particlewavefluid` Sim(s) |
+| :--- | :--- | :--- |
+| **`PlabicGr24Solver` & `PlabicGrKNSolver`** (`sato_grassmannian.rs`) | Overflow-proof Boltzmann log-sum-exp cumulants (up to 6th order; finite at `(100, -50, 20)`). Exact Kodama–Williams $\mathrm{Gr}_{\ge 0}(k,n)$ **`KP-II` N-soliton webs** (`kp2_residual = 3.11e-15`, `< 5e-15` for $\mathrm{Gr}_{>0}(2,5)$ / $\mathrm{Gr}_{>0}(3,6)$, **`~27×–80×` speedup** vs. 600-step 2D `RK4`) and Hirota **`KdV` 1-, 2-, 3-, & arbitrary N-soliton trains** (`kdvNSolitonTau_pos_and_y_invariant`, **`~24×–79×`** vs. `RK4`). | `WaveInterferenceSim`, `SubwaySim` (analytic shock/soliton benchmarks), `OamSolitonSim` |
+| **Baker–Akhiezer Lax Pair (`LaxPair.lean`)** | Exact $B_2$/$B_3$ Lax equations (fixing the chat's `+6 z k³ S₂ T - 4 k⁴ S₂ T²` $\partial_x^3\psi$ coefficient): `lax_b2 = 1.11e-16`, `lax_b3 = 4.97e-16`. | `OamSolitonSim`, `WaveInterferenceSim` |
+| **`AKNS` Solitons (`AKNS.lean`)** | Exact $2\times 2$ zero-curvature equivalence (`akns_zero_curvature_iff`), focusing **`NLS` bright soliton** (`akns_bright = 2.48e-16`), and defocusing **`GPE` dark soliton** (`akns_dark = 2.29e-16`) — ideal exact analytical reference beside `QuantumFluidSim`'s split-step Fourier `GPE`. | `QuantumFluidSim`, `OamSolitonSim` |
+| **6-Channel Dual-Schubert `QFIM` (`SchubertQFIM.lean`)** | Proves $F_Q = 4\,g_{\mathrm{FS}}$ (`qfim_res = 0.0`), 3-channel Plücker–Madelung split, and additive 6-channel $\mathrm{Gr}_{\mathbb{C}}(2,4)\times\mathrm{Gr}_{\mathbb{C}}(2,4)^\vee$ decomposition. | `FtleLabSim`, `QuantumFluidSim`, `TwistorSpinorTrainer` |
+
+> **Epistemic Boundary (`Signals.Pending.SatoRiemannSpectralPendingBoundary`):** Checked integrable PDE and `QFIM` identities prove exact mathematical consequences; they do **not** experimentally validate Sharoglazova–Klaers tunneling speeds, Proca photons, or lab realizations.
+
+### 2B. Spiking & Classical Reversible Soliton Bus (`Signals.SolitonBus`, `lhat.rs` — `LHAT-v3`–`v5`)
+
+From `docs/grassmannian-lhat-v3-v4-v5-spiking-photonic-soliton-bus-paper.md`:
+
+| Primitive / Theorem | Verified Properties & Bounds | Target `particlewavefluid` Sim(s) |
+| :--- | :--- | :--- |
+| **`Fredkin` (`CSWAP`) & 8-Input Soliton Full Adder** (`LHAT-v5`) | `fredkinMap_hamming_weight_conserved` (photon/soliton count conservation); `solitonFullAdder_correct` proved across all 8 binary input triples. | `OamSolitonSim` (`fredkin-cswap`), `QuantumCircuitSim` |
+| **Bounded All-Optical `CROW` + `SA` + `VACNT` `LIF`** (`LHAT-v5`) | `allOpticalLifStep_bounded` strictly in $[0, V_{\mathrm{th}})$; avoids mandatory silicon `O-E-O` conversion. | `OamSolitonSim` (`all-optical-lif`), `PhaseSignalSim` |
+| **Seven Photonic Spiking Primitives + `SpikingBrain`** (`LHAT-v4`) | `SA`, `RTD`/`NDR`, `PCM` synapses, metasurfaces, clamped rogue waves, `600`-ch `WDM` × `48` `OAM` = `28,800` bus lanes, Dicke $N^2$ superradiance; `30.85%` firing sparsity × `QCI-NCM` yields `20×` sequence-energy cut. | `OamSolitonSim`, `LongitudinalLaserArraySim`, `QuantumCircuitSim` |
+| **Metadata-Aware `LHAT` Capacity Accounting** (`LHAT-v3`–`v5`) | `120`/`240`/`480` Bragg layers (`1,920`/`3,840`/`7,680 TB` usable); `1b`-bitmap `Base-3` avoids conflating dynamic activation sparsity with static weight metadata. | `OamSolitonSim`, telemetry budget display |
+
+> **Epistemic Boundaries (`LhatV3V4SpikingSolitonPendingBoundary`, `LhatV5ClassicalSolitonPendingBoundary`):** Unmeasured hardware crosstalk, jitter, and volumetric diffraction-loss recovery (`OPA` + `EOD`) remain isolated in `Signals.Pending`.
+
+### WASM Integration Targets (`src/signals-simultr/src/wasm_api.rs`)
+
+Expose the existing pure-Rust N-soliton kernels directly (zero reimplementation in JS):
+- `simultr_sato_plabic_kn_kp2_json(...)` → `PlabicGrKNSolver` (log-sum-exp `KP-II` / `KdV` N-soliton webs)
+- `simultr_sato_akns_solitons_json(...)` → `evaluate_akns_solitons` (bright `NLS` / dark `GPE` exact reference)
+- `simultr_lhat_soliton_bus_audit_json()` → `lhat.rs` (`LHAT-v3`–`v5`, `Fredkin`, all-optical `LIF`)
+
+---
+
+## 3. Time Integrators & Stability (Accuracy + CFL Escape)
 
 | Priority | Improvement | Measured Gain (Parent Benchmarks) | Target Simulator(s) | Caveats / Constraints |
 | :- | :--- | :--- | :--- | :--- |
@@ -48,7 +87,7 @@ Wrap the existing pure-Rust solvers directly (zero reimplementation in JS):
 
 ---
 
-## 3. Spatial Compression & Basis Reductions (`~100×–500×`)
+## 4. Spatial Compression & Basis Reductions (`~100×–500×`)
 
 | Priority | Improvement | Measured Gain (Parent Benchmarks) | Target Simulator(s) |
 | :- | :--- | :--- | :--- |
@@ -59,7 +98,7 @@ Wrap the existing pure-Rust solvers directly (zero reimplementation in JS):
 
 ---
 
-## 4. WASM / GPU Offload & Columnar Telemetry
+## 5. WASM / GPU Offload & Columnar Telemetry
 
 | Priority | Improvement | Expected Benefit | Target Simulator(s) |
 | :- | :--- | :--- | :--- |
@@ -76,6 +115,7 @@ Wrap the existing pure-Rust solvers directly (zero reimplementation in JS):
 2. **Phase B (`Signals.NavierStokes` WASM + `Bateman-IF4`):** Export `IncompressibleDualSchubertSolver2D::step_bateman_if4`, `CompressibleNskDualSchubertSolver1D`, and `simultr_ns_dual_schubert_audit_json()` from `src/signals-simultr/src/wasm_api.rs`; wire into `SubwaySim` (`dual-schubert-ns`, compressible/shock modes), `FtleLabSim` (`dual-schubert-qfim`), and `QuantumFluidSim` (`Euler–Korteweg`) with automatic JS fallback (`Bateman-IF` for diffusive substeps, `366,733×` Taylor–Green gain, `0.0317%` NSK damping match).
 3. **Phase C (WASM Batch Orbit Sweeps):** Export a batch DE441 orbit stepper from `signals-simultr` WASM (`wasm_api.rs`) and call it inside `AmplitudeGravitySim`'s `Run all model tests` runner (with automatic JS fallback).
 4. **Phase D (3D Field Speedup):** Port `NormedTensorGaussianSplat3D` Mahalanobis pruning and 6-mode Galerkin stepping (plus 3D curl-vortex $\sigma^2(t) = \sigma_0^2 + 2\nu t$) into `FrcFusionSim` and `SpaceTieAcceleratorSim`.
+5. **Phase E (`Signals.SatoGrassmannian` + `Signals.SolitonBus` WASM):** Export `PlabicGrKNSolver`, `evaluate_akns_solitons`, and `lhat.rs` audits from `src/signals-simultr/src/wasm_api.rs`; add exact `AKNS` bright/dark soliton validation baselines in `QuantumFluidSim` and `OamSolitonSim`, overflow-proof `KP-II`/`KdV` N-soliton presets in `WaveInterferenceSim`/`SubwaySim`, and `LHAT-v3`–`v5` `Fredkin`/all-optical-`LIF` routing in `OamSolitonSim`/`QuantumCircuitSim`.
 
 ---
 
@@ -102,5 +142,7 @@ git diff --check
 - `docs/grassmannian-dual-schubert-qfim-navier-stokes-compressible-incompressible-paper.md` — `Signals.NavierStokes` (`PluckerFrame`, `Incompressible`, `Compressible`), `IncompressibleDualSchubertSolver2D`, `CompressibleNskDualSchubertSolver1D`, `DualSchubertNavierStokesPendingBoundary`
 - `docs/grassmannian-sato-kp2-akns-navier-stokes-yoshida-splat-osid-paper.md` — `Signals.SatoNavierStokesYoshida`, `step_bateman_if4`, `AKNS` FSAL `Yoshida4`, 3D `Splat3D` curl vortex, and `G-SHP-OSID`
 - `docs/grassmannian-dissipative-symplectic-navier-stokes-gddftem-paper.md` — `CS-Yoshida4`, HLW barrier, and `Bateman-IF` proofs and benchmarks
+- `docs/grassmannian-sato-hilbert-space-kp-pde-solver-akns-qfim-paper.md` — `Signals.SatoGrassmannian.*` (11 Lean 4 modules), `PlabicGr24Solver` / `PlabicGrKNSolver` (overflow-proof log-sum-exp `KP-II`/`KdV`), `LaxPair`, `AKNS` bright/dark solitons, `SchubertQFIM`, `SatoRiemannSpectralPendingBoundary`
+- `docs/grassmannian-lhat-v3-v4-v5-spiking-photonic-soliton-bus-paper.md` — `Signals.SolitonBus` (`lhat.rs`), `LHAT-v3`–`v5`, `Fredkin`/full-adder, bounded all-optical `CROW`+`SA`+`VACNT` `LIF`, `SpikingBrain`, `LhatV3V4SpikingSolitonPendingBoundary`, `LhatV5ClassicalSolitonPendingBoundary`
 - `docs/signals-simultr-plan.md` — `signals-simultr` + `signals-astrolaber` (`wgpu_orbit.rs`, `cubecl-wgpu`, `sqlite`/`hdf5`/`vortex`/`arrow`/`media`) architecture plan
 - `docs/grassmannian-unification-applications-roadmap-paper.md` — Sec. 2.27 (`QG-ENG-7`–`13`, `Splat3D` Galerkin, `G-SHP-OSID`), Sec. 2.28 (`Bateman-IF`, `Bateman-IF4`, `CS-Yoshida4`, `PlabicGrKNSolver`, `AKNS`), Sec. 2.29 (`Chebyshev C₀..C₄`, `Jet2`)
