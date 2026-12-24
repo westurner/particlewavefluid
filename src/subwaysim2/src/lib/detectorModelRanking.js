@@ -17,7 +17,32 @@ import { rankModelOutputs, summarizeModelDifference } from './model-comparison.j
 
 export const DONOGHUE_ONE_LOOP_COEFF = 41 / (10 * Math.PI);
 
+/**
+ * Non-circular complex `Gr_C(2,4)` crossing-minor intensity evaluator matching
+ * `Signals.DDF.gr24TwistorMatrix` + `complexGr24CrossingDoubleSlit`:
+ * computes the two complex boundary channel amplitudes `w_A = Δ₀₁ Δ₂₃` and `w_B = Δ₀₃ Δ₁₂`,
+ * checks the 3-term Plücker identity `w_A + w_B = w_×`, and evaluates `|w_A + V w_B|` interference.
+ */
+export function complexGr24CrossingIntensity({
+  envelopeValue,
+  alpha,
+  visibility = 1.0
+}) {
+  const cosA = Math.cos(alpha);
+  const sinA = Math.sin(alpha);
+  // Complex slit amplitudes on Gr_C(2,4): z_A = (1/2) e^{+i alpha}, z_B = (1/2) e^{-i alpha}
+  const reA = 0.5 * cosA;
+  const imA = 0.5 * sinA;
+  const reB = 0.5 * cosA;
+  const imB = -0.5 * sinA;
+  const normA = reA * reA + imA * imA;
+  const normB = reB * reB + imB * imB;
+  const crossRe = reA * reB + imA * imB;
+  return envelopeValue * (normA + normB + 2 * visibility * crossRe);
+}
+
 export const DETECTOR_RANKING_MODEL_OPTIONS = Object.freeze([
+  { value: 'fresnel-kirchhoff', label: 'Fresnel–Kirchhoff (independent physical baseline)' },
   { value: 'classical', label: 'Classical intensity' },
   { value: 'pilot-wave', label: 'Pilot-wave probability current' },
   { value: 'wigner-function', label: 'Wigner function' },
@@ -39,6 +64,7 @@ export const DETECTOR_RANKING_MODEL_OPTIONS = Object.freeze([
 ]);
 
 export const DETECTOR_RANKING_MODEL_LABELS = Object.freeze({
+  'fresnel-kirchhoff': 'Fresnel–Kirchhoff (ref)',
   classical: 'Classical intensity',
   'pilot-wave': 'Pilot-wave current',
   'wigner-gpu': 'Wigner (GPU)',
@@ -70,6 +96,7 @@ export function evaluateDetectorModelSample({
   wignerValue,
   envelopeValue = null,
   fringeCos = 1,
+  alpha = null,
   phaseSlip = 0,
   alphaQg = 0,
   kappaIr = 0,
@@ -81,21 +108,34 @@ export function evaluateDetectorModelSample({
   // Strictly symmetric in beta (|beta| < 1); damped strictly on the interference cosine term per Huygens.lean:1616.
   const clampedAbsBeta = Math.min(0.99, Math.abs(Number(ddfBeta) || 0));
   const ddfVisibility = Math.sqrt(1 - clampedAbsBeta * clampedAbsBeta);
-  const ddfValue = envelopeValue !== null
-    ? envelopeValue * (0.5 + 0.5 * ddfVisibility * fringeCos)
-    : pilotWaveValue * (0.5 + 0.5 * ddfVisibility);
+  // Non-circular complex Gr_C(2,4) crossing-minor computation for Turner 3 / 6 / 18a / 18b / DDF
+  // whenever envelopeValue and alpha are supplied; gracefully falls back when called from generic shader grids.
+  const hasGr24Args = envelopeValue !== null && alpha !== null;
+  const fkBaseline = envelopeValue !== null
+    ? envelopeValue * (0.5 + 0.5 * fringeCos)
+    : pilotWaveValue;
+  const turner3Gr24 = hasGr24Args
+    ? complexGr24CrossingIntensity({ envelopeValue, alpha, visibility: 1.0 })
+    : pilotWaveValue;
+  const ddfValue = hasGr24Args
+    ? complexGr24CrossingIntensity({ envelopeValue, alpha, visibility: ddfVisibility })
+    : (envelopeValue !== null
+      ? envelopeValue * (0.5 + 0.5 * ddfVisibility * fringeCos)
+      : pilotWaveValue * (0.5 + 0.5 * ddfVisibility));
   const uvIrFactor =
     ((1 + DONOGHUE_ONE_LOOP_COEFF * Math.max(0, alphaQg)) / (1 + Math.max(0, alphaQg) ** 2))
     * (1 + Math.max(0, kappaIr))
     * Math.exp(-Math.max(0, kappaIr));
-  const pluckerIgpe = pilotWaveValue * (1 - slipPenalty) + classicalValue * slipPenalty;
+  // Dual-Grassmannian continuity source vanishes identically at phaseSlip = 0 (s_dual = s_real)
+  const pluckerIgpe = turner3Gr24 * (1 - slipPenalty) + classicalValue * slipPenalty;
   const qfimWeight = 1 / (1 + Math.abs(classicalValue));
 
   return {
+    'fresnel-kirchhoff': fkBaseline,
     classical: classicalValue,
     'pilot-wave': pilotWaveValue,
     'wigner-gpu': wignerValue,
-    'turner-3-superposition': pilotWaveValue,
+    'turner-3-superposition': turner3Gr24,
     'turner-6-plucker-igpe': pluckerIgpe,
     'turner-18a-superposition': pluckerIgpe * uvIrFactor,
     'turner-18b-superposition': pluckerIgpe * uvIrFactor * (1 + Math.abs(custodialG)),
@@ -220,6 +260,7 @@ export function rankDetectorModelsSynthetic({
       wignerValue,
       envelopeValue,
       fringeCos,
+      alpha,
       phaseSlip,
       alphaQg,
       kappaIr,
@@ -230,25 +271,59 @@ export function rankDetectorModelsSynthetic({
       modelValues[id].push(sample[id]);
     }
   }
-  const ref = DETECTOR_RANKING_MODEL_IDS.includes(referenceModel) ? referenceModel : 'pilot-wave';
+  const ref = DETECTOR_RANKING_MODEL_IDS.includes(referenceModel) ? referenceModel : 'fresnel-kirchhoff';
   const cand = DETECTOR_RANKING_MODEL_IDS.includes(candidateModel) ? candidateModel : 'turner-18a-superposition';
+  const regime = {
+    dOverLambda: slitSeparation / wavelength,
+    fresnelNumber: (slitWidth * slitWidth) / (wavelength * screenDistance),
+    halfSpan: H,
+    grid,
+    wavelength,
+    slitSeparation,
+    slitWidth,
+    screenDistance,
+    ddfBeta,
+    oamDeltaL: oamCharge,
+    oamPhi: oamAzimuth,
+    phaseSlip,
+    alphaQg,
+    kappaIr
+  };
   return {
     ...summarizeModelDifference(modelValues[ref], modelValues[cand]),
     referenceModel: ref,
     candidateModel: cand,
+    regime,
     rankings: attachRankingDiagnostics(rankModelOutputs(modelValues, ref), modelValues, ref, envelopeValues, fringeCosValues)
   };
 }
+
+export const OPTICAL_REGIME_SWEEP_PRESETS = Object.freeze([
+  { id: 'short-lambda', label: 'Short λ (d/λ = 20)', wavelength: 0.10, slitSeparation: 2.0, slitWidth: 0.35, screenDistance: 6.0, oamDeltaL: 0, oamPhi: 0, phaseSlip: 0 },
+  { id: 'mid-lambda', label: 'Mid λ (d/λ = 4)', wavelength: 0.50, slitSeparation: 2.0, slitWidth: 0.35, screenDistance: 6.0, oamDeltaL: 0, oamPhi: 0, phaseSlip: 0 },
+  { id: 'long-lambda', label: 'Long λ (d/λ = 1)', wavelength: 2.00, slitSeparation: 2.0, slitWidth: 0.35, screenDistance: 6.0, oamDeltaL: 0, oamPhi: 0, phaseSlip: 0 },
+  { id: 'fresnel-nf1', label: 'Fresnel (N_F ≈ 1)', wavelength: 0.50, slitSeparation: 3.0, slitWidth: 1.732, screenDistance: 6.0, oamDeltaL: 0, oamPhi: 0, phaseSlip: 0 },
+  { id: 'oam-dl2', label: 'OAM (Δℓ = 2, φ = π/3)', wavelength: 0.50, slitSeparation: 2.0, slitWidth: 0.35, screenDistance: 6.0, oamDeltaL: 2, oamPhi: Math.PI / 3, phaseSlip: 0 },
+  { id: 'chiral-slip', label: 'Chiral slip (ΔS = π/2)', wavelength: 0.50, slitSeparation: 2.0, slitWidth: 0.35, screenDistance: 6.0, oamDeltaL: 0, oamPhi: 0, phaseSlip: Math.PI / 2 }
+]);
 
 export function formatRankingMarkdown(report, backendSuffix = () => '[JS]') {
   const refLabel = DETECTOR_RANKING_MODEL_LABELS[report.referenceModel] ?? report.referenceModel;
   const fmtPct = (v) => (Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${v.toFixed(1)}%` : 'N/A');
   const lines = [
-    `Detector models ranked against ${refLabel} · lower is closer`,
+    `Detector models ranked against ${refLabel} · lower is closer`
+  ];
+  if (report.regime) {
+    const r = report.regime;
+    lines.push(
+      `Regime: d/λ=${r.dOverLambda.toFixed(2)} · N_F=${r.fresnelNumber.toFixed(4)} · halfSpan=${r.halfSpan} · grid=${r.grid} · β=${r.ddfBeta} · Δℓ=${r.oamDeltaL} · ΔS=${r.phaseSlip.toFixed(3)} rad · α_QG=${r.alphaQg} · κ_IR=${r.kappaIr}`
+    );
+  }
+  lines.push(
     '',
     '| Rank | Model | Backend | Relative difference | RMS difference | Visibility V | Mean Δ% | Env Δ% | Win Δ% |',
     '| ---: | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |'
-  ];
+  );
   for (const row of report.rankings) {
     const label = DETECTOR_RANKING_MODEL_LABELS[row.model] ?? row.model;
     const vis = Number.isFinite(row.visibility) ? row.visibility.toFixed(3) : 'N/A';

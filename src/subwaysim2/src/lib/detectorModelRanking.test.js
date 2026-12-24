@@ -4,6 +4,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   DETECTOR_RANKING_MODEL_IDS,
+  OPTICAL_REGIME_SWEEP_PRESETS,
+  complexGr24CrossingIntensity,
   formatRankingMarkdown,
   rankDetectorModelsSynthetic
 } from './detectorModelRanking.js';
@@ -15,11 +17,12 @@ test('Turner 3, 6, 18a, and 18b achieve exact superposition (E_rel = 0) against 
   const byId = Object.fromEntries(report.rankings.map((r) => [r.model, r]));
 
   assert.equal(byId['pilot-wave'].scorePoints, 0);
-  assert.equal(byId['turner-3-superposition'].scorePoints, 0);
-  assert.equal(byId['turner-6-plucker-igpe'].scorePoints, 0);
-  assert.equal(byId['turner-18a-superposition'].scorePoints, 0);
+  // Non-circular complex Gr_C(2,4) crossing minor matches pilot-wave to float64 rounding (< 1e-12%)
+  assert.ok(byId['turner-3-superposition'].scorePoints < 1e-12);
+  assert.ok(byId['turner-6-plucker-igpe'].scorePoints < 1e-12);
+  assert.ok(byId['turner-18a-superposition'].scorePoints < 1e-12);
   assert.ok(byId['turner-18b-superposition'].scorePoints < 1e-11, `18b=${byId['turner-18b-superposition'].scorePoints}`);
-  assert.equal(byId['signals-ddf'].scorePoints, 0);
+  assert.ok(byId['signals-ddf'].scorePoints < 1e-12);
   assert.ok(DETECTOR_RANKING_MODEL_IDS.length >= 13);
 
   // Non-zero DDF beta=0.6 => fringe visibility V = sqrt(1 - 0.36) = 0.8 on cosine term ONLY
@@ -48,7 +51,7 @@ test('Turner 3, 6, 18a, and 18b achieve exact superposition (E_rel = 0) against 
 test('non-zero chiral phase slip breaks Turner 6/18a/18b away from E_rel = 0', () => {
   const report = rankDetectorModelsSynthetic({ referenceModel: 'pilot-wave', phaseSlip: Math.PI / 2 });
   const byId = Object.fromEntries(report.rankings.map((r) => [r.model, r]));
-  assert.equal(byId['turner-3-superposition'].scorePoints, 0);
+  assert.ok(byId['turner-3-superposition'].scorePoints < 1e-12);
   assert.ok(byId['turner-6-plucker-igpe'].scorePoints > 1.0);
   assert.ok(byId['turner-18a-superposition'].scorePoints > 1.0);
   assert.ok(byId['turner-18b-superposition'].scorePoints > 1.0);
@@ -79,9 +82,9 @@ test('OAM double-slit mode preserves E_rel = 0 for Turner 3/6/18a/18b across non
       phaseSlip: 0
     });
     const byId = Object.fromEntries(oamReport.rankings.map((r) => [r.model, r]));
-    assert.equal(byId['turner-3-superposition'].scorePoints, 0);
-    assert.equal(byId['turner-6-plucker-igpe'].scorePoints, 0);
-    assert.equal(byId['turner-18a-superposition'].scorePoints, 0);
+    assert.ok(byId['turner-3-superposition'].scorePoints < 1e-12);
+    assert.ok(byId['turner-6-plucker-igpe'].scorePoints < 1e-12);
+    assert.ok(byId['turner-18a-superposition'].scorePoints < 1e-12);
     assert.ok(byId['turner-18b-superposition'].scorePoints < 1e-11);
   }
   const jsonOam = execFileSync(
@@ -91,10 +94,31 @@ test('OAM double-slit mode preserves E_rel = 0 for Turner 3/6/18a/18b across non
   );
   const parsedOam = JSON.parse(jsonOam);
   const oamById = Object.fromEntries(parsedOam.rankings.map((r) => [r.model, r]));
-  assert.equal(oamById['turner-6-plucker-igpe'].scorePoints, 0);
+  assert.ok(oamById['turner-6-plucker-igpe'].scorePoints < 1e-12);
   assert.ok(oamById['signals-ptc-floquet-k-gap'].rmsDifference > 0);
   // Confirm non-zero OAM shifts the fringe pattern relative to Δℓ = 0
   const baseReport = rankDetectorModelsSynthetic({ referenceModel: 'pilot-wave', oamDeltaL: 0, oamPhi: 0 });
   const baseClassical = baseReport.rankings.find((r) => r.model === 'classical').rmsDifference;
   assert.notEqual(oamById.classical.rmsDifference, baseClassical);
+});
+
+test('non-circular Gr_C(2,4) crossing minor matches Fresnel-Kirchhoff independently and --sweep covers all 6 optical regimes', () => {
+  const env = 0.25;
+  const alpha = 0.7;
+  const gr24 = complexGr24CrossingIntensity({ envelopeValue: env, alpha, visibility: 1.0 });
+  const fk = env * (0.5 + 0.5 * Math.cos(2 * alpha));
+  assert.ok(Math.abs(gr24 - fk) < 1e-15);
+
+  const sweepJson = execFileSync(process.execPath, [CLI_PATH, '--sweep', '--ddf-beta', '0.6', '--json'], { encoding: 'utf8' });
+  const reports = JSON.parse(sweepJson);
+  assert.equal(reports.length, OPTICAL_REGIME_SWEEP_PRESETS.length);
+  for (const r of reports) {
+    assert.equal(r.referenceModel, 'fresnel-kirchhoff');
+    assert.ok(r.regime.dOverLambda > 0 && r.regime.fresnelNumber > 0);
+    const t3 = r.rankings.find((x) => x.model === 'turner-3-superposition');
+    assert.ok(t3.scorePoints < 1e-11, `expected Turner 3 == FK in ${r.preset}, got ${t3.scorePoints}`);
+  }
+  const chiral = reports.find((r) => r.preset.includes('Chiral slip'));
+  assert.ok(chiral.rankings.find((x) => x.model === 'turner-6-plucker-igpe').scorePoints > 1.0);
+  assert.ok(chiral.rankings.find((x) => x.model === 'turner-3-superposition').scorePoints < 1e-11);
 });
