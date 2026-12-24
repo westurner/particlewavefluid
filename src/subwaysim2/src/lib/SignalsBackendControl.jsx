@@ -12,6 +12,39 @@ const DEFAULT_SERVER_URL = 'http://127.0.0.1:8787';
 const DEFAULT_WASM_JS_URL = '/wasm/signals-simultr/signals_simultr.js';
 const DEFAULT_WASM_BIN_URL = '/wasm/signals-simultr/signals_simultr_bg.wasm';
 
+let sharedWasmLoadPromise = null;
+let sharedWasmLoadKey = '';
+
+function loadWasmSingleton({ jsUrl, wasmUrl }) {
+  const key = `${jsUrl}|${wasmUrl}`;
+  if (!sharedWasmLoadPromise || sharedWasmLoadKey !== key) {
+    sharedWasmLoadKey = key;
+    sharedWasmLoadPromise = loadSignalsSimultrWasm({ jsUrl, wasmUrl }).catch((err) => {
+      sharedWasmLoadPromise = null;
+      throw err;
+    });
+  }
+  return sharedWasmLoadPromise;
+}
+
+export function isSignalsBackedModelId(modelId) {
+  return modelId === 'signals-ddf' || (typeof modelId === 'string' && modelId.startsWith('turner-'));
+}
+
+export function formatModelBackendSuffix(modelId, backendState = {}) {
+  if (!isSignalsBackedModelId(modelId)) return '[Legacy JS]';
+  const { connectionMode = 'wasm', wasmStatus = 'idle', hasLiveServer = false } = backendState;
+  if (connectionMode === 'server' && hasLiveServer) return '[Remote]';
+  if (connectionMode === 'wasm' && wasmStatus === 'loaded') return '[WASM]';
+  return '[JS]';
+}
+
+export function formatModelOptionLabel(option, backendState = {}) {
+  const id = typeof option === 'string' ? option : option.value;
+  const label = typeof option === 'string' ? option : (option.label ?? option.value);
+  return `${label} ${formatModelBackendSuffix(id, backendState)}`;
+}
+
 function readStored(key, fallback) {
   try {
     const val = typeof localStorage !== 'undefined' ? localStorage.getItem(key) || fallback : fallback;
@@ -31,10 +64,10 @@ function writeStored(key, value) {
 }
 
 export function SignalsSimulatorProvider({ simulatorId, wasmModule: initialWasmModule = null, children }) {
-  const [useSignalsBackend, setUseSignalsBackend] = useState(false);
+  const [useSignalsBackend, setUseSignalsBackend] = useState(true);
   const [panelOpen, setPanelOpen] = useState(false);
   const [selectedSignalsModel, setSelectedSignalsModel] = useState('');
-  const [connectionMode, setConnectionMode] = useState(() => readStored('signals.connectionMode', 'fallback'));
+  const [connectionMode, setConnectionMode] = useState(() => readStored('signals.connectionMode', 'wasm'));
   const [serverUrl, setServerUrl] = useState(() => readStored('signals.serverUrl', DEFAULT_SERVER_URL));
   const [wasmJsUrl, setWasmJsUrl] = useState(() => readStored('signals.wasmJsUrl', DEFAULT_WASM_JS_URL));
   const [wasmBinUrl, setWasmBinUrl] = useState(() => readStored('signals.wasmBinUrl', DEFAULT_WASM_BIN_URL));
@@ -45,6 +78,29 @@ export function SignalsSimulatorProvider({ simulatorId, wasmModule: initialWasmM
   const [liveError, setLiveError] = useState(null);
   const [dockedCount, setDockedCount] = useState(0);
 
+  // Auto-load bundled local WASM once when in `wasm` mode so users never have to click "Load WASM".
+  useEffect(() => {
+    if (connectionMode !== 'wasm' || loadedWasm) return undefined;
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return undefined;
+    let cancelled = false;
+    setWasmStatus('loading');
+    setWasmError(null);
+    loadWasmSingleton({ jsUrl: wasmJsUrl, wasmUrl: wasmBinUrl })
+      .then((mod) => {
+        if (cancelled) return;
+        setLoadedWasm(mod);
+        setWasmStatus('loaded');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setWasmStatus('fallback');
+        setWasmError(err instanceof Error ? err.message : String(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [connectionMode, loadedWasm, wasmJsUrl, wasmBinUrl]);
+
   const activeWasm = connectionMode === 'wasm' ? loadedWasm : initialWasmModule;
   const adapter = useMemo(() => createSignalsSimultrAdapter(activeWasm), [activeWasm]);
   const spec = simulatorId ? PARTICLEWAVEFLUID_TO_SIGNALS_SPEC[simulatorId] ?? null : null;
@@ -52,6 +108,7 @@ export function SignalsSimulatorProvider({ simulatorId, wasmModule: initialWasmM
   const activeSignalsModel = modelOptions.some((o) => o.value === selectedSignalsModel)
     ? selectedSignalsModel
     : modelOptions[0]?.value ?? '';
+  const hasLiveServer = Boolean(liveAudit);
 
   const updateConnectionMode = (next) => {
     setConnectionMode(next);
@@ -93,22 +150,27 @@ export function SignalsSimulatorProvider({ simulatorId, wasmModule: initialWasmM
       wasmStatus,
       wasmError,
       liveAudit,
+      hasLiveServer,
       liveError,
+      backendState: { connectionMode, wasmStatus, hasLiveServer },
+      formatModelLabel: (option) => formatModelOptionLabel(option, { connectionMode, wasmStatus, hasLiveServer }),
+      formatModelSuffix: (modelId) => formatModelBackendSuffix(modelId, { connectionMode, wasmStatus, hasLiveServer }),
       isDocked: dockedCount > 0,
       registerDocked: () => {
         setDockedCount((c) => c + 1);
         return () => setDockedCount((c) => Math.max(0, c - 1));
       },
-      loadWasm: async () => {
+      retryWasm: async () => {
         setWasmError(null);
         setWasmStatus('loading');
         try {
-          const mod = await loadSignalsSimultrWasm({ jsUrl: wasmJsUrl, wasmUrl: wasmBinUrl });
+          sharedWasmLoadPromise = null;
+          const mod = await loadWasmSingleton({ jsUrl: wasmJsUrl, wasmUrl: wasmBinUrl });
           setLoadedWasm(mod);
           setWasmStatus('loaded');
           updateConnectionMode('wasm');
         } catch (err) {
-          setWasmStatus('error');
+          setWasmStatus('fallback');
           setWasmError(err instanceof Error ? err.message : String(err));
         }
       },
@@ -138,6 +200,7 @@ export function SignalsSimulatorProvider({ simulatorId, wasmModule: initialWasmM
       wasmStatus,
       wasmError,
       liveAudit,
+      hasLiveServer,
       liveError,
       dockedCount
     ]
@@ -157,22 +220,26 @@ export function useSignalsSimulator() {
 export function SignalsBackendToggleButton() {
   const ctx = useSignalsSimulator();
   if (!ctx?.spec) return null;
-  const label = ctx.useSignalsBackend
-    ? `Signals (${ctx.connectionMode === 'wasm' && ctx.wasmStatus === 'loaded' ? 'WASM' : ctx.connectionMode === 'server' && ctx.liveAudit ? 'Server' : ctx.spec.clusterId})`
-    : 'Use Signals';
+  const badge = ctx.connectionMode === 'server' && ctx.hasLiveServer
+    ? 'Remote'
+    : ctx.connectionMode === 'wasm' && ctx.wasmStatus === 'loaded'
+      ? 'WASM'
+      : ctx.wasmStatus === 'loading'
+        ? 'WASM…'
+        : 'JS';
+  const dotColor = badge === 'WASM' || badge === 'Remote' ? '#4ade80' : '#facc15';
   return (
     <button
       type="button"
-      className={`signals-backend-toggle${ctx.useSignalsBackend ? ' active' : ''}`}
-      aria-pressed={ctx.useSignalsBackend}
-      title={`Switch between legacy JS and Lean-verified Signals (${ctx.spec.rustModule})`}
+      className={`signals-backend-toggle${ctx.panelOpen ? ' active' : ''}`}
+      aria-pressed={ctx.panelOpen}
+      title={`Configure Signals compute backend (Auto WASM, JS Only, Remote Server) — ${ctx.spec.rustModule}`}
       onClick={() => {
-        const next = !ctx.useSignalsBackend;
-        ctx.setUseSignalsBackend(next);
-        ctx.setPanelOpen(next);
+        ctx.setUseSignalsBackend(true);
+        ctx.setPanelOpen(!ctx.panelOpen);
       }}
     >
-      {label}
+      <span style={{ color: dotColor, marginRight: '4px' }}>●</span>Signals {badge}
     </button>
   );
 }
@@ -255,8 +322,8 @@ export function SignalsBackendDrawer({ parameterValue, inline = false, showModel
 
       <div style={{ display: 'flex', gap: '4px', marginTop: '8px' }} role="group" aria-label="Signals connection mode">
         {[
-          ['fallback', 'JS Fallback'],
-          ['wasm', 'Local WASM'],
+          ['wasm', 'Auto (WASM)'],
+          ['fallback', 'JS Only'],
           ['server', 'Remote Server']
         ].map(([mode, text]) => (
           <button
@@ -282,20 +349,27 @@ export function SignalsBackendDrawer({ parameterValue, inline = false, showModel
 
       {ctx.connectionMode === 'wasm' && (
         <div style={{ marginTop: '6px', padding: '6px', borderRadius: '4px', background: 'rgba(2, 6, 23, 0.6)' }}>
-          <label style={{ display: 'block' }}>
-            <span>JS glue URL</span>
-            <input type="text" value={ctx.wasmJsUrl} onChange={(e) => ctx.setWasmJsUrl(e.target.value)} style={inputStyle} />
-          </label>
-          <label style={{ display: 'block', marginTop: '4px' }}>
-            <span>.wasm URL</span>
-            <input type="text" value={ctx.wasmBinUrl} onChange={(e) => ctx.setWasmBinUrl(e.target.value)} style={inputStyle} />
-          </label>
-          <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginTop: '6px' }}>
-            <button type="button" onClick={ctx.loadWasm}>Load WASM</button>
-            {ctx.wasmStatus === 'loaded' && <span style={{ color: '#4ade80' }}>WASM loaded</span>}
-            {ctx.wasmStatus === 'loading' && <span style={{ color: '#facc15' }}>Loading…</span>}
-            {ctx.wasmError && <span style={{ color: '#f87171', wordBreak: 'break-word' }}>{ctx.wasmError}</span>}
+          <div style={{ display: 'flex', gap: '6px', alignItems: 'center', justifyContent: 'space-between' }}>
+            {ctx.wasmStatus === 'loaded' && <span style={{ color: '#4ade80' }}>● WASM ready (auto-loaded)</span>}
+            {ctx.wasmStatus === 'loading' && <span style={{ color: '#facc15' }}>● Loading WASM…</span>}
+            {ctx.wasmStatus === 'fallback' && (
+              <>
+                <span style={{ color: '#facc15' }}>● JS fallback ({ctx.wasmError || 'WASM unavailable'})</span>
+                <button type="button" onClick={ctx.retryWasm}>Retry</button>
+              </>
+            )}
           </div>
+          <details style={{ marginTop: '6px' }}>
+            <summary style={{ cursor: 'pointer', color: '#94a3b8' }}>Advanced WASM paths</summary>
+            <label style={{ display: 'block', marginTop: '4px' }}>
+              <span>JS glue URL</span>
+              <input type="text" value={ctx.wasmJsUrl} onChange={(e) => ctx.setWasmJsUrl(e.target.value)} style={inputStyle} />
+            </label>
+            <label style={{ display: 'block', marginTop: '4px' }}>
+              <span>.wasm URL</span>
+              <input type="text" value={ctx.wasmBinUrl} onChange={(e) => ctx.setWasmBinUrl(e.target.value)} style={inputStyle} />
+            </label>
+          </details>
         </div>
       )}
 
@@ -312,9 +386,9 @@ export function SignalsBackendDrawer({ parameterValue, inline = false, showModel
             />
           </label>
           <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginTop: '6px' }}>
-            <button type="button" onClick={ctx.loadLiveAudit}>Connect / Query Audit</button>
-            {ctx.liveError && <span style={{ color: '#f87171', wordBreak: 'break-word' }}>{ctx.liveError}</span>}
-            {ctx.liveAudit && <span style={{ color: '#4ade80' }}>Connected (Audit OK)</span>}
+            <button type="button" onClick={ctx.loadLiveAudit}>Connect</button>
+            {ctx.liveError && <span style={{ color: '#f87171', wordBreak: 'break-word' }}>● Offline — using JS fallback ({ctx.liveError})</span>}
+            {ctx.liveAudit && <span style={{ color: '#4ade80' }}>● Connected (Audit OK)</span>}
           </div>
         </div>
       )}

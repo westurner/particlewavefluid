@@ -24,7 +24,7 @@ import {
 } from './amplitudeGravityModel.js';
 import { ColorParamControl, NumericParamControl, ParamSelect } from './lib/ParamControls.jsx';
 import { TURNER_GRAVITY_MODEL_OPTIONS } from './lib/signalsSimultrWasmAdapter.js';
-import { SignalsBackendDrawer } from './lib/SignalsBackendControl.jsx';
+import { SignalsBackendDrawer, formatModelBackendSuffix, useSignalsSimulator } from './lib/SignalsBackendControl.jsx';
 import { FIELD_MODEL_DETAILS } from './mechanicsModels.js';
 import { TelemetryHud } from './lib/TelemetryHud.jsx';
 import { CameraPerspectiveToolbar, OrbitalTrackingParameters, ParticleAppearanceSettings, PerspectiveOrbitControls, SimulatorBase } from './lib/SimulatorBase.jsx';
@@ -424,6 +424,8 @@ function validationBodyLabel(id) {
 }
 
 function OrbitalValidationPanel({ configuration, selectedResult, scores, onChange, onRun, isRunning, isStale, report, reports, selectedReportId, onSelectReport, error, onOptimize, isOptimizing, optimizationProgress, optimizationResults, optimizationIsStale, optimizationError, onApplyOptimization }) {
+  const signalsCtx = useSignalsSimulator();
+  const backendState = signalsCtx?.backendState;
   const setOption = (key, value) => onChange({ ...configuration, [key]: value });
   return <details className="orbital-validation-panel" open>
     <summary>Observed orbit validation</summary>
@@ -453,9 +455,9 @@ function OrbitalValidationPanel({ configuration, selectedResult, scores, onChang
     <label className="amplitude-toggle"><input type="checkbox" checked={configuration.showModelDifferences} onChange={(event) => setOption('showModelDifferences', event.target.checked)} /><span>Show differences between gravity models</span></label>
     {configuration.showModelDifferences && report && <div className="orbit-validation-table-wrap">
       <table className="orbit-validation-table">
-        <thead><tr><th>Model</th><th>Score pts</th><th>Pos RMS km</th><th>Vel RMS m/s</th><th>Distance RMS km</th><th>Mercury″/cy</th></tr></thead>
+        <thead><tr><th>Model</th><th>Backend</th><th>Score pts</th><th>Pos RMS km</th><th>Vel RMS m/s</th><th>Distance RMS km</th><th>Mercury″/cy</th></tr></thead>
         <tbody>{scores.map((result) => <tr key={result.mode} className={result.mode === selectedResult?.mode ? 'is-selected' : ''}>
-          <th>{result.label}</th><td>{result.scorePoints.toFixed(1)}</td><td>{result.positionRmsKm.toFixed(0)}</td><td>{result.velocityRmsMetersPerSecond.toFixed(3)}</td><td>{result.pairDistanceRmsKm.toFixed(0)}</td><td>{result.mercuryPerihelionArcsecondsPerCentury == null ? 'N/A' : result.mercuryPerihelionArcsecondsPerCentury.toFixed(3)}</td>
+          <th>{result.label}</th><td><code>{formatModelBackendSuffix(result.mode, backendState)}</code></td><td>{result.scorePoints.toFixed(1)}</td><td>{result.positionRmsKm.toFixed(0)}</td><td>{result.velocityRmsMetersPerSecond.toFixed(3)}</td><td>{result.pairDistanceRmsKm.toFixed(0)}</td><td>{result.mercuryPerihelionArcsecondsPerCentury == null ? 'N/A' : result.mercuryPerihelionArcsecondsPerCentury.toFixed(3)}</td>
         </tr>)}</tbody>
       </table>
     </div>}
@@ -469,9 +471,9 @@ function OrbitalValidationPanel({ configuration, selectedResult, scores, onChang
       {optimizationIsStale && <p className="amplitude-note is-warning">Optimization settings no longer match this report. Rerun the report and optimizer before applying a result.</p>}
       <div className="orbit-validation-table-wrap">
         <table className="orbit-validation-table orbit-optimization-table">
-          <thead><tr><th>Model</th><th>Report pts</th><th>Best found pts</th><th>Gain</th><th>Tuned parameters</th><th>Action</th></tr></thead>
+          <thead><tr><th>Model</th><th>Backend</th><th>Report pts</th><th>Best found pts</th><th>Gain</th><th>Tuned parameters</th><th>Action</th></tr></thead>
           <tbody>{optimizationResults.map((result) => <tr key={result.mode}>
-            <th>{result.label}</th>
+            <th>{result.label}</th><td><code>{formatModelBackendSuffix(result.mode, backendState)}</code></td>
             <td>{result.baselineScorePoints.toFixed(1)}</td>
             <td>{result.optimizedScorePoints.toFixed(1)}</td>
             <td>{result.improvementPoints.toFixed(1)}</td>
@@ -499,6 +501,13 @@ function OrbitalValidationPanel({ configuration, selectedResult, scores, onChang
 }
 
 export default function AmplitudeGravitySim({ onBack }) {
+  const signalsCtx = useSignalsSimulator();
+  const gravityModeOptions = useMemo(
+    () => (signalsCtx
+      ? AMPLITUDE_GRAVITY_MODES.map((opt) => ({ ...opt, label: signalsCtx.formatModelLabel(opt) }))
+      : AMPLITUDE_GRAVITY_MODES),
+    [signalsCtx]
+  );
   const [configuration, setConfiguration] = useState(() => ({
     ...DEFAULT_AMPLITUDE_GRAVITY,
     ...DEFAULT_ORBITAL_TRACKING_CONFIGURATION,
@@ -803,8 +812,8 @@ export default function AmplitudeGravitySim({ onBack }) {
         <OrbitalTrackingParameters configuration={configuration} onChange={setConfiguration} className="amplitude-control-section" defaultScrollMode="dolly" />
         <ParticleAppearanceSettings configuration={configuration} onChange={setConfiguration} className="amplitude-control-section" capabilities={{ shape: false, derivativeOrder: false, colorMode: false, color: false }} />
         <p className="amplitude-warning">{settings.mode === 'general-relativity' ? 'GR mode uses pairwise two-body 1PN acceleration in harmonic coordinates. It captures leading weak-field relativistic effects, including periapsis advance; it omits full N-body EIH cross-body terms.' : settings.mode === 'gr-normed-tensor-gaussian' ? 'Research variant: a trace-normalized velocity tensor and bounded Gaussian window modulate the pairwise 1PN correction. This is a visualization hypothesis, not a solution of Einstein’s field equations.' : FIELD_MODEL_DETAILS[settings.mode] ? `${FIELD_MODEL_DETAILS[settings.mode].description}` : physicalModel ? 'The ephemeris state vectors are observationally grounded; planetary motion uses an educational N-body integrator and moon motion uses parent-relative Kepler propagation. The selectable non-Newtonian models are explicitly approximate.' : 'QED photon exchange does not itself produce gravity. The gravity channel here is a spin-2 EFT proxy; “gravituhedron” is a testable visualization hypothesis.'}</p>
-        <ParamSelect className="amplitude-select" label="Gravity model" value={settings.mode} options={AMPLITUDE_GRAVITY_MODES} onChange={(mode) => update({ mode })} />
-        <SignalsBackendDrawer parameterValue={configuration} inline activeModelLabel={settings.mode} />
+        <ParamSelect className="amplitude-select" label="Gravity model" value={settings.mode} options={gravityModeOptions} onChange={(mode) => update({ mode })} />
+        <SignalsBackendDrawer parameterValue={configuration} inline activeModelLabel={signalsCtx ? signalsCtx.formatModelLabel({ value: settings.mode, label: settings.mode }) : settings.mode} />
         <label className="amplitude-toggle"><input type="checkbox" checked={settings.includeRotationalEffects} onChange={(event) => update({ includeRotationalEffects: event.target.checked })} /><span>Include sourced J2 and GR spin corrections</span></label>
         {settings.includeRotationalEffects && <p className="amplitude-note">J2 acts in every N-body mode when cataloged. Spin-orbit and spin-spin terms act only in GR modes; spin axes are fixed, and noncataloged J2 values remain off.</p>}
         <ParamSelect
