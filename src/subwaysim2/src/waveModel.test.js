@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sampleApertureField } from './waveModel.js';
 import { Euler, Vector3 } from 'three';
-import { DETECTOR_PHASE_VALUE_TOLERANCE, DOUBLE_SLIT_SCREEN_THICKNESS, filterWavesByPhase, getSlitScreenPlane, samplePilotWaveCurrent, sampleTransverseWignerFunction, sampleWignerMechanics, slitScreenPlaneDepth, WIGNER_MECHANICS_QUANTITIES, WIGNER_TRANSVERSE_INTEGRATION_RANGE } from './waveModel.js';
+import { computeTransverseWignerGrid, DETECTOR_PHASE_VALUE_TOLERANCE, DETECTOR_TRANSVERSE_SPAN, DOUBLE_SLIT_SCREEN_THICKNESS, filterWavesByPhase, getApertureTotalAmplitude, getSlitScreenPlane, sampleApertureFieldCombined, sampleApertureFieldFast, samplePilotWaveCurrent, sampleTransverseWignerFunction, sampleWignerMechanics, slitScreenPlaneDepth, WIGNER_MECHANICS_QUANTITIES, WIGNER_TRANSVERSE_INTEGRATION_RANGE } from './waveModel.js';
 import { advanceDetectorResponse, calculateDoubleSlitField, calculateElectromagneticField, calculateOcclusionTransmission, calculatePinholeField, calculateWaveDerivative, calculateWaveDisplacement, calculateWaveDisplacementAndTensorGaussian, calculateWaveEnvelope, calculateWaveFrame, calculateWaveOrbitalPhase, calculateWaveSample, calculateWaveTensorGaussian, cloneWaveState, combineWaves, createApertureSamplePoints, DEFAULT_APERTURE_SETTINGS, DEFAULT_SIGNAL_DIRECTION, DEFAULT_SIGNAL_ORIGIN, DEFAULT_SIGNAL_ROTATION, DEFAULT_WAVE_COUNT, DEFAULT_WAVE_STATES, DEFAULT_WAVES, DOUBLE_SLIT_CENTERS, DOUBLE_SLIT_DETECTOR_X, detectorDistanceForSlitScreenPosition, GRATING_SLIT_CENTERS, GRATING_SLIT_SPACING, getSlitGeometry, HELICAL_TOPOLOGICAL_CHARGE, INTERFERENCE_MODES, MAX_WAVES, normalizeApertureSettings, OCCLUSION_PRESETS, PHASE_MODES, PINHOLE_RADIUS, POLARIZATION_MODES, prepareApertureField, SIGNAL_SOURCE_PRESETS, slitScreenLocalToWorld, slitScreenWorldToLocal } from './waveModel.js';
 
 test('wave configuration exposes eight phase modes and eight defaults', () => {
@@ -419,6 +419,64 @@ test('detector response integrates exposure and retains configurable glow', () =
   assert.ok(response.glow > 0.99);
   for (let step = 0; step < 20; step += 1) response = advanceDetectorResponse(response, 0, 0.1, 0.5, 2);
   assert.ok(response.glow > 0.3 && response.glow < 0.5);
+});
+
+test('packed aperture kernels match reference intensity, pilot flux, and longitudinal emitters', () => {
+  const state = DEFAULT_WAVE_STATES.find((s) => s.name === 'Double-slit experiment');
+  const activeWaves = state.waves.slice(0, state.waveCount);
+  const field = prepareApertureField(activeWaves, 'double-slit');
+  const expectedTotal = field.emitters.reduce((sum, emitter) => sum + Math.abs(emitter.amplitude), 0);
+  assert.ok(Math.abs(getApertureTotalAmplitude(field) - expectedTotal) < 1e-12);
+
+  const combined = {};
+  for (let y = -6; y <= 6; y += 3) {
+    for (let z = -6; z <= 6; z += 3) {
+      const refC = sampleApertureField(field, DOUBLE_SLIT_DETECTOR_X, y, z, 0.41).intensity;
+      const refP = samplePilotWaveCurrent(activeWaves, DOUBLE_SLIT_DETECTOR_X, y, z, 0.41, field).forwardFlux;
+      const fastC = sampleApertureFieldFast(field, DOUBLE_SLIT_DETECTOR_X, y, z, 0.41);
+      sampleApertureFieldCombined(field, DOUBLE_SLIT_DETECTOR_X, y, z, 0.41, combined);
+      assert.ok(Math.abs(fastC - refC) < 1e-14);
+      assert.ok(Math.abs(combined.classical - refC) < 1e-14);
+      assert.ok(Math.abs(combined.pilotWave - refP) < 1e-14);
+    }
+  }
+
+  // Hand-constructed field with longitudinalFraction and multi-wavelength emitters
+  const mixedField = {
+    emitters: [
+      { x: 0, y: -1, z: 0, waveNumber: (2 * Math.PI) / 1.2, phase: 0.2, phaseRate: 1.0, amplitude: 0.7, transverse: { x: 0, y: 1, z: 0 }, side: { x: 0, y: 0, z: 1 }, longitudinalFraction: 0.4 },
+      { x: 0, y: 1, z: 0, waveNumber: (2 * Math.PI) / 2.4, phase: -0.5, phaseRate: 0.5, amplitude: 0.5, transverse: { x: 0, y: 1, z: 0 }, side: { x: 0, y: 0, z: 1 }, longitudinalFraction: 0 }
+    ]
+  };
+  const refMixed = sampleApertureField(mixedField, 5, 0.3, -0.4, 0.7).intensity;
+  assert.ok(Math.abs(sampleApertureFieldFast(mixedField, 5, 0.3, -0.4, 0.7) - refMixed) < 1e-14);
+  sampleApertureFieldCombined(mixedField, 5, 0.3, -0.4, 0.7, combined);
+  assert.ok(Math.abs(combined.classical - refMixed) < 1e-14);
+});
+
+test('computeTransverseWignerGrid matches sampleTransverseWignerFunction across aligned and non-aligned grids', () => {
+  for (const [stateName, mode, resolution] of [
+    ['Double-slit experiment', 'double-slit', 16],
+    ['Diffraction grating', 'grating', 24],
+    ['Pinhole experiment', 'pinhole', 18]
+  ]) {
+    const state = DEFAULT_WAVE_STATES.find((s) => s.name === stateName);
+    const activeWaves = state.waves.slice(0, state.waveCount);
+    const field = prepareApertureField(activeWaves, mode);
+    const grid = computeTransverseWignerGrid(activeWaves, field, DOUBLE_SLIT_DETECTOR_X, DETECTOR_TRANSVERSE_SPAN, resolution, 0.25);
+    let maxErr = 0;
+    let peak = 0;
+    for (let yBin = 0; yBin < resolution; yBin += 1) {
+      const y = ((yBin + 0.5) / resolution - 0.5) * DETECTOR_TRANSVERSE_SPAN;
+      for (let zBin = 0; zBin < resolution; zBin += 1) {
+        const z = ((zBin + 0.5) / resolution - 0.5) * DETECTOR_TRANSVERSE_SPAN;
+        const ref = sampleTransverseWignerFunction(activeWaves, DOUBLE_SLIT_DETECTOR_X, y, z, 0.25, field);
+        peak = Math.max(peak, Math.abs(ref));
+        maxErr = Math.max(maxErr, Math.abs(ref - grid[yBin * resolution + zBin]));
+      }
+    }
+    assert.ok(maxErr / Math.max(peak, 1e-12) < 1e-4, `${stateName} ${resolution}x${resolution}: relative error ${maxErr / peak}`);
+  }
 });
 
 test('tensor Gaussian splatters are strongest on-axis and vanish toward the beam edge', () => {

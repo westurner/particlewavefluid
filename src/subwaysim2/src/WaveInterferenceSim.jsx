@@ -1022,9 +1022,16 @@ function NativeResolutionDetector({ apertureField, waves, waveCount, interferenc
   const baseHeight = E2E_MODE ? Math.min(size.height, E2E_DETECTOR_MAX_DIMENSION) : size.height;
   const resolutionWidth = Math.min(gl.capabilities.maxTextureSize, Math.max(1, Math.round(baseWidth * gl.getPixelRatio() * pixelDensity)));
   const resolutionHeight = Math.min(gl.capabilities.maxTextureSize, Math.max(1, Math.round(baseHeight * gl.getPixelRatio() * pixelDensity)));
-  const resources = useMemo(() => createDetectorRenderResources(resolutionWidth, resolutionHeight), [resolutionHeight, resolutionWidth]);
+  const targetType = useMemo(() => selectDetectorRenderTargetType(gl), [gl]);
+  const resources = useMemo(() => createDetectorRenderResources(resolutionWidth, resolutionHeight, targetType), [resolutionHeight, resolutionWidth, targetType]);
+  const intensityScale = useMemo(() => {
+    const totalAmplitude = getApertureTotalAmplitude(apertureField);
+    return Math.max(0.001, 4 * totalAmplitude ** 2 / DOUBLE_SLIT_DETECTOR_X ** 2);
+  }, [apertureField]);
   const updateTime = useRef(0);
   const needsRefresh = useRef(true);
+  const resetHistory = useRef(false);
+  const previousWignerMode = useRef(detectorMechanicsMode === 'wigner-function');
   const comparisonScoreTimer = useRef(0);
   const previousDifferenceView = useRef(false);
   const scoreResponses = useRef(Array.from({ length: DETECTOR_SCORE_GRID_RESOLUTION ** 2 }, () => ({
@@ -1034,6 +1041,11 @@ function NativeResolutionDetector({ apertureField, waves, waveCount, interferenc
     wignerGpuSign: 0
   })));
   useEffect(() => {
+    const isWignerMode = detectorMechanicsMode === 'wigner-function';
+    if (isWignerMode !== previousWignerMode.current) {
+      resetHistory.current = true;
+      previousWignerMode.current = isWignerMode;
+    }
     needsRefresh.current = true;
   }, [apertureField, detectionTime, detectorMechanicsMode, glowTime, resources]);
 
@@ -1083,6 +1095,7 @@ function NativeResolutionDetector({ apertureField, waves, waveCount, interferenc
     });
     updateTime.current = 0;
     comparisonScoreTimer.current = 0;
+    resetHistory.current = false;
     needsRefresh.current = false;
     onComparisonScores(null);
   }, [clearToken, gl, onComparisonScores, resources]);
@@ -1091,47 +1104,51 @@ function NativeResolutionDetector({ apertureField, waves, waveCount, interferenc
     const emitters = apertureField?.emitters ?? [];
     const emitterCount = Math.min(emitters.length, DETECTOR_MAX_EMITTERS);
     const [phaseTexture, amplitudeTexture, polarizationTexture, sideTexture] = resources.emitterTextures;
-    phaseTexture.image.data.fill(0);
-    amplitudeTexture.image.data.fill(0);
-    polarizationTexture.image.data.fill(0);
-    sideTexture.image.data.fill(0);
+    const phaseData = phaseTexture.image.data;
+    const ampData = amplitudeTexture.image.data;
+    const polData = polarizationTexture.image.data;
+    const sideData = sideTexture.image.data;
+    phaseData.fill(0);
+    ampData.fill(0);
+    polData.fill(0);
+    sideData.fill(0);
     for (let index = 0; index < emitterCount; index += 1) {
       const emitter = emitters[index];
       const offset = index * 4;
-      phaseTexture.image.data[offset] = emitter.x;
-      phaseTexture.image.data[offset + 1] = emitter.y;
-      phaseTexture.image.data[offset + 2] = emitter.z;
-      phaseTexture.image.data[offset + 3] = emitter.waveNumber;
-      amplitudeTexture.image.data[offset] = emitter.phase;
-      amplitudeTexture.image.data[offset + 1] = emitter.phaseRate;
-      amplitudeTexture.image.data[offset + 2] = emitter.amplitude;
-      polarizationTexture.image.data[offset] = emitter.transverse.x;
-      polarizationTexture.image.data[offset + 1] = emitter.transverse.y;
-      polarizationTexture.image.data[offset + 2] = emitter.transverse.z;
-      sideTexture.image.data[offset] = emitter.side.x;
-      sideTexture.image.data[offset + 1] = emitter.side.y;
-      sideTexture.image.data[offset + 2] = emitter.side.z;
+      phaseData[offset] = emitter.x;
+      phaseData[offset + 1] = emitter.y;
+      phaseData[offset + 2] = emitter.z;
+      phaseData[offset + 3] = emitter.waveNumber;
+      ampData[offset] = emitter.phase;
+      ampData[offset + 1] = emitter.phaseRate;
+      ampData[offset + 2] = emitter.amplitude;
+      ampData[offset + 3] = Math.min(1, Math.max(0, Number(emitter.longitudinalFraction) || 0));
+      polData[offset] = emitter.transverse.x;
+      polData[offset + 1] = emitter.transverse.y;
+      polData[offset + 2] = emitter.transverse.z;
+      sideData[offset] = emitter.side.x;
+      sideData[offset + 1] = emitter.side.y;
+      sideData[offset + 2] = emitter.side.z;
     }
-    const referenceWeight = emitters.slice(0, emitterCount).reduce((total, emitter) => total + Math.abs(emitter.amplitude), 0);
-    const referenceWaveNumber = referenceWeight > 0
-      ? emitters.slice(0, emitterCount).reduce((total, emitter) => total + Math.abs(emitter.amplitude) * emitter.waveNumber, 0) / referenceWeight
-      : 1;
     phaseTexture.needsUpdate = true;
     amplitudeTexture.needsUpdate = true;
     polarizationTexture.needsUpdate = true;
     sideTexture.needsUpdate = true;
     resources.responseMaterial.uniforms.uEmitterCount.value = emitterCount;
-    resources.responseMaterial.uniforms.uPilotReferenceWaveNumber.value = referenceWaveNumber;
+    if (resources.fieldMaterial) {
+      resources.fieldMaterial.uniforms.uEmitterCount.value = emitterCount;
+    }
     needsRefresh.current = true;
   }, [apertureField, resources]);
 
   useEffect(() => {
-    resources.responseMaterial.uniforms.uPilotWave.value = detectorMechanicsMode === 'pilot-wave' ? 1 : 0;
-    resources.responseMaterial.uniforms.uComparisonEnabled.value = detectorModelComparison.enabled && detectorModelComparison.showDifference;
-    resources.responseMaterial.uniforms.uWignerFunction.value = detectorMechanicsMode === 'wigner-function';
-    resources.responseMaterial.uniforms.uShowWignerNegatives.value = wignerMechanics.showNegativeValues;
+    const responseUniforms = resources.responseMaterial.uniforms;
+    responseUniforms.uPilotWave.value = detectorMechanicsMode === 'pilot-wave' ? 1 : 0;
+    responseUniforms.uComparisonEnabled.value = detectorModelComparison.enabled && detectorModelComparison.showDifference;
+    responseUniforms.uWignerFunction.value = detectorMechanicsMode === 'wigner-function';
+    responseUniforms.uShowWignerNegatives.value = wignerMechanics.showNegativeValues;
     needsRefresh.current = true;
-  }, [detectorMechanicsMode, detectorModelComparison.enabled, resources, wignerMechanics.showNegativeValues]);
+  }, [detectorMechanicsMode, detectorModelComparison.enabled, detectorModelComparison.showDifference, resources, wignerMechanics.showNegativeValues]);
 
   useEffect(() => {
     const uniforms = resources.displayMaterial.uniforms;
@@ -1144,8 +1161,9 @@ function NativeResolutionDetector({ apertureField, waves, waveCount, interferenc
     uniforms.uPilotWave.value = detectorMechanicsMode === 'pilot-wave';
     uniforms.uWignerFunction.value = detectorMechanicsMode === 'wigner-function';
     uniforms.uComparisonEnabled.value = detectorModelComparison.enabled;
-    uniforms.uDifferenceView.value = detectorModelComparison.enabled && detectorModelComparison.showDifference;
-    uniforms.uReferencePilot.value = detectorModelComparison.referenceModel === 'pilot-wave';
+    uniforms.uDifferenceView.value = comparisonValuesActive;
+    uniforms.uReferenceModelId.value = detectorGpuModelId(detectorModelComparison.referenceModel);
+    uniforms.uCandidateModelId.value = detectorGpuModelId(detectorModelComparison.candidateModel);
   }, [detectorBrightness, detectorMechanicsMode, detectorModelComparison, detectorPalette, maskEnabled, resources]);
 
   useFrame((_, delta) => {
@@ -1159,39 +1177,42 @@ function NativeResolutionDetector({ apertureField, waves, waveCount, interferenc
       updateTime.current = 0;
     } else if (!needsRefresh.current) return;
     else elapsed = Math.max(0.01, detectorModelComparison.enabled && detectorModelComparison.showDifference
-      ? Math.max(detectorModelComparison.classical.detectionTime, detectorModelComparison.pilotWave.detectionTime)
+      ? Math.max(detectorModelComparison.classical.detectionTime, detectorModelComparison.pilotWave.detectionTime, detectorModelComparison.wignerGpu.detectionTime)
       : detectionTime) * 8;
     needsRefresh.current = false;
-    const totalAmplitude = apertureField?.emitters.reduce((total, emitter) => total + Math.abs(emitter.amplitude), 0) ?? 0;
     const uniforms = resources.responseMaterial.uniforms;
+    const isWignerMode = detectorMechanicsMode === 'wigner-function';
+    const currentTime = timeRef.current;
     uniforms.uPreviousResponse.value = resources.responseTargets[resources.historyIndex].texture;
-    uniforms.uIntensityScale.value = Math.max(0.001, 4 * totalAmplitude ** 2 / DOUBLE_SLIT_DETECTOR_X ** 2);
-    uniforms.uTime.value = timeRef.current;
+    uniforms.uIntensityScale.value = intensityScale;
+    uniforms.uTime.value = currentTime;
     uniforms.uElapsed.value = elapsed;
     uniforms.uDetectionTime.value = Math.max(0.01, detectionTime);
     uniforms.uGlowTime.value = Math.max(0.01, glowTime);
+    uniforms.uResetHistory.value = resetHistory.current;
+    resetHistory.current = false;
     const comparisonValuesActive = detectorModelComparison.enabled && detectorModelComparison.showDifference;
-    uniforms.uClassicalDetectionTime.value = comparisonValuesActive ? detectorModelComparison.classical.detectionTime : detectionTime;
-    uniforms.uClassicalGlowTime.value = comparisonValuesActive ? detectorModelComparison.classical.glowTime : glowTime;
-    uniforms.uPilotDetectionTime.value = comparisonValuesActive ? detectorModelComparison.pilotWave.detectionTime : detectionTime;
-    uniforms.uPilotGlowTime.value = comparisonValuesActive ? detectorModelComparison.pilotWave.glowTime : glowTime;
+    uniforms.uClassicalDetectionTime.value = Math.max(0.01, comparisonValuesActive ? detectorModelComparison.classical.detectionTime : detectionTime);
+    uniforms.uClassicalGlowTime.value = Math.max(0.01, comparisonValuesActive ? detectorModelComparison.classical.glowTime : glowTime);
+    uniforms.uPilotDetectionTime.value = Math.max(0.01, comparisonValuesActive ? detectorModelComparison.pilotWave.detectionTime : detectionTime);
+    uniforms.uPilotGlowTime.value = Math.max(0.01, comparisonValuesActive ? detectorModelComparison.pilotWave.glowTime : glowTime);
     const destinationIndex = 1 - resources.historyIndex;
     const currentTarget = gl.getRenderTarget();
-    const previousClearColor = gl.getClearColor(new Color());
-    const previousClearAlpha = gl.getClearAlpha();
     try {
-      gl.setClearColor(0x000000, 0);
+      if (isWignerMode && resources.canCacheWaveField && resources.fieldTarget && resources.fieldScene) {
+        resources.fieldMaterial.uniforms.uTime.value = currentTime;
+        gl.setRenderTarget(resources.fieldTarget);
+        gl.render(resources.fieldScene, resources.computeCamera);
+      }
       gl.setRenderTarget(resources.responseTargets[destinationIndex]);
-      gl.clear(true, false, false);
       gl.render(resources.computeScene, resources.computeCamera);
     } finally {
       gl.setRenderTarget(currentTarget);
-      gl.setClearColor(previousClearColor, previousClearAlpha);
     }
     resources.historyIndex = destinationIndex;
     resources.displayMaterial.uniforms.uResponse.value = resources.responseTargets[destinationIndex].texture;
     if (detectorModelComparison.enabled && (configurationRefresh || comparisonScoreTimer.current >= 0.5)) {
-      updateDetectorComparisonScores({ scoreResponses: scoreResponses.current, waves, waveCount, interferenceModes, experimentMode, apertureField, time: timeRef.current, elapsed, comparison: detectorModelComparison, onScores: onComparisonScores });
+      updateDetectorComparisonScores({ scoreResponses: scoreResponses.current, waves, waveCount, interferenceModes, experimentMode, apertureField, time: currentTime, elapsed, comparison: detectorModelComparison, onScores: onComparisonScores });
       comparisonScoreTimer.current = 0;
     }
   });
@@ -1223,8 +1244,11 @@ function ClassicExperimentDetector({ apertureField, waves, waveCount, interferen
   const wignerGpuSamples = useRef(null);
   const wignerGpuBusy = useRef(false);
   const wignerGpuSamplesReady = useRef(false);
+  const wignerGridScratch = useRef({});
+  const wignerGridValues = useRef(null);
+  const activeWaves = useMemo(() => waves.slice(0, waveCount), [waveCount, waves]);
   const comparisonUsesWignerGpu = detectorModelComparison.enabled
-    && [detectorModelComparison.referenceModel, detectorModelComparison.candidateModel].includes('wigner-gpu');
+    && [detectorModelComparison.referenceModel, detectorModelComparison.candidateModel].some((model) => DETECTOR_WIGNER_COMPARISON_MODELS.has(model));
   const needsWignerGpu = detectorMechanicsMode === 'wigner-gpu' || comparisonUsesWignerGpu;
   useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(() => {
@@ -1341,9 +1365,10 @@ function ClassicExperimentDetector({ apertureField, waves, waveCount, interferen
     const comparisonReference = detectorModelComparison.referenceModel;
     const comparisonCandidate = detectorModelComparison.candidateModel;
     const directFieldMode = experimentMode === 'field';
+    const currentTime = timeRef.current;
     const totalAmplitude = directFieldMode
-      ? waves.slice(0, waveCount).reduce((total, wave) => total + (wave.enabled === false ? 0 : Math.abs(Number(wave.amplitude) || 0)), 0)
-      : apertureField?.emitters.reduce((total, emitter) => total + Math.abs(emitter.amplitude), 0) ?? 0;
+      ? activeWaves.reduce((total, wave) => total + (wave.enabled === false ? 0 : Math.abs(Number(wave.amplitude) || 0)), 0)
+      : getApertureTotalAmplitude(apertureField);
     const intensityScale = Math.max(0.001, 4 * totalAmplitude ** 2 / (directFieldMode ? 1 : DOUBLE_SLIT_DETECTOR_X ** 2));
     const gpuState = wignerGpuProcessor.current;
     if (needsWignerGpu && gpuState.status === 'ready' && apertureField?.emitters?.length && !wignerGpuSamplesReady.current) {
@@ -1353,7 +1378,7 @@ function ClassicExperimentDetector({ apertureField, waves, waveCount, interferen
           emitters: apertureField.emitters,
           detectorX: DOUBLE_SLIT_DETECTOR_X,
           detectorSpan: DETECTOR_TRANSVERSE_SPAN,
-          time: timeRef.current,
+          time: currentTime,
           intensityScale
         }).then((values) => {
           if (wignerGpuProcessor.current !== gpuState) return;
@@ -1376,67 +1401,90 @@ function ClassicExperimentDetector({ apertureField, waves, waveCount, interferen
     const useCpuWignerFallback = needsWignerGpu && (!gpuState.processor || !apertureField?.emitters?.length);
     const gpuSampleResolution = resolution;
     const gpuSamplesForFrame = gpuSamplesReady ?? (useCpuWignerFallback
-      ? createCpuWignerFallbackGrid({ waves, waveCount, apertureField, time: timeRef.current, intensityScale, resolution })
+      ? createCpuWignerFallbackGrid({ waves, waveCount, apertureField, time: currentTime, intensityScale, resolution, scratch: wignerGridScratch.current })
       : null);
+    const isComparisonDifference = detectorModelComparison.enabled && detectorModelComparison.showDifference;
+    const isWignerDisplay = !isComparisonDifference && (detectorMechanicsMode === 'wigner-function' || detectorMechanicsMode === 'wigner-gpu');
+    let cpuWignerGrid = null;
+    if (!isComparisonDifference && detectorMechanicsMode === 'wigner-function') {
+      const pixelCount = resolution * resolution;
+      if (!wignerGridValues.current || wignerGridValues.current.length < pixelCount) {
+        wignerGridValues.current = new Float64Array(pixelCount);
+      }
+      cpuWignerGrid = computeTransverseWignerGrid(
+        activeWaves,
+        apertureField,
+        DOUBLE_SLIT_DETECTOR_X,
+        DETECTOR_TRANSVERSE_SPAN,
+        resolution,
+        currentTime,
+        wignerGridValues.current,
+        wignerGridScratch.current
+      );
+    }
     const stops = DETECTOR_PALETTE_COLORS[detectorPalette] ?? DETECTOR_PALETTE_COLORS.thermal;
     const colors = geometry.attributes.color.array;
     const responses = geometry.userData.responses;
+    const maskHalfHeight = APERTURE_SCREEN_HEIGHT * 0.5;
+    const invIntensityScale = 1 / intensityScale;
+    const isPilotMode = detectorMechanicsMode === 'pilot-wave';
     for (let yBin = 0; yBin < resolution; yBin += 1) {
       const y = ((yBin + 0.5) / resolution - 0.5) * DETECTOR_TRANSVERSE_SPAN;
+      const masked = maskEnabled && Math.abs(y) > maskHalfHeight;
       for (let zBin = 0; zBin < resolution; zBin += 1) {
         const z = ((zBin + 0.5) / resolution - 0.5) * DETECTOR_TRANSVERSE_SPAN;
         const bin = yBin * resolution + zBin;
         const response = responses[bin];
-        if (detectorModelComparison.enabled && detectorModelComparison.showDifference) {
-          const intensities = sampleDetectorModelIntensities({ waves, waveCount, interferenceModes, experimentMode, apertureField, x: DOUBLE_SLIT_DETECTOR_X, y, z, time: timeRef.current, includeWignerGpu: comparisonUsesWignerGpu });
-          const gpuWignerValue = sampleGpuWignerValue(gpuSamplesForFrame, y, z, gpuSampleResolution);
-          if (gpuWignerValue !== null) intensities.wignerGpu = gpuWignerValue;
+        if (isComparisonDifference) {
+          const intensities = sampleDetectorModelIntensities({ waves, activeWaves, waveCount, interferenceModes, experimentMode, apertureField, x: DOUBLE_SLIT_DETECTOR_X, y, z, time: currentTime, includeWignerGpu: false, intensityScale });
+          if (comparisonUsesWignerGpu) {
+            const gpuWignerValue = sampleGpuWignerValue(gpuSamplesForFrame, y, z, gpuSampleResolution);
+            if (gpuWignerValue !== null) intensities.wignerGpu = gpuWignerValue;
+          }
           response.classical = advanceDetectorResponse(response.classical, intensities.classical, elapsed, detectorModelComparison.classical.detectionTime, detectorModelComparison.classical.glowTime);
           response.pilotWave = advanceDetectorResponse(response.pilotWave, intensities.pilotWave, elapsed, detectorModelComparison.pilotWave.detectionTime, detectorModelComparison.pilotWave.glowTime);
           response.wignerGpu = advanceDetectorResponse(response.wignerGpu, Math.abs(intensities.wignerGpu), elapsed, detectorModelComparison.wignerGpu.detectionTime, detectorModelComparison.wignerGpu.glowTime);
           response.wignerGpuSign = Math.sign(intensities.wignerGpu);
-          const selectedResponse = detectorMechanicsMode === 'pilot-wave' ? response.pilotWave : detectorMechanicsMode === 'wigner-gpu' ? response.wignerGpu : response.classical;
+          const selectedResponse = isPilotMode ? response.pilotWave : detectorMechanicsMode === 'wigner-gpu' ? response.wignerGpu : response.classical;
           response.average = selectedResponse.average;
           response.glow = selectedResponse.glow;
-          const values = {
-            classical: scaleDetectorBrightness(response.classical.glow, detectorModelComparison.classical.brightness),
-            'pilot-wave': scaleDetectorBrightness(response.pilotWave.glow, detectorModelComparison.pilotWave.brightness),
-            'wigner-gpu': scaleSignedDetectorBrightness(response.wignerGpuSign * response.wignerGpu.glow, detectorModelComparison.wignerGpu.brightness)
-          };
-          if (maskEnabled && Math.abs(y) > APERTURE_SCREEN_HEIGHT / 2) {
-            color.set('#030509');
+          const classicalValue = scaleDetectorBrightness(response.classical.glow, detectorModelComparison.classical.brightness);
+          const pilotWaveValue = scaleDetectorBrightness(response.pilotWave.glow, detectorModelComparison.pilotWave.brightness);
+          const wignerValue = scaleSignedDetectorBrightness(response.wignerGpuSign * response.wignerGpu.glow, detectorModelComparison.wignerGpu.brightness);
+          if (masked) {
+            color.copy(DETECTOR_MASK_COLOR);
           } else {
-            const referenceValue = values[comparisonReference];
-            const candidateValue = values[comparisonCandidate];
+            const values = evaluateDetectorModelSample({ classicalValue, pilotWaveValue, wignerValue });
+            const referenceValue = values[comparisonReference] ?? classicalValue;
+            const candidateValue = values[comparisonCandidate] ?? pilotWaveValue;
             const difference = candidateValue - referenceValue;
-            color.set(difference >= 0 ? '#e95042' : '#38b8c0').lerp(stops[0], 1 - Math.min(1, Math.abs(difference)));
+            color.copy(difference >= 0 ? DETECTOR_POSITIVE_COLOR : DETECTOR_NEGATIVE_COLOR).lerp(stops[0], 1 - Math.min(1, Math.abs(difference)));
           }
         } else {
           const gpuWignerValue = detectorMechanicsMode === 'wigner-gpu' ? sampleGpuWignerValue(gpuSamplesForFrame, y, z, gpuSampleResolution) : null;
-          const rawWignerValue = detectorMechanicsMode === 'wigner-function' || detectorMechanicsMode === 'wigner-gpu'
-            ? (gpuWignerValue ?? sampleTransverseWignerFunction(waves.slice(0, waveCount), DOUBLE_SLIT_DETECTOR_X, y, z, timeRef.current, apertureField)) * (gpuWignerValue === null ? 1 : intensityScale)
+          const rawWignerValue = isWignerDisplay
+            ? (gpuWignerValue !== null ? gpuWignerValue * intensityScale : cpuWignerGrid ? cpuWignerGrid[bin] : sampleTransverseWignerFunction(activeWaves, DOUBLE_SLIT_DETECTOR_X, y, z, currentTime, apertureField))
             : null;
           const wignerValue = rawWignerValue !== null && !wignerMechanics.showNegativeValues ? Math.max(0, rawWignerValue) : rawWignerValue;
           const intensity = wignerValue !== null
             ? Math.abs(wignerValue)
-            : detectorMechanicsMode === 'pilot-wave'
-              ? samplePilotWaveCurrent(waves.slice(0, waveCount), DOUBLE_SLIT_DETECTOR_X, y, z, timeRef.current, apertureField).forwardFlux
+            : isPilotMode
+              ? samplePilotWaveCurrent(activeWaves, DOUBLE_SLIT_DETECTOR_X, y, z, currentTime, apertureField).forwardFlux
               : directFieldMode
                 ? (() => {
-                  const field = calculateWaveDisplacementAndTensorGaussian(waves.slice(0, waveCount), DOUBLE_SLIT_DETECTOR_X, z, timeRef.current, interferenceModes, y).displacement;
+                  const field = calculateWaveDisplacementAndTensorGaussian(activeWaves, DOUBLE_SLIT_DETECTOR_X, z, currentTime, interferenceModes, y).displacement;
                   return field.x ** 2 + field.y ** 2 + field.z ** 2;
                 })()
-                : sampleApertureField(apertureField, DOUBLE_SLIT_DETECTOR_X, y, z, timeRef.current).intensity;
-          const nextResponse = advanceDetectorResponse(response, intensity / intensityScale, elapsed, detectionTime, glowTime);
+                : sampleApertureFieldFast(apertureField, DOUBLE_SLIT_DETECTOR_X, y, z, currentTime);
+          const nextResponse = advanceDetectorResponse(response, intensity * invIntensityScale, elapsed, detectionTime, glowTime);
           response.average = nextResponse.average;
           response.glow = nextResponse.glow;
           if (wignerValue !== null) response.wignerSign = wignerValue < 0 ? 0 : 1;
-          if (maskEnabled && Math.abs(y) > APERTURE_SCREEN_HEIGHT / 2) {
-            color.set('#030509');
-          } else if (detectorMechanicsMode === 'wigner-function' || detectorMechanicsMode === 'wigner-gpu') {
+          if (masked) {
+            color.copy(DETECTOR_MASK_COLOR);
+          } else if (isWignerDisplay) {
             const magnitude = scaleDetectorBrightness(response.glow, detectorBrightness);
-            const signColor = response.wignerSign >= 0.5 ? '#e95042' : '#38b8c0';
-            color.set('#080d17').lerp(new Color(signColor), magnitude);
+            color.copy(DETECTOR_WIGNER_BG_COLOR).lerp(response.wignerSign >= 0.5 ? DETECTOR_POSITIVE_COLOR : DETECTOR_NEGATIVE_COLOR, magnitude);
           } else {
             const brightness = scaleDetectorBrightness(response.glow, detectorBrightness);
             const palettePosition = brightness * (stops.length - 1);
@@ -1444,17 +1492,21 @@ function ClassicExperimentDetector({ apertureField, waves, waveCount, interferen
             color.copy(stops[lowerStop]).lerp(stops[Math.min(lowerStop + 1, stops.length - 1)], palettePosition - lowerStop);
           }
         }
+        const r = color.r;
+        const g = color.g;
+        const b = color.b;
+        const baseOffset = bin * 18;
         for (let vertex = 0; vertex < 6; vertex += 1) {
-          const colorOffset = (bin * 6 + vertex) * 3;
-          colors[colorOffset] = color.r;
-          colors[colorOffset + 1] = color.g;
-          colors[colorOffset + 2] = color.b;
+          const colorOffset = baseOffset + vertex * 3;
+          colors[colorOffset] = r;
+          colors[colorOffset + 1] = g;
+          colors[colorOffset + 2] = b;
         }
       }
     }
     geometry.attributes.color.needsUpdate = true;
     if (detectorModelComparison.enabled && (configurationRefresh || comparisonScoreTimer.current >= 0.5)) {
-      updateDetectorComparisonScores({ scoreResponses: comparisonScoreResponses.current, waves, waveCount, interferenceModes, experimentMode, apertureField, time: timeRef.current, elapsed, comparison: detectorModelComparison, onScores: onComparisonScores, wignerGpuValues: gpuSamplesForFrame, wignerGpuResolution: gpuSampleResolution });
+      updateDetectorComparisonScores({ scoreResponses: comparisonScoreResponses.current, waves, waveCount, interferenceModes, experimentMode, apertureField, time: currentTime, elapsed, comparison: detectorModelComparison, onScores: onComparisonScores, wignerGpuValues: gpuSamplesForFrame, wignerGpuResolution: gpuSampleResolution });
       comparisonScoreTimer.current = 0;
     }
   });
@@ -1471,7 +1523,7 @@ function ExperimentDetector({ implementation, experimentMode, ...props }) {
   const { setScores } = useContext(DetectorComparisonScoreContext);
   const detectorProps = { ...props, detectorModelComparison, onComparisonScores: setScores };
   const comparisonUsesWignerGpu = detectorModelComparison.enabled
-    && [detectorModelComparison.referenceModel, detectorModelComparison.candidateModel].includes('wigner-gpu');
+    && [detectorModelComparison.referenceModel, detectorModelComparison.candidateModel].some((model) => DETECTOR_WIGNER_COMPARISON_MODELS.has(model));
   return implementation === 'native' && experimentMode !== 'field' && detectorProps.detectorMechanicsMode !== 'wigner-gpu' && !comparisonUsesWignerGpu
     ? <NativeResolutionDetector {...detectorProps} />
     : <ClassicExperimentDetector {...detectorProps} experimentMode={experimentMode} />;
