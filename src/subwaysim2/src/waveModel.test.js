@@ -228,7 +228,14 @@ test('decay attenuates a wave only downstream of its origin', () => {
 });
 
 test('polarization maps scalar, transverse, and longitudinal displacement vectors', () => {
-  assert.deepEqual(POLARIZATION_MODES, ['Scalar', 'Transverse', 'Longitudinal', 'Electromagnetic', 'EM-Tensor-Gaussian']);
+  assert.deepEqual(POLARIZATION_MODES.slice(0, 5), ['Scalar', 'Transverse', 'Longitudinal', 'Electromagnetic', 'EM-Tensor-Gaussian']);
+  assert.ok(POLARIZATION_MODES.includes('EM-Riemann-Silberstein-Helical'));
+  assert.ok(POLARIZATION_MODES.includes('EM-Twistor-Gauss-Ez'));
+  assert.ok(POLARIZATION_MODES.includes('EM-ENZ-Hyperbolic'));
+  assert.ok(POLARIZATION_MODES.includes('EM-Proca-Longitudinal'));
+  assert.ok(POLARIZATION_MODES.includes('EM-Stratton-Chu-Bateman'));
+  assert.ok(POLARIZATION_MODES.includes('EM-Time-Reflection-PTC'));
+  assert.ok(POLARIZATION_MODES.includes('EM-Dual-Schubert-19ab'));
   const baseWave = { wavelength: 4, amplitude: 1, phaseMode: 'Standard', phaseOffset: 0, phaseRate: 0, direction: { x: 0, y: 0, z: 1 } };
   assert.deepEqual(calculateWaveDisplacement([{ ...baseWave, polarization: 'Scalar' }], 0, 1, 0), { x: 0, y: 1, z: 0 });
   assert.deepEqual(calculateWaveDisplacement([{ ...baseWave, polarization: 'Longitudinal' }], 0, 1, 0), { x: 0, y: 0, z: 1 });
@@ -236,6 +243,8 @@ test('polarization maps scalar, transverse, and longitudinal displacement vector
   const circular = { ...baseWave, phaseMode: 'Circular-Left', polarization: 'Electromagnetic' };
   const electromagnetic = calculateWaveDisplacement([circular], 0, 0, 0);
   assert.ok(Math.hypot(electromagnetic.x, electromagnetic.y, electromagnetic.z) > 0);
+  const apertureWithEz = prepareApertureField([{ ...baseWave, polarization: 'EM-Twistor-Gauss-Ez', emParams: { transverseFocusNA: 0.7 } }], 'double-slit');
+  assert.ok(Math.abs(apertureWithEz.emitters[0].longitudinalFraction - 0.7) < 1e-12);
 });
 
 test('electromagnetic plane wave is transverse, null, and derives B from k cross E', () => {

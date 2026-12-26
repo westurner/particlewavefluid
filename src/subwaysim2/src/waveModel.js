@@ -1,4 +1,23 @@
 import { calculateMaxwellStressTensor, normalizeTensorGaussian } from './lib/simulationMechanics.js';
+import {
+  applySignalsEmPolarization,
+  computeWaveLongitudinalFraction,
+  DEFAULT_SIGNALS_EM_PARAMS,
+  isAnyEmPolarization,
+  isSignalsEmPolarization,
+  normalizeEmParams,
+  SIGNALS_EM_MODE_METADATA,
+  SIGNALS_EM_POLARIZATION_MODES
+} from './emSignalsModels.js';
+
+export {
+  DEFAULT_SIGNALS_EM_PARAMS,
+  isAnyEmPolarization,
+  isSignalsEmPolarization,
+  normalizeEmParams,
+  SIGNALS_EM_MODE_METADATA,
+  SIGNALS_EM_POLARIZATION_MODES
+};
 
 export const MAX_WAVES = 8;
 export const DEFAULT_WAVE_COUNT = 6;
@@ -42,7 +61,7 @@ export const DEFAULT_APERTURE_SETTINGS = {
   slitScreenRotationZ: 0,
   detectorDistance: DOUBLE_SLIT_DETECTOR_X - DOUBLE_SLIT_SCREEN_X
 };
-export const POLARIZATION_MODES = ['Scalar', 'Transverse', 'Longitudinal', 'Electromagnetic', 'EM-Tensor-Gaussian'];
+export const POLARIZATION_MODES = ['Scalar', 'Transverse', 'Longitudinal', 'Electromagnetic', 'EM-Tensor-Gaussian', ...SIGNALS_EM_POLARIZATION_MODES];
 
 export const PHASE_MODES = [
   'Standard',
@@ -120,6 +139,8 @@ export function getOrbitalAngularMomentum(wave) {
 }
 
 function cloneWave(wave) {
+  const polarization = POLARIZATION_MODES.includes(wave.polarization) ? wave.polarization : 'Scalar';
+  const hasEmParams = wave.emParams !== undefined || isSignalsEmPolarization(polarization);
   return {
     ...wave,
     origin: { ...DEFAULT_SIGNAL_ORIGIN, ...(wave.origin || {}) },
@@ -128,7 +149,8 @@ function cloneWave(wave) {
     decayRate: Math.max(0, Number(wave.decayRate) || 0),
     beamWaist: Math.max(0.1, Number(wave.beamWaist) || DEFAULT_BEAM_WAIST),
     orbitalAngularMomentum: getOrbitalAngularMomentum(wave),
-    polarization: POLARIZATION_MODES.includes(wave.polarization) ? wave.polarization : 'Scalar'
+    polarization,
+    ...(hasEmParams ? { emParams: normalizeEmParams(wave.emParams) } : {})
   };
 }
 
@@ -503,7 +525,7 @@ export function calculateWaveOrbitalPhase(waves, x, z, time, y = 0) {
   let imaginary = 0;
   for (let index = 0; index < Math.min(waves.length, MAX_WAVES); index += 1) {
     const wave = waves[index];
-    if (wave.enabled === false || wave.polarization !== 'EM-Tensor-Gaussian') continue;
+    if (wave.enabled === false || (wave.polarization !== 'EM-Tensor-Gaussian' && !isSignalsEmPolarization(wave.polarization))) continue;
     if (wave.phaseMode !== 'Helical-Left' && wave.phaseMode !== 'Helical-Right') continue;
     const wavelength = Math.max(0.1, Number(wave.wavelength) || 0.1);
     const waveNumber = (Math.PI * 2) / wavelength;
@@ -1096,13 +1118,33 @@ export function calculateElectromagneticField(wave, x, z, time, y = 0, includeTe
     || wave.phaseMode === 'Circular-Right'
     || wave.phaseMode === 'Helical-Left'
     || wave.phaseMode === 'Helical-Right';
-  const electric = circular
+  let electric = circular
     ? scaleVector(addVectors(scaleVector(frame.transverse, Math.cos(vortexPhase)), scaleVector(frame.side, handedness * Math.sin(vortexPhase))), magnitude)
     : scaleVector(frame.transverse, magnitude * carrier);
-  const magnetic = includeMagnetic ? cross(frame.direction, electric) : { x: 0, y: 0, z: 0 };
+  let magnetic = includeMagnetic ? cross(frame.direction, electric) : { x: 0, y: 0, z: 0 };
+  let longitudinalFraction = 0;
+  let invariants;
+  if (isSignalsEmPolarization(wave.polarization)) {
+    const baseMagneticForEm = includeMagnetic ? magnetic : cross(frame.direction, electric);
+    const signalsEm = applySignalsEmPolarization({
+      polarization: wave.polarization,
+      emParams: wave.emParams,
+      baseElectric: electric,
+      baseMagnetic: baseMagneticForEm,
+      frame,
+      waveNumber,
+      temporalPhase,
+      time,
+      circular,
+      handedness
+    });
+    electric = signalsEm.electric;
+    magnetic = includeMagnetic ? signalsEm.magnetic : { x: 0, y: 0, z: 0 };
+    longitudinalFraction = signalsEm.longitudinalFraction;
+    invariants = signalsEm.invariants;
+  }
   const maxwell = calculateMaxwellStressTensor(electric, magnetic);
   const { electricEnergy, magneticEnergy } = maxwell;
-  const energy = includeTensor ? maxwell.energyDensity : 0;
   let normalizedTensor;
   if (includeTensor) {
     normalizedTensor = electricEnergy > 0 ? maxwell.tensor.map((value) => value / electricEnergy) : maxwell.tensor;
@@ -1111,6 +1153,8 @@ export function calculateElectromagneticField(wave, x, z, time, y = 0, includeTe
     electric,
     magnetic,
     gaussian,
+    longitudinalFraction,
+    ...(invariants ? { invariants } : {}),
     intensity: electricEnergy + magneticEnergy,
     ...(includeTensor ? { tensor: normalizedTensor } : {}),
     tensorGaussian: normalizeTensorGaussian(electricEnergy, gaussian)
@@ -1163,6 +1207,7 @@ export function prepareApertureField(waves, experimentMode, apertureSettings = D
         : { x: DOUBLE_SLIT_SCREEN_X, y: point.y, z: point.z };
       const frame = calculateWaveFrame(wave, emitterPosition.x, emitterPosition.y, emitterPosition.z);
       const beamProfile = Math.exp(-(frame.transverseRadius ** 2) / (2 * beamWaist ** 2));
+      const longitudinalFraction = computeWaveLongitudinalFraction(wave);
       emitters.push({
         x: emitterPosition.x,
         y: emitterPosition.y,
@@ -1172,7 +1217,8 @@ export function prepareApertureField(waves, experimentMode, apertureSettings = D
         phase: waveNumber * frame.longitudinal + phaseOffset,
         amplitude: amplitude * calculateWaveEnvelope(wave, frame.longitudinal) * beamProfile * point.weight,
         transverse: frame.transverse,
-        side: frame.side
+        side: frame.side,
+        ...(longitudinalFraction > 0 ? { longitudinalFraction } : {})
       });
     }
   }
@@ -1417,10 +1463,10 @@ export function calculateWaveDisplacementAndTensorGaussian(waves, x, z, time, in
   for (let index = 0; index < Math.min(waves.length, MAX_WAVES); index += 1) {
     const wave = waves[index];
     if (wave.enabled === false) continue;
-    if (wave.polarization === 'Electromagnetic' || wave.polarization === 'EM-Tensor-Gaussian') {
+    if (isAnyEmPolarization(wave.polarization)) {
       if (responseLayerCount === 0) continue;
       const field = calculateElectromagneticField(wave, x, z, time, y, false);
-      const isTensorGaussian = wave.polarization === 'EM-Tensor-Gaussian';
+      const isTensorGaussian = wave.polarization === 'EM-Tensor-Gaussian' || isSignalsEmPolarization(wave.polarization);
       const fieldScale = (isTensorGaussian ? field.tensorGaussian : 1) * responseLayerCount;
       const electromagneticDisplacement = scaleVector(field.electric, fieldScale);
       displacement.x += electromagneticDisplacement.x;
@@ -1458,7 +1504,11 @@ export function calculateWaveTensorGaussian(waves, x, z, time, interferenceModes
   let total = 0;
   for (let index = 0; index < Math.min(waves.length, MAX_WAVES); index += 1) {
     const wave = waves[index];
-    if (wave.enabled === false || wave.polarization !== 'EM-Tensor-Gaussian') continue;
+    if (wave.enabled === false || (wave.polarization !== 'EM-Tensor-Gaussian' && !isSignalsEmPolarization(wave.polarization))) continue;
+    if (isSignalsEmPolarization(wave.polarization)) {
+      total += calculateElectromagneticField(wave, x, z, time, y, false).tensorGaussian * responseLayerCount;
+      continue;
+    }
     const wavelength = Math.max(0.1, Number(wave.wavelength) || 0.1);
     const phaseOffset = Number(wave.phaseOffset) || 0;
     const phaseRate = Number(wave.phaseRate) || 0;

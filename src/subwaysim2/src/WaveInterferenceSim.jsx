@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { Html } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, FloatType, FrontSide, HalfFloatType, Mesh, NearestFilter, NoBlending, OrthographicCamera, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector3, WebGLRenderTarget } from 'three';
-import { advanceDetectorResponse, calculateOcclusionTransmission, calculateWaveDerivative, calculateWaveDisplacementAndTensorGaussian, calculateWaveFrame, calculateWaveOrbitalPhase, calculateWaveTensorGaussian, cloneWaveState, combineWaves, computeTransverseWignerGrid, DEFAULT_APERTURE_SETTINGS, DEFAULT_BEAM_WAIST, DEFAULT_SIGNAL_DIRECTION, DEFAULT_SIGNAL_ORIGIN, DEFAULT_SIGNAL_ROTATION, DEFAULT_WAVE_STATES, DOUBLE_SLIT_CENTERS, DOUBLE_SLIT_DETECTOR_X, DOUBLE_SLIT_SCREEN_THICKNESS, DOUBLE_SLIT_SCREEN_X, DOUBLE_SLIT_WIDTH, APERTURE_SCREEN_DEPTH, APERTURE_SCREEN_HEIGHT, DETECTOR_TRANSVERSE_SPAN, detectorDistanceForSlitScreenPosition, filterWavesByPhase, getApertureTotalAmplitude, getOrbitalAngularMomentum, getSlitGeometry, getSlitScreenPlane, GRATING_SLIT_CENTERS, GRATING_SLIT_SPACING, GRATING_SLIT_WIDTH, HELICAL_TOPOLOGICAL_CHARGE, INTERFERENCE_MODES, MAX_WAVES, normalizeApertureSettings, OCCLUSION_PRESETS, OAM_CHARGE_MAX, OAM_CHARGE_MIN, PHASE_MODES, PINHOLE_RADIUS, POLARIZATION_MODES, prepareApertureField, readSavedWaveStates, sampleApertureField, sampleApertureFieldCombined, sampleApertureFieldFast, samplePilotWaveCurrent, sampleTransverseWignerFunction, sampleWignerMechanics, SIGNAL_SOURCE_PRESETS, SINGLE_SLIT_WIDTH, slitScreenPlaneDepth, TWO_SOURCE_CENTERS, WIGNER_MECHANICS_QUANTITIES, WIGNER_TRANSVERSE_INTEGRATION_INTERVALS, WIGNER_TRANSVERSE_INTEGRATION_RANGE, writeSavedWaveStates } from './waveModel.js';
+import { advanceDetectorResponse, calculateElectromagneticField, calculateOcclusionTransmission, calculateWaveDerivative, calculateWaveDisplacementAndTensorGaussian, calculateWaveFrame, calculateWaveOrbitalPhase, calculateWaveTensorGaussian, cloneWaveState, combineWaves, computeTransverseWignerGrid, DEFAULT_APERTURE_SETTINGS, DEFAULT_BEAM_WAIST, DEFAULT_SIGNAL_DIRECTION, DEFAULT_SIGNAL_ORIGIN, DEFAULT_SIGNAL_ROTATION, DEFAULT_WAVE_STATES, DOUBLE_SLIT_CENTERS, DOUBLE_SLIT_DETECTOR_X, DOUBLE_SLIT_SCREEN_THICKNESS, DOUBLE_SLIT_SCREEN_X, DOUBLE_SLIT_WIDTH, APERTURE_SCREEN_DEPTH, APERTURE_SCREEN_HEIGHT, DETECTOR_TRANSVERSE_SPAN, detectorDistanceForSlitScreenPosition, filterWavesByPhase, getApertureTotalAmplitude, getOrbitalAngularMomentum, getSlitGeometry, getSlitScreenPlane, GRATING_SLIT_CENTERS, GRATING_SLIT_SPACING, GRATING_SLIT_WIDTH, HELICAL_TOPOLOGICAL_CHARGE, INTERFERENCE_MODES, isAnyEmPolarization, isSignalsEmPolarization, MAX_WAVES, normalizeApertureSettings, normalizeEmParams, OCCLUSION_PRESETS, OAM_CHARGE_MAX, OAM_CHARGE_MIN, PHASE_MODES, PINHOLE_RADIUS, POLARIZATION_MODES, prepareApertureField, readSavedWaveStates, sampleApertureField, sampleApertureFieldCombined, sampleApertureFieldFast, samplePilotWaveCurrent, sampleTransverseWignerFunction, sampleWignerMechanics, SIGNAL_SOURCE_PRESETS, SIGNALS_EM_MODE_METADATA, SINGLE_SLIT_WIDTH, slitScreenPlaneDepth, TWO_SOURCE_CENTERS, WIGNER_MECHANICS_QUANTITIES, WIGNER_TRANSVERSE_INTEGRATION_INTERVALS, WIGNER_TRANSVERSE_INTEGRATION_RANGE, writeSavedWaveStates } from './waveModel.js';
 import { createSolitonSolverState, DEFAULT_SOLITON_CONFIG, deriveSolitonPhysicsParameters, evaluateBathymetryAt, evaluateOamSolitonTransverseProfile, evaluateSolitonCheckFigures, evaluateSolitonTelemetryDiagnostics, evaluateTubularCrestAt, getBathymetryProfileDetails, getSolitonEquationDetails, getWaterHdlLdlPathwayDetails, normalizeSolitonConfig, OAM_SOLITON_CHARGE_MAX, OAM_SOLITON_CHARGE_MIN, sampleSolitonFieldAt, SOLITON_BATHYMETRY_OPTIONS, SOLITON_BOUNDARY_OPTIONS, SOLITON_DOMAIN_OPTIONS, SOLITON_DOMAIN_SPAN, SOLITON_EMISSION_SIDE_OPTIONS, SOLITON_EQUATION_DETAILS, SOLITON_EQUATION_OPTIONS, SOLITON_FLUID_OPTIONS, SOLITON_FLUIDS, stepSolitonSolver, triggerSolitonLauncherImpulse, WATER_HDL_LDL_PATHWAY_OPTIONS } from './solitonWaveModel.js';
 import { HistoryControls, NumericParamControl, ParamEditingToggle, ParamSelect } from './lib/ParamControls.jsx';
 import { useSimulationEditor, useUndoRedoShortcuts } from './lib/simulation-state.js';
@@ -1977,7 +1977,7 @@ function WaveField({ waves, waveCount, interferenceModes, running, timeRef, expe
     material.uniforms.uTintEnabled.value = particleAppearance.colorMode === 'custom';
   }, [material, particleAppearance.color, particleAppearance.colorMode]);
   useEffect(() => {
-    material.uniforms.uTensorSplatters.value = showTensorGaussianSplatters && waves.slice(0, waveCount).some((wave) => wave.enabled !== false && wave.polarization === 'EM-Tensor-Gaussian');
+    material.uniforms.uTensorSplatters.value = showTensorGaussianSplatters && waves.slice(0, waveCount).some((wave) => wave.enabled !== false && (wave.polarization === 'EM-Tensor-Gaussian' || isSignalsEmPolarization(wave.polarization)));
   }, [material, showTensorGaussianSplatters, waveCount, waves]);
 
   useFrame((_, delta) => {
@@ -2059,13 +2059,13 @@ function WaveField({ waves, waveCount, interferenceModes, running, timeRef, expe
 
     const activeWaves = waves.slice(0, waveCount);
     const activeWaveCount = activeWaves.filter((wave) => wave.enabled !== false).length;
-    const hasOrbitalWaves = activeWaves.some((wave) => wave.enabled !== false
-      && wave.polarization === 'EM-Tensor-Gaussian'
+    const isTensorEm = (wave) => wave.enabled !== false && (wave.polarization === 'EM-Tensor-Gaussian' || isSignalsEmPolarization(wave.polarization));
+    const hasOrbitalWaves = activeWaves.some((wave) => isTensorEm(wave)
       && (wave.phaseMode === 'Helical-Left' || wave.phaseMode === 'Helical-Right'));
     const tensorWaves = usesApertureExperiment
-      ? activeWaves.filter((wave) => wave.enabled !== false && wave.polarization === 'EM-Tensor-Gaussian')
+      ? activeWaves.filter(isTensorEm)
       : null;
-    const tensorGaussianWave = activeWaves.find((wave) => wave.enabled !== false && wave.polarization === 'EM-Tensor-Gaussian');
+    const tensorGaussianWave = activeWaves.find(isTensorEm);
     for (let index = 0; index < particleCount; index += 1) {
       const x = basePositions[index * 3];
       const y = basePositions[index * 3 + 1];
@@ -2782,8 +2782,57 @@ function WaveEditor({ wave, index, onChange, onDuplicate, onRemove, canDuplicate
           <RangeControl label="Phase rate" value={wave.phaseRate} min={-3} max={3} step={0.01} suffix=" /s" editing={editing} isDefault={isDefault(['waves', index, 'phaseRate'])} onReset={() => onResetPath(['waves', index, 'phaseRate'])} onChange={(value) => update('phaseRate', value)} />
           <ParamSelect className="wave-select" label="Phase mode" value={wave.phaseMode} options={PHASE_MODES} onChange={changePhaseMode} />
           {isHelical(wave.phaseMode) && <RangeControl label="OAM charge (ℓ)" value={getOrbitalAngularMomentum(wave)} min={OAM_CHARGE_MIN} max={OAM_CHARGE_MAX} step={1} editing={editing} isDefault={isDefault(['waves', index, 'orbitalAngularMomentum'])} onReset={() => onResetPath(['waves', index, 'orbitalAngularMomentum'])} onChange={(value) => update('orbitalAngularMomentum', value)} />}
-          <ParamSelect className="wave-select" label="Polarization" value={wave.polarization ?? 'Scalar'} options={POLARIZATION_MODES} onChange={(value) => update('polarization', value)} />
-          {(['Electromagnetic', 'EM-Tensor-Gaussian'].includes(wave.polarization)) && <RangeControl label="Beam waist" value={wave.beamWaist ?? DEFAULT_BEAM_WAIST} min={0.5} max={9} step={0.1} suffix=" u" editing={editing} isDefault={isDefault(['waves', index, 'beamWaist'])} onReset={() => onResetPath(['waves', index, 'beamWaist'])} onChange={(value) => update('beamWaist', value)} />}
+          <ParamSelect className="wave-select" label="Polarization" value={wave.polarization ?? 'Scalar'} options={POLARIZATION_MODES.map((mode) => (isSignalsEmPolarization(mode) ? { value: mode, label: `${SIGNALS_EM_MODE_METADATA[mode].label} [JS]` } : mode))} onChange={(value) => update('polarization', value)} />
+          {isAnyEmPolarization(wave.polarization) && <RangeControl label="Beam waist" value={wave.beamWaist ?? DEFAULT_BEAM_WAIST} min={0.5} max={9} step={0.1} suffix=" u" editing={editing} isDefault={isDefault(['waves', index, 'beamWaist'])} onReset={() => onResetPath(['waves', index, 'beamWaist'])} onChange={(value) => update('beamWaist', value)} />}
+          {isSignalsEmPolarization(wave.polarization) && (() => {
+            const emMeta = SIGNALS_EM_MODE_METADATA[wave.polarization];
+            const emParams = normalizeEmParams(wave.emParams);
+            const updateEm = (key, val) => update('emParams', { ...emParams, [key]: val });
+            const sampleField = calculateElectromagneticField(wave, 0, 0, 0, 0, true, true);
+            const inv = sampleField.invariants;
+            return (
+              <div className="wave-signals-em-controls">
+                <small className="wave-signals-em-note">
+                  {emMeta.source}{emMeta.conditional ? ' · Conditional (Pending)' : ''} — {emMeta.description}
+                </small>
+                {wave.polarization === 'EM-Riemann-Silberstein-Helical' && (
+                  <RangeControl label="Cayley duality θ" value={emParams.dualityAngle} min={-Math.PI} max={Math.PI} step={0.01} suffix=" rad" editing={editing} onChange={(v) => updateEm('dualityAngle', v)} />
+                )}
+                {wave.polarization === 'EM-Twistor-Gauss-Ez' && (
+                  <RangeControl label="Focusing NA (k⊥/k)" value={emParams.transverseFocusNA} min={0} max={0.99} step={0.01} editing={editing} onChange={(v) => updateEm('transverseFocusNA', v)} />
+                )}
+                {wave.polarization === 'EM-ENZ-Hyperbolic' && <>
+                  <RangeControl label="Frequency ratio ω/ωp" value={emParams.omegaRatio} min={0.1} max={3} step={0.02} editing={editing} onChange={(v) => updateEm('omegaRatio', v)} />
+                  <RangeControl label="Drude loss γ" value={emParams.lossGamma} min={0.01} max={2} step={0.01} editing={editing} onChange={(v) => updateEm('lossGamma', v)} />
+                  <RangeControl label="Metal fill fraction f" value={emParams.fillFraction} min={0} max={1} step={0.01} editing={editing} onChange={(v) => updateEm('fillFraction', v)} />
+                </>}
+                {wave.polarization === 'EM-Proca-Longitudinal' && (
+                  <RangeControl label="Proca mass m_eff" value={emParams.procaMass} min={0} max={2} step={0.01} editing={editing} onChange={(v) => updateEm('procaMass', v)} />
+                )}
+                {wave.polarization === 'EM-Stratton-Chu-Bateman' && <>
+                  <RangeControl label="Conductivity σ" value={emParams.conductivitySigma} min={0} max={5} step={0.05} editing={editing} onChange={(v) => updateEm('conductivitySigma', v)} />
+                  <RangeControl label="Permittivity ε" value={emParams.permittivityEps} min={0.1} max={20} step={0.1} editing={editing} onChange={(v) => updateEm('permittivityEps', v)} />
+                </>}
+                {wave.polarization === 'EM-Time-Reflection-PTC' && <>
+                  <RangeControl label="Initial index n₁" value={emParams.indexN1} min={0.5} max={5} step={0.05} editing={editing} onChange={(v) => updateEm('indexN1', v)} />
+                  <RangeControl label="Final index n₂" value={emParams.indexN2} min={0.5} max={5} step={0.05} editing={editing} onChange={(v) => updateEm('indexN2', v)} />
+                  <RangeControl label="Rise time τ" value={emParams.riseTime} min={0.01} max={5} step={0.02} suffix=" s" editing={editing} onChange={(v) => updateEm('riseTime', v)} />
+                </>}
+                {wave.polarization === 'EM-Dual-Schubert-19ab' && <>
+                  <RangeControl label="Chiral slip ΔS" value={emParams.chiralSlip} min={-Math.PI} max={Math.PI} step={0.01} suffix=" rad" editing={editing} onChange={(v) => updateEm('chiralSlip', v)} />
+                  <RangeControl label="DDF velocity β" value={emParams.ddfBeta} min={-0.95} max={0.95} step={0.01} editing={editing} onChange={(v) => updateEm('ddfBeta', v)} />
+                </>}
+                {inv && (
+                  <small className="wave-signals-em-invariants">
+                    cE·B={inv.kleinQuadric.toFixed(3)} · I₁={inv.lorentzInv1.toFixed(3)} · |E_z|/|E|={inv.ezRatio.toFixed(3)}
+                    {wave.polarization === 'EM-ENZ-Hyperbolic' ? ` · Γ_ENZ=${inv.enzEnhancement.toFixed(2)}` : ''}
+                    {wave.polarization === 'EM-Dual-Schubert-19ab' && inv.meta ? ` · V=${inv.meta.visibility.toFixed(3)}` : ''}
+                    {wave.polarization === 'EM-Time-Reflection-PTC' && inv.meta ? ` · α=${inv.meta.bogAlpha.toFixed(2)} β=${inv.meta.bogBeta.toFixed(2)}` : ''}
+                  </small>
+                )}
+              </div>
+            );
+          })()}
           <VectorControl label="Signal origin" value={wave.origin} min={-9} max={9} step={0.1} editing={editing} isDefault={(axis) => isDefault(['waves', index, 'origin', axis])} onReset={(axis) => onResetPath(['waves', index, 'origin', axis])} onChange={(axis, value) => updateVector('origin', axis, value, DEFAULT_SIGNAL_ORIGIN)} />
           <VectorControl label="Signal direction" value={wave.direction} min={-1} max={1} step={0.05} editing={editing} isDefault={(axis) => isDefault(['waves', index, 'direction', axis])} onReset={(axis) => onResetPath(['waves', index, 'direction', axis])} onChange={(axis, value) => updateVector('direction', axis, value, DEFAULT_SIGNAL_DIRECTION)} />
           <VectorControl label="Signal rotation (XYZ)" value={wave.rotation} min={-3.15} max={3.15} step={0.05} editing={editing} isDefault={(axis) => isDefault(['waves', index, 'rotation', axis])} onReset={(axis) => onResetPath(['waves', index, 'rotation', axis])} onChange={(axis, value) => updateVector('rotation', axis, value, DEFAULT_SIGNAL_ROTATION)} />
@@ -3507,7 +3556,7 @@ export default function WaveInterferenceSim({ onBack }) {
       {orbitalStates.length > 0 && <aside className="wave-oam-readout" aria-label="Active orbital angular momentum states">
         <span className="wave-oam-kicker">ORBITAL STATES</span>
         <div className="wave-oam-state-list">{orbitalStates.map(({ index, charge, prefix = 'W' }) => <span className="wave-oam-state" key={`${prefix}-${index}`}>{prefix}{index + 1} ℓ={charge > 0 ? `+${charge}` : charge}</span>)}</div>
-        {(orbitalStates.some(({ wave }) => wave.polarization === 'EM-Tensor-Gaussian') || (solitonConfig?.enabled && solitonConfig.equation === 'oam-vortex')) && !waveEditor.value.waveMechanics?.showDifference && <small>Hue: local helical phase / opacity: tensor weight</small>}
+        {(orbitalStates.some(({ wave }) => wave.polarization === 'EM-Tensor-Gaussian' || isSignalsEmPolarization(wave.polarization)) || (solitonConfig?.enabled && solitonConfig.equation === 'oam-vortex')) && !waveEditor.value.waveMechanics?.showDifference && <small>Hue: local helical phase / opacity: tensor weight</small>}
       </aside>}
       <section className="wave-title"><p>Animated phase experiment</p><h1>Shape the interference.</h1><span>Independent wavelength, amplitude, phase mode, and phase parameters for every active wave.</span></section>
       <WavePanel
