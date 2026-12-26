@@ -614,7 +614,15 @@ function createFieldGeometry(particleCount) {
   return geometry;
 }
 
-function createDetectorRenderResources(width, height) {
+const _scratchClearColor = new Color();
+
+function createDetectorRenderResources(width, height, targetType = FloatType) {
+  const dy = DETECTOR_TRANSVERSE_SPAN / Math.max(1, height);
+  const padRows = Math.ceil(WIGNER_TRANSVERSE_INTEGRATION_RANGE / dy) + 1;
+  const fieldHeight = height + 2 * padRows;
+  const paddedSpan = fieldHeight * dy;
+  const canCacheWaveField = targetType !== UnsignedByteType;
+
   const emitterTextures = Array.from({ length: 4 }, () => {
     const texture = new DataTexture(new Float32Array(DETECTOR_MAX_EMITTERS * 4), DETECTOR_MAX_EMITTERS, 1, RGBAFormat, FloatType);
     texture.minFilter = NearestFilter;
@@ -625,7 +633,7 @@ function createDetectorRenderResources(width, height) {
   });
   const responseTargets = Array.from({ length: 2 }, () => new WebGLRenderTarget(width, height, {
     format: RGBAFormat,
-    type: UnsignedByteType,
+    type: targetType,
     minFilter: NearestFilter,
     magFilter: NearestFilter,
     depthBuffer: false,
@@ -635,9 +643,42 @@ function createDetectorRenderResources(width, height) {
     target.texture.generateMipmaps = false;
     target.texture.colorSpace = '';
   });
+  const fieldTarget = canCacheWaveField ? new WebGLRenderTarget(width, fieldHeight, {
+    format: RGBAFormat,
+    type: targetType,
+    minFilter: NearestFilter,
+    magFilter: NearestFilter,
+    depthBuffer: false,
+    stencilBuffer: false
+  }) : null;
+  if (fieldTarget) {
+    fieldTarget.texture.generateMipmaps = false;
+    fieldTarget.texture.colorSpace = '';
+  }
+  const fieldMaterial = canCacheWaveField ? new ShaderMaterial({
+    uniforms: {
+      uEmitterPhase: { value: emitterTextures[0] },
+      uEmitterAmplitude: { value: emitterTextures[1] },
+      uEmitterPolarization: { value: emitterTextures[2] },
+      uEmitterSide: { value: emitterTextures[3] },
+      uEmitterCount: { value: 0 },
+      uTime: { value: 0 },
+      uDetectorX: { value: DOUBLE_SLIT_DETECTOR_X },
+      uDetectorSpan: { value: DETECTOR_TRANSVERSE_SPAN },
+      uPaddedSpan: { value: paddedSpan },
+      uEmitterTextureWidth: { value: DETECTOR_MAX_EMITTERS }
+    },
+    vertexShader: DETECTOR_RESPONSE_VERTEX_SHADER,
+    fragmentShader: DETECTOR_FIELD_FRAGMENT_SHADER,
+    depthTest: false,
+    depthWrite: false,
+    blending: NoBlending,
+    toneMapped: false
+  }) : null;
   const responseMaterial = new ShaderMaterial({
     uniforms: {
       uPreviousResponse: { value: responseTargets[0].texture },
+      uWaveField: { value: fieldTarget ? fieldTarget.texture : responseTargets[0].texture },
       uEmitterPhase: { value: emitterTextures[0] },
       uEmitterAmplitude: { value: emitterTextures[1] },
       uEmitterPolarization: { value: emitterTextures[2] },
@@ -645,9 +686,11 @@ function createDetectorRenderResources(width, height) {
       uEmitterCount: { value: 0 },
       uIntensityScale: { value: 1 },
       uPilotWave: { value: 0 },
-      uPilotReferenceWaveNumber: { value: 1 },
       uComparisonEnabled: { value: false },
       uWignerFunction: { value: false },
+      uUseCachedWaveField: { value: canCacheWaveField },
+      uResetHistory: { value: false },
+      uClampResponse: { value: targetType === UnsignedByteType },
       uShowWignerNegatives: { value: true },
       uClassicalDetectionTime: { value: 1 },
       uClassicalGlowTime: { value: 3 },
@@ -659,6 +702,11 @@ function createDetectorRenderResources(width, height) {
       uGlowTime: { value: 3 },
       uDetectorX: { value: DOUBLE_SLIT_DETECTOR_X },
       uDetectorSpan: { value: DETECTOR_TRANSVERSE_SPAN },
+      uResolutionHeight: { value: height },
+      uPadRows: { value: padRows },
+      uInvDy: { value: 1 / dy },
+      uFieldHeight: { value: fieldHeight },
+      uInvFieldHeight: { value: 1 / fieldHeight },
       uEmitterTextureWidth: { value: DETECTOR_MAX_EMITTERS }
     },
     vertexShader: DETECTOR_RESPONSE_VERTEX_SHADER,
@@ -672,6 +720,10 @@ function createDetectorRenderResources(width, height) {
     uniforms: {
       uResponse: { value: responseTargets[0].texture },
       uPaletteStops: { value: DETECTOR_PALETTE_COLORS.thermal },
+      uMaskColor: { value: DETECTOR_MASK_COLOR },
+      uWignerBgColor: { value: DETECTOR_WIGNER_BG_COLOR },
+      uPositiveColor: { value: DETECTOR_POSITIVE_COLOR },
+      uNegativeColor: { value: DETECTOR_NEGATIVE_COLOR },
       uMaskEnabled: { value: false },
       uMaskHeight: { value: APERTURE_SCREEN_HEIGHT },
       uDetectorSpan: { value: DETECTOR_TRANSVERSE_SPAN },
@@ -682,11 +734,13 @@ function createDetectorRenderResources(width, height) {
       uWignerFunction: { value: false },
       uComparisonEnabled: { value: false },
       uDifferenceView: { value: false },
-      uReferencePilot: { value: false }
+      uReferenceModelId: { value: 0 },
+      uCandidateModelId: { value: 1 }
     },
     vertexShader: DETECTOR_DISPLAY_VERTEX_SHADER,
     fragmentShader: DETECTOR_DISPLAY_FRAGMENT_SHADER,
     side: DoubleSide,
+    transparent: true,
     depthWrite: true,
     toneMapped: false
   });
@@ -694,19 +748,28 @@ function createDetectorRenderResources(width, height) {
   computeGeometry.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   const computeScene = new Scene();
   computeScene.add(new Mesh(computeGeometry, responseMaterial));
+  const fieldScene = fieldMaterial ? new Scene() : null;
+  if (fieldScene) fieldScene.add(new Mesh(computeGeometry, fieldMaterial));
   const computeCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   return {
+    targetType,
+    canCacheWaveField,
     emitterTextures,
     responseTargets,
+    fieldTarget,
+    fieldMaterial,
     responseMaterial,
     displayMaterial,
     computeGeometry,
     computeScene,
+    fieldScene,
     computeCamera,
     historyIndex: 0,
     dispose() {
       emitterTextures.forEach((texture) => texture.dispose());
       responseTargets.forEach((target) => target.dispose());
+      fieldTarget?.dispose();
+      fieldMaterial?.dispose();
       responseMaterial.dispose();
       displayMaterial.dispose();
       computeGeometry.dispose();
@@ -757,28 +820,38 @@ function createClassicDetectorGeometry(resolution) {
   return geometry;
 }
 
-function sampleDetectorModelIntensities({ waves, waveCount, interferenceModes, experimentMode, apertureField, x, y, z, time, includeWignerGpu = false }) {
-  const activeWaves = waves.slice(0, waveCount);
+const _combinedSampleScratch = { classical: 0, pilotWave: 0, density: 0, currentX: 0, referenceWaveNumber: 1 };
+const _scoreWignerScratch = {};
+
+function sampleDetectorModelIntensities({ waves, activeWaves = null, waveCount, interferenceModes, experimentMode, apertureField, x, y, z, time, includeWignerGpu = false, intensityScale = null }) {
+  const sliceWaves = activeWaves ?? waves.slice(0, waveCount);
   const directFieldMode = experimentMode === 'field';
-  const classicalIntensity = directFieldMode
-    ? (() => {
-      const field = calculateWaveDisplacementAndTensorGaussian(activeWaves, x, z, time, interferenceModes, y).displacement;
-      return field.x ** 2 + field.y ** 2 + field.z ** 2;
-    })()
-    : sampleApertureField(apertureField, x, y, z, time).intensity;
-  const pilotWaveCurrent = samplePilotWaveCurrent(activeWaves, x, y, z, time, apertureField).forwardFlux;
-  const totalAmplitude = directFieldMode
-    ? activeWaves.reduce((total, wave) => total + (wave.enabled === false ? 0 : Math.abs(Number(wave.amplitude) || 0)), 0)
-    : apertureField?.emitters.reduce((total, emitter) => total + Math.abs(emitter.amplitude), 0) ?? 0;
-  const intensityScale = Math.max(0.001, 4 * totalAmplitude ** 2 / (directFieldMode ? 1 : DOUBLE_SLIT_DETECTOR_X ** 2));
+  let scale = intensityScale;
+  if (scale === null) {
+    const totalAmplitude = directFieldMode
+      ? sliceWaves.reduce((total, wave) => total + (wave.enabled === false ? 0 : Math.abs(Number(wave.amplitude) || 0)), 0)
+      : getApertureTotalAmplitude(apertureField);
+    scale = Math.max(0.001, 4 * totalAmplitude ** 2 / (directFieldMode ? 1 : DOUBLE_SLIT_DETECTOR_X ** 2));
+  }
+  let classicalIntensity;
+  let pilotWaveCurrent;
+  if (directFieldMode) {
+    const field = calculateWaveDisplacementAndTensorGaussian(sliceWaves, x, z, time, interferenceModes, y).displacement;
+    classicalIntensity = field.x ** 2 + field.y ** 2 + field.z ** 2;
+    pilotWaveCurrent = samplePilotWaveCurrent(sliceWaves, x, y, z, time, apertureField).forwardFlux;
+  } else {
+    sampleApertureFieldCombined(apertureField, x, y, z, time, _combinedSampleScratch);
+    classicalIntensity = _combinedSampleScratch.classical;
+    pilotWaveCurrent = _combinedSampleScratch.pilotWave;
+  }
   const wignerGpu = includeWignerGpu
-    ? Math.max(-1, Math.min(1, sampleTransverseWignerFunction(activeWaves, x, y, z, time, apertureField) / intensityScale))
+    ? Math.max(-1, Math.min(1, sampleTransverseWignerFunction(sliceWaves, x, y, z, time, apertureField) / scale))
     : 0;
-  return { classical: classicalIntensity / intensityScale, pilotWave: pilotWaveCurrent / intensityScale, wignerGpu };
+  return { classical: classicalIntensity / scale, pilotWave: pilotWaveCurrent / scale, wignerGpu };
 }
 
 function scaleDetectorBrightness(glow, brightness) {
-  return Math.min(1, Math.pow(Math.min(1, glow), 0.65) * brightness);
+  return Math.min(1, Math.pow(Math.min(1, Math.max(0, glow)), 0.65) * brightness);
 }
 
 function scaleSignedDetectorBrightness(value, brightness) {
@@ -792,15 +865,13 @@ function sampleGpuWignerValue(values, y, z, resolution = WIGNER_GPU_RESOLUTION) 
   return values[(row * resolution + column) * 4];
 }
 
-function createCpuWignerFallbackGrid({ waves, waveCount, apertureField, time, intensityScale, resolution }) {
-  const values = new Float32Array(resolution ** 2 * 4);
-  for (let row = 0; row < resolution; row += 1) {
-    const y = ((row + 0.5) / resolution - 0.5) * DETECTOR_TRANSVERSE_SPAN;
-    for (let column = 0; column < resolution; column += 1) {
-      const z = ((column + 0.5) / resolution - 0.5) * DETECTOR_TRANSVERSE_SPAN;
-      const offset = (row * resolution + column) * 4;
-      values[offset] = Math.max(-1, Math.min(1, sampleTransverseWignerFunction(waves.slice(0, waveCount), DOUBLE_SLIT_DETECTOR_X, y, z, time, apertureField) / intensityScale));
-    }
+function createCpuWignerFallbackGrid({ waves, waveCount, apertureField, time, intensityScale, resolution, scratch = null }) {
+  const raw = computeTransverseWignerGrid(waves.slice(0, waveCount), apertureField, DOUBLE_SLIT_DETECTOR_X, DETECTOR_TRANSVERSE_SPAN, resolution, time, null, scratch);
+  const pixelCount = resolution * resolution;
+  const values = new Float32Array(pixelCount * 4);
+  const invScale = 1 / Math.max(intensityScale, 0.001);
+  for (let i = 0; i < pixelCount; i += 1) {
+    values[i * 4] = Math.max(-1, Math.min(1, raw[i] * invScale));
   }
   return values;
 }
@@ -808,7 +879,16 @@ function createCpuWignerFallbackGrid({ waves, waveCount, apertureField, time, in
 function updateDetectorComparisonScores({ scoreResponses, waves, waveCount, interferenceModes, experimentMode, apertureField, time, elapsed, comparison, onScores, wignerGpuValues = null, wignerGpuResolution = WIGNER_GPU_RESOLUTION }) {
   const referenceModel = comparison.referenceModel;
   const candidateModel = comparison.candidateModel;
-  const includeWignerGpu = true;
+  const activeWaves = waves.slice(0, waveCount);
+  const directFieldMode = experimentMode === 'field';
+  const totalAmplitude = directFieldMode
+    ? activeWaves.reduce((total, wave) => total + (wave.enabled === false ? 0 : Math.abs(Number(wave.amplitude) || 0)), 0)
+    : getApertureTotalAmplitude(apertureField);
+  const intensityScale = Math.max(0.001, 4 * totalAmplitude ** 2 / (directFieldMode ? 1 : DOUBLE_SLIT_DETECTOR_X ** 2));
+  const invScale = 1 / intensityScale;
+  const cpuWignerScoreGrid = wignerGpuValues
+    ? null
+    : computeTransverseWignerGrid(activeWaves, apertureField, DOUBLE_SLIT_DETECTOR_X, DETECTOR_TRANSVERSE_SPAN, DETECTOR_SCORE_GRID_RESOLUTION, time, null, _scoreWignerScratch);
   const referenceValues = [];
   const candidateValues = [];
   const modelValues = Object.fromEntries(DETECTOR_COMPARISON_MODELS.map((model) => [model, []]));
@@ -817,9 +897,13 @@ function updateDetectorComparisonScores({ scoreResponses, waves, waveCount, inte
     for (let zIndex = 0; zIndex < DETECTOR_SCORE_GRID_RESOLUTION; zIndex += 1) {
       const z = ((zIndex + 0.5) / DETECTOR_SCORE_GRID_RESOLUTION - 0.5) * DETECTOR_TRANSVERSE_SPAN;
       const index = yIndex * DETECTOR_SCORE_GRID_RESOLUTION + zIndex;
-      const intensities = sampleDetectorModelIntensities({ waves, waveCount, interferenceModes, experimentMode, apertureField, x: DOUBLE_SLIT_DETECTOR_X, y, z, time, includeWignerGpu });
-      const gpuWignerValue = sampleGpuWignerValue(wignerGpuValues, y, z, wignerGpuResolution);
-      if (gpuWignerValue !== null) intensities.wignerGpu = gpuWignerValue;
+      const intensities = sampleDetectorModelIntensities({ waves, activeWaves, waveCount, interferenceModes, experimentMode, apertureField, x: DOUBLE_SLIT_DETECTOR_X, y, z, time, includeWignerGpu: false, intensityScale });
+      if (wignerGpuValues) {
+        const gpuWignerValue = sampleGpuWignerValue(wignerGpuValues, y, z, wignerGpuResolution);
+        if (gpuWignerValue !== null) intensities.wignerGpu = gpuWignerValue;
+      } else if (cpuWignerScoreGrid) {
+        intensities.wignerGpu = Math.max(-1, Math.min(1, cpuWignerScoreGrid[index] * invScale));
+      }
       const response = scoreResponses[index];
       response.classical = advanceDetectorResponse(response.classical, intensities.classical, elapsed, comparison.classical.detectionTime, comparison.classical.glowTime);
       response.pilotWave = advanceDetectorResponse(response.pilotWave, intensities.pilotWave, elapsed, comparison.pilotWave.detectionTime, comparison.pilotWave.glowTime);
@@ -844,7 +928,7 @@ function updateDetectorComparisonScores({ scoreResponses, waves, waveCount, inte
 
 function clearDetectorResponses(gl, resources) {
   const currentTarget = gl.getRenderTarget();
-  const previousClearColor = gl.getClearColor(new Color());
+  const previousClearColor = gl.getClearColor(_scratchClearColor);
   const previousClearAlpha = gl.getClearAlpha();
   gl.setClearColor(0x000000, 0);
   resources.responseTargets.forEach((target) => {
