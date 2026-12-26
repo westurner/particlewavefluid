@@ -31,14 +31,17 @@ fn sampleWave(sampleY: f32, sampleZ: f32) -> vec2<f32> {
     let emitter = emitters[index];
     let offset = vec3<f32>(parameters.detectorX, sampleY, sampleZ) - emitter.phaseData.xyz;
     let distance = max(length(offset), 0.000001);
-    let propagation = offset / distance;
+    let invDistance = 1.0 / distance;
+    let propagation = offset * invDistance;
     let transverse = emitter.polarization.xyz;
     var polarization = transverse - dot(transverse, propagation) * propagation;
-    if (length(polarization) < 0.000001) {
+    var polarizationLength = length(polarization);
+    if (polarizationLength < 0.000001) {
       let side = emitter.side.xyz;
       polarization = side - dot(side, propagation) * propagation;
+      polarizationLength = length(polarization);
     }
-    let amplitude = emitter.amplitudeData.z * length(polarization) / distance;
+    let amplitude = emitter.amplitudeData.z * polarizationLength * invDistance;
     let phase = emitter.phaseData.w * distance + emitter.amplitudeData.x - emitter.amplitudeData.y * parameters.time;
     field += amplitude * vec2<f32>(cos(phase), sin(phase));
   }
@@ -52,14 +55,15 @@ fn main(@builtin(global_invocation_id) invocation: vec3<u32>) {
   }
   let y = (f32(invocation.y) + 0.5) / f32(parameters.height) * parameters.detectorSpan - parameters.detectorSpan * 0.5;
   let z = (f32(invocation.x) + 0.5) / f32(parameters.width) * parameters.detectorSpan - parameters.detectorSpan * 0.5;
-  var integral = 0.0;
-  for (var sampleIndex = 0u; sampleIndex <= 8u; sampleIndex += 1u) {
+  let center = sampleWave(y, z);
+  var integral = center.x * center.x + center.y * center.y;
+  for (var sampleIndex = 1u; sampleIndex <= 8u; sampleIndex += 1u) {
     let offset = f32(sampleIndex) * 0.25;
     let positive = sampleWave(y + offset, z);
     let negative = sampleWave(y - offset, z);
     let product = positive.x * negative.x + positive.y * negative.y;
     var weight = 2.0;
-    if (sampleIndex == 0u || sampleIndex == 8u) {
+    if (sampleIndex == 8u) {
       weight = 1.0;
     } else if (sampleIndex % 2u == 1u) {
       weight = 4.0;

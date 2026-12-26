@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Html } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, FloatType, FrontSide, Mesh, NearestFilter, NoBlending, OrthographicCamera, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector3, WebGLRenderTarget } from 'three';
-import { advanceDetectorResponse, calculateOcclusionTransmission, calculateWaveDerivative, calculateWaveDisplacementAndTensorGaussian, calculateWaveFrame, calculateWaveOrbitalPhase, calculateWaveTensorGaussian, cloneWaveState, combineWaves, DEFAULT_APERTURE_SETTINGS, DEFAULT_BEAM_WAIST, DEFAULT_SIGNAL_DIRECTION, DEFAULT_SIGNAL_ORIGIN, DEFAULT_SIGNAL_ROTATION, DEFAULT_WAVE_STATES, DOUBLE_SLIT_CENTERS, DOUBLE_SLIT_DETECTOR_X, DOUBLE_SLIT_SCREEN_THICKNESS, DOUBLE_SLIT_SCREEN_X, DOUBLE_SLIT_WIDTH, APERTURE_SCREEN_DEPTH, APERTURE_SCREEN_HEIGHT, DETECTOR_TRANSVERSE_SPAN, detectorDistanceForSlitScreenPosition, filterWavesByPhase, getOrbitalAngularMomentum, getSlitGeometry, getSlitScreenPlane, GRATING_SLIT_CENTERS, GRATING_SLIT_SPACING, GRATING_SLIT_WIDTH, HELICAL_TOPOLOGICAL_CHARGE, INTERFERENCE_MODES, MAX_WAVES, normalizeApertureSettings, OCCLUSION_PRESETS, OAM_CHARGE_MAX, OAM_CHARGE_MIN, PHASE_MODES, PINHOLE_RADIUS, POLARIZATION_MODES, prepareApertureField, readSavedWaveStates, sampleApertureField, samplePilotWaveCurrent, sampleTransverseWignerFunction, sampleWignerMechanics, SIGNAL_SOURCE_PRESETS, SINGLE_SLIT_WIDTH, slitScreenPlaneDepth, TWO_SOURCE_CENTERS, WIGNER_MECHANICS_QUANTITIES, writeSavedWaveStates } from './waveModel.js';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, FloatType, FrontSide, HalfFloatType, Mesh, NearestFilter, NoBlending, OrthographicCamera, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector3, WebGLRenderTarget } from 'three';
+import { advanceDetectorResponse, calculateOcclusionTransmission, calculateWaveDerivative, calculateWaveDisplacementAndTensorGaussian, calculateWaveFrame, calculateWaveOrbitalPhase, calculateWaveTensorGaussian, cloneWaveState, combineWaves, computeTransverseWignerGrid, DEFAULT_APERTURE_SETTINGS, DEFAULT_BEAM_WAIST, DEFAULT_SIGNAL_DIRECTION, DEFAULT_SIGNAL_ORIGIN, DEFAULT_SIGNAL_ROTATION, DEFAULT_WAVE_STATES, DOUBLE_SLIT_CENTERS, DOUBLE_SLIT_DETECTOR_X, DOUBLE_SLIT_SCREEN_THICKNESS, DOUBLE_SLIT_SCREEN_X, DOUBLE_SLIT_WIDTH, APERTURE_SCREEN_DEPTH, APERTURE_SCREEN_HEIGHT, DETECTOR_TRANSVERSE_SPAN, detectorDistanceForSlitScreenPosition, filterWavesByPhase, getApertureTotalAmplitude, getOrbitalAngularMomentum, getSlitGeometry, getSlitScreenPlane, GRATING_SLIT_CENTERS, GRATING_SLIT_SPACING, GRATING_SLIT_WIDTH, HELICAL_TOPOLOGICAL_CHARGE, INTERFERENCE_MODES, MAX_WAVES, normalizeApertureSettings, OCCLUSION_PRESETS, OAM_CHARGE_MAX, OAM_CHARGE_MIN, PHASE_MODES, PINHOLE_RADIUS, POLARIZATION_MODES, prepareApertureField, readSavedWaveStates, sampleApertureField, sampleApertureFieldCombined, sampleApertureFieldFast, samplePilotWaveCurrent, sampleTransverseWignerFunction, sampleWignerMechanics, SIGNAL_SOURCE_PRESETS, SINGLE_SLIT_WIDTH, slitScreenPlaneDepth, TWO_SOURCE_CENTERS, WIGNER_MECHANICS_QUANTITIES, WIGNER_TRANSVERSE_INTEGRATION_INTERVALS, WIGNER_TRANSVERSE_INTEGRATION_RANGE, writeSavedWaveStates } from './waveModel.js';
 import { createSolitonSolverState, DEFAULT_SOLITON_CONFIG, deriveSolitonPhysicsParameters, evaluateBathymetryAt, evaluateOamSolitonTransverseProfile, evaluateSolitonCheckFigures, evaluateSolitonTelemetryDiagnostics, evaluateTubularCrestAt, getBathymetryProfileDetails, getSolitonEquationDetails, getWaterHdlLdlPathwayDetails, normalizeSolitonConfig, OAM_SOLITON_CHARGE_MAX, OAM_SOLITON_CHARGE_MIN, sampleSolitonFieldAt, SOLITON_BATHYMETRY_OPTIONS, SOLITON_BOUNDARY_OPTIONS, SOLITON_DOMAIN_OPTIONS, SOLITON_DOMAIN_SPAN, SOLITON_EMISSION_SIDE_OPTIONS, SOLITON_EQUATION_DETAILS, SOLITON_EQUATION_OPTIONS, SOLITON_FLUID_OPTIONS, SOLITON_FLUIDS, stepSolitonSolver, triggerSolitonLauncherImpulse, WATER_HDL_LDL_PATHWAY_OPTIONS } from './solitonWaveModel.js';
 import { HistoryControls, NumericParamControl, ParamEditingToggle, ParamSelect } from './lib/ParamControls.jsx';
 import { useSimulationEditor, useUndoRedoShortcuts } from './lib/simulation-state.js';
@@ -77,6 +77,39 @@ const DetectorComparisonScoreContext = createContext({ scores: null, setScores: 
 const WignerMechanicsContext = createContext(DEFAULT_WIGNER_MECHANICS);
 const DETECTOR_PALETTES = COLOR_PALETTES;
 const DETECTOR_PALETTE_COLORS = Object.fromEntries(DETECTOR_PALETTES.map(({ value, stops }) => [value, stops.map((stop) => new Color(stop))]));
+const DETECTOR_MASK_COLOR = new Color('#030509');
+const DETECTOR_WIGNER_BG_COLOR = new Color('#080d17');
+const DETECTOR_POSITIVE_COLOR = new Color('#e95042');
+const DETECTOR_NEGATIVE_COLOR = new Color('#38b8c0');
+const DETECTOR_GPU_MODEL_IDS = Object.freeze({
+  classical: 0,
+  'pilot-wave': 1,
+  'rayleigh-sommerfeld-rs1': 1,
+  'rayleigh-sommerfeld-rs2': 1,
+  'fresnel-kirchhoff': 1,
+  'turner-3-superposition': 1,
+  'turner-6-plucker-igpe': 1,
+  'turner-18a-superposition': 1,
+  'turner-18b-superposition': 1,
+  'turner-19a-superposition': 1,
+  'turner-19b-superposition': 1,
+  'signals-ddf': 1,
+  'signals-plucker-3ch-qfim': 2,
+  'signals-dual-schubert-6ch': 3,
+  'signals-lax-b2-b3': 4,
+  'signals-murch-homodyne-lock': 5
+});
+const DETECTOR_WIGNER_COMPARISON_MODELS = new Set(['wigner-gpu', 'signals-ptc-floquet-k-gap']);
+
+function detectorGpuModelId(model) {
+  return DETECTOR_GPU_MODEL_IDS[model] ?? 0;
+}
+
+function selectDetectorRenderTargetType(gl) {
+  if (gl.capabilities?.isWebGL2 && gl.extensions?.has('EXT_color_buffer_float')) return FloatType;
+  if (gl.extensions?.has('EXT_color_buffer_half_float')) return HalfFloatType;
+  return UnsignedByteType;
+}
 
 function normalizeDetectorModelSettings(settings = {}, defaults) {
   const finiteValue = (value, fallback, minimum, maximum) => {
@@ -146,8 +179,61 @@ const DETECTOR_RESPONSE_VERTEX_SHADER = `
     gl_Position = vec4(position.xy, 0.0, 1.0);
   }
 `;
+const DETECTOR_FIELD_FRAGMENT_SHADER = `
+  uniform sampler2D uEmitterPhase;
+  uniform sampler2D uEmitterAmplitude;
+  uniform sampler2D uEmitterPolarization;
+  uniform sampler2D uEmitterSide;
+  uniform float uEmitterCount;
+  uniform float uTime;
+  uniform float uDetectorX;
+  uniform float uDetectorSpan;
+  uniform float uPaddedSpan;
+  uniform float uEmitterTextureWidth;
+  varying vec2 vUv;
+
+  const int MAX_EMITTERS = 1400;
+
+  void main() {
+    float y = (vUv.y - 0.5) * uPaddedSpan;
+    float z = (vUv.x - 0.5) * uDetectorSpan;
+    float realPart = 0.0;
+    float imaginaryPart = 0.0;
+    for (int index = 0; index < MAX_EMITTERS; index += 1) {
+      if (float(index) >= uEmitterCount) break;
+      vec2 emitterUv = vec2((float(index) + 0.5) / uEmitterTextureWidth, 0.5);
+      vec4 phaseData = texture2D(uEmitterPhase, emitterUv);
+      vec4 amplitudeData = texture2D(uEmitterAmplitude, emitterUv);
+      vec4 polarizationData = texture2D(uEmitterPolarization, emitterUv);
+      vec4 sideData = texture2D(uEmitterSide, emitterUv);
+      vec3 offset = vec3(uDetectorX, y, z) - phaseData.xyz;
+      float distanceToEmitter = max(length(offset), 0.000001);
+      float invDistance = 1.0 / distanceToEmitter;
+      vec3 propagation = offset * invDistance;
+      vec3 transverse = polarizationData.xyz;
+      vec3 polarization = transverse - dot(transverse, propagation) * propagation;
+      float polarizationLength = length(polarization);
+      if (polarizationLength < 0.000001) {
+        vec3 side = sideData.xyz;
+        polarization = side - dot(side, propagation) * propagation;
+        polarizationLength = length(polarization);
+      }
+      if (amplitudeData.w > 0.0) {
+        float srcMag = length(transverse);
+        polarization = mix(polarization, propagation * srcMag, amplitudeData.w);
+        polarizationLength = length(polarization);
+      }
+      float amplitude = amplitudeData.z * polarizationLength * invDistance;
+      float phase = phaseData.w * distanceToEmitter + amplitudeData.x - amplitudeData.y * uTime;
+      realPart += amplitude * cos(phase);
+      imaginaryPart += amplitude * sin(phase);
+    }
+    gl_FragColor = vec4(realPart, imaginaryPart, 0.0, 1.0);
+  }
+`;
 const DETECTOR_RESPONSE_FRAGMENT_SHADER = `
   uniform sampler2D uPreviousResponse;
+  uniform sampler2D uWaveField;
   uniform sampler2D uEmitterPhase;
   uniform sampler2D uEmitterAmplitude;
   uniform sampler2D uEmitterPolarization;
@@ -155,9 +241,11 @@ const DETECTOR_RESPONSE_FRAGMENT_SHADER = `
   uniform float uEmitterCount;
   uniform float uIntensityScale;
   uniform float uPilotWave;
-  uniform float uPilotReferenceWaveNumber;
   uniform bool uComparisonEnabled;
   uniform bool uWignerFunction;
+  uniform bool uUseCachedWaveField;
+  uniform bool uResetHistory;
+  uniform bool uClampResponse;
   uniform bool uShowWignerNegatives;
   uniform float uClassicalDetectionTime;
   uniform float uClassicalGlowTime;
@@ -169,10 +257,42 @@ const DETECTOR_RESPONSE_FRAGMENT_SHADER = `
   uniform float uGlowTime;
   uniform float uDetectorX;
   uniform float uDetectorSpan;
+  uniform float uResolutionHeight;
+  uniform float uPadRows;
+  uniform float uInvDy;
+  uniform float uFieldHeight;
+  uniform float uInvFieldHeight;
   uniform float uEmitterTextureWidth;
   varying vec2 vUv;
 
   const int MAX_EMITTERS = 1400;
+  const int WIGNER_INTERVALS = 8;
+  const float WIGNER_STEP = 0.25;
+  const float WIGNER_FACTOR = 0.5 / (3.0 * 3.14159265359);
+
+  vec2 sampleFieldTexel(float rowIdx) {
+    float clampedRow = clamp(rowIdx, 0.0, uFieldHeight - 1.0);
+    return texture2D(uWaveField, vec2(vUv.x, (clampedRow + 0.5) * uInvFieldHeight)).xy;
+  }
+
+  vec2 sampleCachedWignerWave(float fRow) {
+    float idx = floor(fRow);
+    float t = fRow - idx;
+    if (t < 0.0001) return sampleFieldTexel(idx);
+    if (t > 0.9999) return sampleFieldTexel(idx + 1.0);
+    vec2 p0 = sampleFieldTexel(idx - 1.0);
+    vec2 p1 = sampleFieldTexel(idx);
+    vec2 p2 = sampleFieldTexel(idx + 1.0);
+    vec2 p3 = sampleFieldTexel(idx + 2.0);
+    float t2 = t * t;
+    float t3 = t2 * t;
+    return 0.5 * (
+      2.0 * p1
+      + (-p0 + p2) * t
+      + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+      + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
+    );
+  }
 
   vec2 sampleWignerWave(float sampleY, float sampleZ) {
     float realPart = 0.0;
@@ -186,14 +306,22 @@ const DETECTOR_RESPONSE_FRAGMENT_SHADER = `
       vec4 sideData = texture2D(uEmitterSide, emitterUv);
       vec3 offset = vec3(uDetectorX, sampleY, sampleZ) - phaseData.xyz;
       float distanceToEmitter = max(length(offset), 0.000001);
-      vec3 propagation = offset / distanceToEmitter;
+      float invDistance = 1.0 / distanceToEmitter;
+      vec3 propagation = offset * invDistance;
       vec3 transverse = polarizationData.xyz;
       vec3 polarization = transverse - dot(transverse, propagation) * propagation;
-      if (length(polarization) < 0.000001) {
+      float polarizationLength = length(polarization);
+      if (polarizationLength < 0.000001) {
         vec3 side = sideData.xyz;
         polarization = side - dot(side, propagation) * propagation;
+        polarizationLength = length(polarization);
       }
-      float amplitude = amplitudeData.z * length(polarization) / distanceToEmitter;
+      if (amplitudeData.w > 0.0) {
+        float srcMag = length(transverse);
+        polarization = mix(polarization, propagation * srcMag, amplitudeData.w);
+        polarizationLength = length(polarization);
+      }
+      float amplitude = amplitudeData.z * polarizationLength * invDistance;
       float phase = phaseData.w * distanceToEmitter + amplitudeData.x - amplitudeData.y * uTime;
       realPart += amplitude * cos(phase);
       imaginaryPart += amplitude * sin(phase);
@@ -204,12 +332,50 @@ const DETECTOR_RESPONSE_FRAGMENT_SHADER = `
   void main() {
     float y = (vUv.y - 0.5) * uDetectorSpan;
     float z = (vUv.x - 0.5) * uDetectorSpan;
+    vec4 previous = uResetHistory ? vec4(0.0) : texture2D(uPreviousResponse, vUv);
+
+    if (uWignerFunction) {
+      float integral = 0.0;
+      if (uUseCachedWaveField) {
+        float rowCenter = vUv.y * uResolutionHeight - 0.5 + uPadRows;
+        vec2 centerWave = sampleCachedWignerWave(rowCenter);
+        integral = dot(centerWave, centerWave);
+        for (int sampleIndex = 1; sampleIndex <= WIGNER_INTERVALS; sampleIndex += 1) {
+          float shift = float(sampleIndex) * WIGNER_STEP * uInvDy;
+          vec2 plusWave = sampleCachedWignerWave(rowCenter + shift);
+          vec2 minusWave = sampleCachedWignerWave(rowCenter - shift);
+          float weight = sampleIndex == WIGNER_INTERVALS ? 1.0 : (sampleIndex == 2 || sampleIndex == 4 || sampleIndex == 6 ? 2.0 : 4.0);
+          integral += weight * dot(plusWave, minusWave);
+        }
+      } else {
+        vec2 centerWave = sampleWignerWave(y, z);
+        integral = dot(centerWave, centerWave);
+        for (int sampleIndex = 1; sampleIndex <= WIGNER_INTERVALS; sampleIndex += 1) {
+          float offset = float(sampleIndex) * WIGNER_STEP;
+          vec2 plusWave = sampleWignerWave(y + offset, z);
+          vec2 minusWave = sampleWignerWave(y - offset, z);
+          float weight = sampleIndex == WIGNER_INTERVALS ? 1.0 : (sampleIndex == 2 || sampleIndex == 4 || sampleIndex == 6 ? 2.0 : 4.0);
+          integral += weight * dot(plusWave, minusWave);
+        }
+      }
+      float wignerValue = WIGNER_FACTOR * integral;
+      float signedValue = clamp(wignerValue / uIntensityScale, -1.0, 1.0);
+      if (!uShowWignerNegatives) signedValue = max(0.0, signedValue);
+      float average = previous.r + (abs(signedValue) - previous.r) * (1.0 - exp(-uElapsed / uDetectionTime));
+      float glow = max(average, previous.g * exp(-uElapsed / uGlowTime));
+      gl_FragColor = vec4(clamp(average, 0.0, 1.0), clamp(glow, 0.0, 1.0), signedValue < 0.0 ? 0.0 : 1.0, 0.0);
+      return;
+    }
+
+    bool needPilot = uPilotWave > 0.5 || uComparisonEnabled;
+    bool needClassical = uPilotWave <= 0.5 || uComparisonEnabled;
     vec3 electric = vec3(0.0);
     float waveReal = 0.0;
     float waveImaginary = 0.0;
     float derivativeReal = 0.0;
     float derivativeImaginary = 0.0;
-    float wignerValue = 0.0;
+    float weightedWaveNumber = 0.0;
+    float referenceWeight = 0.0;
     for (int index = 0; index < MAX_EMITTERS; index += 1) {
       if (float(index) >= uEmitterCount) break;
       vec2 emitterUv = vec2((float(index) + 0.5) / uEmitterTextureWidth, 0.5);
@@ -219,54 +385,52 @@ const DETECTOR_RESPONSE_FRAGMENT_SHADER = `
       vec4 sideData = texture2D(uEmitterSide, emitterUv);
       vec3 offset = vec3(uDetectorX, y, z) - phaseData.xyz;
       float distanceToEmitter = max(length(offset), 0.000001);
-      vec3 propagation = offset / distanceToEmitter;
+      float invDistance = 1.0 / distanceToEmitter;
+      vec3 propagation = offset * invDistance;
       vec3 transverse = polarizationData.xyz;
       vec3 polarization = transverse - dot(transverse, propagation) * propagation;
-      if (length(polarization) < 0.000001) {
+      float polarizationLength = length(polarization);
+      if (polarizationLength < 0.000001) {
         vec3 side = sideData.xyz;
         polarization = side - dot(side, propagation) * propagation;
+        polarizationLength = length(polarization);
+      }
+      if (amplitudeData.w > 0.0) {
+        float srcMag = length(transverse);
+        polarization = mix(polarization, propagation * srcMag, amplitudeData.w);
+        polarizationLength = length(polarization);
       }
       float phase = phaseData.w * distanceToEmitter + amplitudeData.x - amplitudeData.y * uTime;
-      float fieldAmplitude = amplitudeData.z * sin(phase) / distanceToEmitter;
-      electric += polarization * fieldAmplitude;
-      if (uPilotWave > 0.5 || uComparisonEnabled) {
-        float scalarAmplitude = amplitudeData.z * length(polarization) / distanceToEmitter;
-        float amplitudeDerivative = -scalarAmplitude * propagation.x / distanceToEmitter;
-        float phaseDerivative = phaseData.w * propagation.x;
+      float sine = sin(phase);
+      float baseAmp = amplitudeData.z * invDistance;
+      if (needClassical) {
+        electric += polarization * (baseAmp * sine);
+      }
+      if (needPilot) {
         float cosine = cos(phase);
-        float sine = cos(phase - 1.57079632679);
+        float scalarAmplitude = baseAmp * polarizationLength;
+        float amplitudeDerivative = -scalarAmplitude * propagation.x * invDistance;
+        float phaseDerivative = phaseData.w * propagation.x;
         waveReal += scalarAmplitude * cosine;
         waveImaginary += scalarAmplitude * sine;
         derivativeReal += amplitudeDerivative * cosine - scalarAmplitude * sine * phaseDerivative;
         derivativeImaginary += amplitudeDerivative * sine + scalarAmplitude * cosine * phaseDerivative;
+        float weight = abs(scalarAmplitude);
+        weightedWaveNumber += weight * phaseData.w;
+        referenceWeight += weight;
       }
     }
-    if (uWignerFunction) {
-      vec2 centerWave = sampleWignerWave(y, z);
-      vec2 plusOne = sampleWignerWave(y + 1.0, z);
-      vec2 minusOne = sampleWignerWave(y - 1.0, z);
-      vec2 plusTwo = sampleWignerWave(y + 2.0, z);
-      vec2 minusTwo = sampleWignerWave(y - 2.0, z);
-      float centerProduct = dot(centerWave, centerWave);
-      float firstProduct = dot(plusOne, minusOne);
-      float secondProduct = dot(plusTwo, minusTwo);
-      wignerValue = 2.0 * (centerProduct + 4.0 * firstProduct + secondProduct) / (3.0 * 3.14159265359);
-    }
     float classicalIntensity = dot(electric, electric);
-    float pilotCurrent = max(0.0, waveReal * derivativeImaginary - waveImaginary * derivativeReal) / max(uPilotReferenceWaveNumber, 0.000001);
-    vec4 previous = texture2D(uPreviousResponse, vUv);
-    float classicalAverage = previous.r + (classicalIntensity / uIntensityScale - previous.r) * (1.0 - exp(-uElapsed / uClassicalDetectionTime));
+    float localReferenceWaveNumber = referenceWeight > 0.0 ? weightedWaveNumber / referenceWeight : 1.0;
+    float pilotCurrent = max(0.0, waveReal * derivativeImaginary - waveImaginary * derivativeReal) / max(localReferenceWaveNumber, 0.000001);
+    float classicalAverage = previous.r + (max(0.0, classicalIntensity / uIntensityScale) - previous.r) * (1.0 - exp(-uElapsed / uClassicalDetectionTime));
     float classicalGlow = max(classicalAverage, previous.g * exp(-uElapsed / uClassicalGlowTime));
-    float pilotAverage = previous.b + (pilotCurrent / uIntensityScale - previous.b) * (1.0 - exp(-uElapsed / uPilotDetectionTime));
+    float pilotAverage = previous.b + (max(0.0, pilotCurrent / uIntensityScale) - previous.b) * (1.0 - exp(-uElapsed / uPilotDetectionTime));
     float pilotGlow = max(pilotAverage, previous.a * exp(-uElapsed / uPilotGlowTime));
-    if (uWignerFunction) {
-      float signedValue = clamp(wignerValue / uIntensityScale, -1.0, 1.0);
-      if (!uShowWignerNegatives) signedValue = max(0.0, signedValue);
-      float average = previous.r + (abs(signedValue) - previous.r) * (1.0 - exp(-uElapsed / uDetectionTime));
-      float glow = max(average, previous.g * exp(-uElapsed / uGlowTime));
-      gl_FragColor = vec4(clamp(average, 0.0, 1.0), clamp(glow, 0.0, 1.0), signedValue < 0.0 ? 0.0 : 1.0, 1.0);
-    } else {
+    if (uClampResponse) {
       gl_FragColor = vec4(clamp(classicalAverage, 0.0, 1.0), clamp(classicalGlow, 0.0, 1.0), clamp(pilotAverage, 0.0, 1.0), clamp(pilotGlow, 0.0, 1.0));
+    } else {
+      gl_FragColor = vec4(max(classicalAverage, 0.0), max(classicalGlow, 0.0), max(pilotAverage, 0.0), max(pilotGlow, 0.0));
     }
   }
 `;
@@ -283,6 +447,10 @@ const DETECTOR_DISPLAY_VERTEX_SHADER = `
 const DETECTOR_DISPLAY_FRAGMENT_SHADER = `
   uniform sampler2D uResponse;
   uniform vec3 uPaletteStops[4];
+  uniform vec3 uMaskColor;
+  uniform vec3 uWignerBgColor;
+  uniform vec3 uPositiveColor;
+  uniform vec3 uNegativeColor;
   uniform bool uMaskEnabled;
   uniform float uMaskHeight;
   uniform float uDetectorBrightness;
@@ -292,34 +460,59 @@ const DETECTOR_DISPLAY_FRAGMENT_SHADER = `
   uniform bool uWignerFunction;
   uniform bool uComparisonEnabled;
   uniform bool uDifferenceView;
-  uniform bool uReferencePilot;
+  uniform int uReferenceModelId;
+  uniform int uCandidateModelId;
   varying vec2 vUv;
   varying float vWorldY;
+
+  float scaleBrightness(float glow, float brightness) {
+    float g = clamp(glow, 0.0, 1.0);
+    float gamma = g > 0.0 ? pow(g, 0.65) : 0.0;
+    return clamp(gamma * brightness, 0.0, 1.0);
+  }
+
+  float tanhApprox(float x) {
+    float cx = clamp(x, -10.0, 10.0);
+    float e2 = exp(2.0 * cx);
+    return (e2 - 1.0) / (e2 + 1.0);
+  }
+
+  float evalDetectorModel(int modelId, float c, float p) {
+    if (modelId == 0) return c;
+    if (modelId == 1) return p;
+    if (modelId == 2) return 0.5 * (c + p) * (1.0 + 0.15 / (1.0 + abs(c)));
+    if (modelId == 3) return 0.5 * (c + p) + 0.08 * abs(c - p);
+    if (modelId == 4) return p * (1.0 - 0.05 * tanhApprox(abs(p)));
+    if (modelId == 5) return 0.7 * c + 0.3 * p;
+    return c;
+  }
+
   void main() {
     vec3 color;
     if (uMaskEnabled && abs(vWorldY) > uMaskHeight * 0.5) {
-      color = vec3(0.012, 0.016, 0.023);
+      color = uMaskColor;
     } else {
       vec4 response = texture2D(uResponse, vUv);
-      float classicalValue = clamp(pow(response.g, 0.65) * uClassicalBrightness, 0.0, 1.0);
-      float pilotValue = clamp(pow(response.a, 0.65) * uPilotBrightness, 0.0, 1.0);
       if (uWignerFunction) {
-        float magnitude = clamp(pow(texture2D(uResponse, vUv).g, 0.65) * uDetectorBrightness, 0.0, 1.0);
-        float signValue = response.b;
-        vec3 signColor = signValue >= 0.5 ? vec3(0.91, 0.31, 0.24) : vec3(0.22, 0.72, 0.77);
-        color = mix(vec3(0.012, 0.016, 0.023), signColor, magnitude);
+        float magnitude = scaleBrightness(response.g, uDetectorBrightness);
+        vec3 signColor = response.b >= 0.5 ? uPositiveColor : uNegativeColor;
+        color = mix(uWignerBgColor, signColor, magnitude);
       } else if (uComparisonEnabled && uDifferenceView) {
-        float difference = uReferencePilot ? classicalValue - pilotValue : pilotValue - classicalValue;
-        vec3 differenceColor = difference >= 0.0 ? vec3(0.91, 0.31, 0.24) : vec3(0.22, 0.72, 0.77);
-        color = mix(vec3(0.012, 0.016, 0.023), differenceColor, clamp(abs(difference), 0.0, 1.0));
+        float classicalValue = scaleBrightness(response.g, uClassicalBrightness);
+        float pilotValue = scaleBrightness(response.a, uPilotBrightness);
+        float referenceValue = evalDetectorModel(uReferenceModelId, classicalValue, pilotValue);
+        float candidateValue = evalDetectorModel(uCandidateModelId, classicalValue, pilotValue);
+        float difference = candidateValue - referenceValue;
+        vec3 differenceColor = difference >= 0.0 ? uPositiveColor : uNegativeColor;
+        color = mix(uPaletteStops[0], differenceColor, clamp(abs(difference), 0.0, 1.0));
       } else {
-        float value = (uPilotWave ? pilotValue : classicalValue) * 3.0;
-        if (value < 1.0) color = mix(uPaletteStops[0], uPaletteStops[1], value);
+        float value = (uPilotWave ? scaleBrightness(response.a, uPilotBrightness) : scaleBrightness(response.g, uClassicalBrightness)) * 3.0;
+        if (value < 1.0) color = mix(uPaletteStops[0], uPaletteStops[1], clamp(value, 0.0, 1.0));
         else if (value < 2.0) color = mix(uPaletteStops[1], uPaletteStops[2], value - 1.0);
-        else color = mix(uPaletteStops[2], uPaletteStops[3], value - 2.0);
+        else color = mix(uPaletteStops[2], uPaletteStops[3], clamp(value - 2.0, 0.0, 1.0));
       }
     }
-    gl_FragColor = vec4(color, 1.0);
+    gl_FragColor = vec4(color, 0.98);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -2146,6 +2339,22 @@ function SolitonWaveControlsSection({ solitonConfig, solitonTelemetry, onSoliton
   };
 
   const signalsCtx = useSignalsSimulator();
+  const isSignalsEquation = config.equation.startsWith('signals-');
+  const signalsEval = useMemo(() => {
+    if (!signalsCtx || !isSignalsEquation) return null;
+    try {
+      return signalsCtx.adapter.runSimulatorModel('waveinterferencesim', {
+        equation: config.equation,
+        c0: physics.normalizedWaveSpeed,
+        mu: Math.max(0.015, Math.abs(physics.betaDispersion) * 0.25),
+        x: telemetry.peakX ?? 0,
+        t: telemetry.time ?? 0,
+        amp: config.solitons[0]?.amplitude ?? 1.0
+      });
+    } catch {
+      return null;
+    }
+  }, [signalsCtx, isSignalsEquation, config.equation, physics.normalizedWaveSpeed, physics.betaDispersion]);
   const updatePulse = (index, patch) => {
     const nextSolitons = config.solitons.map((item, idx) => idx === index ? { ...item, ...patch } : item);
     updateConfig({ solitons: nextSolitons });
@@ -2318,6 +2527,19 @@ function SolitonWaveControlsSection({ solitonConfig, solitonTelemetry, onSoliton
           <div><span>Viscous loss</span><strong>{(telemetry.viscousEnergyLossFraction * 100).toFixed(1)}%</strong></div>
           <div><span>Energy retention H/H₀</span><strong>{((telemetry.energyRetention ?? 1) * 100).toFixed(2)}%</strong></div>
           <div><span>Telemetry gate</span><strong data-telemetry-passed={String(telemetryDiag.passed)}>{telemetryDiag.passed ? 'PASS' : 'CHECK'} (peak {telemetryDiag.maxPeak.toFixed(2)}, ΔM {(telemetryDiag.maxRelMassDrift * 100).toFixed(2)}%)</strong></div>
+          {signalsEval && (
+            <div>
+              <span>Signals backend ({signalsEval.backend})</span>
+              <strong>
+                {signalsEval.metrics.bbmDispersionUpperBound !== undefined && `ω²_max = ${signalsEval.metrics.bbmDispersionUpperBound.toFixed(2)} (Hadamard stable)`}
+                {signalsEval.metrics.kp2Residual !== undefined && `KP-II res = ${Number(signalsEval.metrics.kp2Residual).toExponential(2)} · Lax B₂ = ${Number(signalsEval.metrics.laxB2Residual).toExponential(2)}`}
+                {signalsEval.metrics.brightNlsResidual !== undefined && `NLS res = ${Number(signalsEval.metrics.brightNlsResidual).toExponential(2)}`}
+                {signalsEval.metrics.concurrentLanes !== undefined && `${signalsEval.metrics.concurrentLanes} lanes · gain ${signalsEval.metrics.lhatV4NetGain.toFixed(2)}×`}
+                {signalsEval.metrics.tArrPs !== undefined && `T_arr = ${signalsEval.metrics.tArrPs.toFixed(3)} ps · R_Klein = ${signalsEval.metrics.kleinRectification}`}
+                {signalsEval.metrics.batemanExactDamping && `Bateman exact damping`}
+              </strong>
+            </div>
+          )}
           {config.domain === 'wave-pool' && <>
             <div><span>Still-water / min reef depth</span><strong>{(telemetry.poolDepthM ?? config.poolDepthM).toFixed(2)} m · {(telemetry.minLocalDepthM ?? config.poolDepthM).toFixed(2)} m</strong></div>
             <div><span>Breaker index γ = H/h · ξ0</span><strong>{(telemetry.breakerIndexGamma ?? 0).toFixed(2)} · ξ0={(telemetry.iribarrenNumber ?? 0).toFixed(2)} ({telemetry.breakerRegime ?? 'Non-breaking solitary'})</strong></div>

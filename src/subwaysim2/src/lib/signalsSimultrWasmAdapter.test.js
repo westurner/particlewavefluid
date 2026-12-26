@@ -156,3 +156,28 @@ test('Turner 18a/18b WASM adapter wrappers delegate cleanly and match fallback',
   assert.equal(isSwirlModeAdmissibleViaWasm(mockWasm, 'turner-18b', 'plucker-vortex'), true);
   assert.equal(isSwirlModeAdmissibleViaWasm(mockWasm, 'turner-18a', 'plucker-vortex'), false);
 });
+
+test('waveinterferencesim Signals model selector dispatches all 9 Signals soliton/NS models', async () => {
+  const { createSignalsSimultrAdapter, SIGNALS_MODEL_OPTIONS_BY_SIMULATOR } = await import('./signalsSimultrWasmAdapter.js');
+  const ids = SIGNALS_MODEL_OPTIONS_BY_SIMULATOR.waveinterferencesim.map((o) => o.value);
+  for (const eq of [
+    'signals-bbm-boussinesq',
+    'signals-kp2-plabic-kn',
+    'signals-kdv-hirota-n',
+    'signals-akns-bright-dark',
+    'signals-ns-bateman-if4',
+    'signals-nsk-compressible-1d',
+    'signals-cole-hopf-burgers',
+    'signals-lhat-spiking-lif',
+    'signals-semi-dirac-tautochrone'
+  ]) {
+    assert.ok(ids.includes(eq), `missing ${eq} in waveinterferencesim options`);
+  }
+  const adapter = createSignalsSimultrAdapter(null);
+  const bbm = adapter.runSimulatorModel('waveinterferencesim', { equation: 'signals-bbm-boussinesq', c0: 2, mu: 0.1 });
+  assert.equal(bbm.metrics.bbmDispersionUpperBound, 10);
+  const lhat = adapter.runSimulatorModel('waveinterferencesim', { equation: 'signals-lhat-spiking-lif' });
+  assert.equal(lhat.metrics.concurrentLanes, 28800);
+  const taut = adapter.runSimulatorModel('waveinterferencesim', { equation: 'signals-semi-dirac-tautochrone', omega: Math.PI / 2 });
+  assert.ok(Math.abs(taut.metrics.tArrPs - 1.0) < 1e-12);
+});
