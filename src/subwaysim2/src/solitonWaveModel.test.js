@@ -7,6 +7,7 @@ import {
   evaluateBathymetryAt,
   evaluateOamSolitonTransverseProfile,
   evaluateSolitonCheckFigures,
+  evaluateSolitonTelemetryDiagnostics,
   evaluateTubularCrestAt,
   getSolitonEquationDetails,
   normalizeSolitonConfig,
@@ -22,14 +23,17 @@ import {
   WATER_HDL_LDL_PATHWAY_OPTIONS
 } from './solitonWaveModel.js';
 
-test('all 6 Signals soliton/NS equations step stably with finite fields', () => {
+test('all 9 Signals soliton/NS equations step stably with finite fields', () => {
   const signalEqs = [
     'signals-kp2-plabic-kn',
     'signals-kdv-hirota-n',
     'signals-akns-bright-dark',
     'signals-ns-bateman-if4',
     'signals-nsk-compressible-1d',
-    'signals-cole-hopf-burgers'
+    'signals-cole-hopf-burgers',
+    'signals-bbm-boussinesq',
+    'signals-lhat-spiking-lif',
+    'signals-semi-dirac-tautochrone'
   ];
   for (const equation of signalEqs) {
     assert.ok(SOLITON_EQUATION_OPTIONS.some((o) => o.value === equation), `missing ${equation}`);
@@ -338,4 +342,48 @@ test('researched validation check figures pass across Russell/KdV, Su-Mirie, Keu
     assert.ok(result.citation.length > 10, `expected citation for ${result.id}`);
     assert.ok(result.liveNote.length > 5, `expected liveNote for ${result.id}`);
   });
+});
+
+test('standard telemetry diagnostics: all default wave-pool models stay bounded, finite, and energy non-increasing', () => {
+  const equations = ['kdv', 'boussinesq', 'vector-coupled', 'oam-vortex', 'gardner-mkdv', 'sine-gordon', 'cfd-2d', 'signals-bbm-boussinesq'];
+  for (const equation of equations) {
+    const diag = evaluateSolitonTelemetryDiagnostics(
+      { ...DEFAULT_SOLITON_CONFIG, enabled: true, domain: 'wave-pool', equation },
+      { frames: 300, clampCeiling: 2.48, energyDriftTol: 1e-3 }
+    );
+    assert.equal(diag.allFinite, true, `${equation}: non-finite field/telemetry`);
+    assert.equal(diag.boundedPeak, true, `${equation}: peak hit clamp (${diag.maxPeak})`);
+    assert.equal(diag.energyNonIncreasing, true, `${equation}: spurious energy gain maxRet=${diag.maxEnergyRetention}`);
+    assert.equal(diag.reflectiveWallZeroFlux, true, `${equation}: non-zero reflective wall velocity`);
+    assert.equal(diag.passed, true, `${equation}: telemetry diagnostic failed`);
+  }
+});
+
+test('standard telemetry diagnostics: inviscid Hamiltonian BBM-Boussinesq conserves mass and energy across periodic & reflective walls', () => {
+  const periodic = evaluateSolitonTelemetryDiagnostics(
+    { ...DEFAULT_SOLITON_CONFIG, enabled: true, domain: 'wave-pool', equation: 'boussinesq', viscosityScale: 0, boundaryCondition: 'periodic' },
+    { frames: 600, clampCeiling: 2.48, energyDriftTol: 1e-5, massDriftTol: 1e-10 }
+  );
+  assert.equal(periodic.passed, true, `periodic inviscid failed: ${JSON.stringify(periodic)}`);
+  assert.ok(periodic.maxRelMassDrift < 1e-12, `periodic mass drift ${periodic.maxRelMassDrift}`);
+  assert.ok(periodic.maxRelEnergyDrift < 1e-9, `periodic energy drift ${periodic.maxRelEnergyDrift}`);
+
+  const reflective = evaluateSolitonTelemetryDiagnostics(
+    { ...DEFAULT_SOLITON_CONFIG, enabled: true, domain: 'wave-pool', equation: 'boussinesq', viscosityScale: 0, boundaryCondition: 'reflective' },
+    { frames: 600, clampCeiling: 2.48, energyDriftTol: 1e-4, massDriftTol: 1e-3 }
+  );
+  assert.equal(reflective.passed, true, `reflective inviscid failed: ${JSON.stringify(reflective)}`);
+  assert.equal(reflective.reflectiveWallZeroFlux, true);
+  assert.ok(reflective.maxRelEnergyDrift < 1e-5, `reflective energy drift ${reflective.maxRelEnergyDrift}`);
+
+  // Driven/analytical Signals soliton models: finite, bounded, zero-flux wall parity
+  for (const eq of ['signals-lhat-spiking-lif', 'signals-semi-dirac-tautochrone']) {
+    const diag = evaluateSolitonTelemetryDiagnostics(
+      { ...DEFAULT_SOLITON_CONFIG, enabled: true, domain: 'wave-pool', equation: eq },
+      { frames: 180, clampCeiling: 2.48, energyDriftTol: 10 }
+    );
+    assert.equal(diag.allFinite, true, `${eq}: non-finite`);
+    assert.equal(diag.boundedPeak, true, `${eq}: peak ${diag.maxPeak}`);
+    assert.equal(diag.reflectiveWallZeroFlux, true, `${eq}: wall flux`);
+  }
 });

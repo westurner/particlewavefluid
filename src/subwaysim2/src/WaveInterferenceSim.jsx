@@ -3,7 +3,7 @@ import { Html } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, FloatType, FrontSide, Mesh, NearestFilter, NoBlending, OrthographicCamera, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector3, WebGLRenderTarget } from 'three';
 import { advanceDetectorResponse, calculateOcclusionTransmission, calculateWaveDerivative, calculateWaveDisplacementAndTensorGaussian, calculateWaveFrame, calculateWaveOrbitalPhase, calculateWaveTensorGaussian, cloneWaveState, combineWaves, DEFAULT_APERTURE_SETTINGS, DEFAULT_BEAM_WAIST, DEFAULT_SIGNAL_DIRECTION, DEFAULT_SIGNAL_ORIGIN, DEFAULT_SIGNAL_ROTATION, DEFAULT_WAVE_STATES, DOUBLE_SLIT_CENTERS, DOUBLE_SLIT_DETECTOR_X, DOUBLE_SLIT_SCREEN_THICKNESS, DOUBLE_SLIT_SCREEN_X, DOUBLE_SLIT_WIDTH, APERTURE_SCREEN_DEPTH, APERTURE_SCREEN_HEIGHT, DETECTOR_TRANSVERSE_SPAN, detectorDistanceForSlitScreenPosition, filterWavesByPhase, getOrbitalAngularMomentum, getSlitGeometry, getSlitScreenPlane, GRATING_SLIT_CENTERS, GRATING_SLIT_SPACING, GRATING_SLIT_WIDTH, HELICAL_TOPOLOGICAL_CHARGE, INTERFERENCE_MODES, MAX_WAVES, normalizeApertureSettings, OCCLUSION_PRESETS, OAM_CHARGE_MAX, OAM_CHARGE_MIN, PHASE_MODES, PINHOLE_RADIUS, POLARIZATION_MODES, prepareApertureField, readSavedWaveStates, sampleApertureField, samplePilotWaveCurrent, sampleTransverseWignerFunction, sampleWignerMechanics, SIGNAL_SOURCE_PRESETS, SINGLE_SLIT_WIDTH, slitScreenPlaneDepth, TWO_SOURCE_CENTERS, WIGNER_MECHANICS_QUANTITIES, writeSavedWaveStates } from './waveModel.js';
-import { createSolitonSolverState, DEFAULT_SOLITON_CONFIG, deriveSolitonPhysicsParameters, evaluateBathymetryAt, evaluateOamSolitonTransverseProfile, evaluateSolitonCheckFigures, evaluateTubularCrestAt, getBathymetryProfileDetails, getSolitonEquationDetails, getWaterHdlLdlPathwayDetails, normalizeSolitonConfig, OAM_SOLITON_CHARGE_MAX, OAM_SOLITON_CHARGE_MIN, sampleSolitonFieldAt, SOLITON_BATHYMETRY_OPTIONS, SOLITON_BOUNDARY_OPTIONS, SOLITON_DOMAIN_OPTIONS, SOLITON_DOMAIN_SPAN, SOLITON_EMISSION_SIDE_OPTIONS, SOLITON_EQUATION_DETAILS, SOLITON_EQUATION_OPTIONS, SOLITON_FLUID_OPTIONS, SOLITON_FLUIDS, stepSolitonSolver, triggerSolitonLauncherImpulse, WATER_HDL_LDL_PATHWAY_OPTIONS } from './solitonWaveModel.js';
+import { createSolitonSolverState, DEFAULT_SOLITON_CONFIG, deriveSolitonPhysicsParameters, evaluateBathymetryAt, evaluateOamSolitonTransverseProfile, evaluateSolitonCheckFigures, evaluateSolitonTelemetryDiagnostics, evaluateTubularCrestAt, getBathymetryProfileDetails, getSolitonEquationDetails, getWaterHdlLdlPathwayDetails, normalizeSolitonConfig, OAM_SOLITON_CHARGE_MAX, OAM_SOLITON_CHARGE_MIN, sampleSolitonFieldAt, SOLITON_BATHYMETRY_OPTIONS, SOLITON_BOUNDARY_OPTIONS, SOLITON_DOMAIN_OPTIONS, SOLITON_DOMAIN_SPAN, SOLITON_EMISSION_SIDE_OPTIONS, SOLITON_EQUATION_DETAILS, SOLITON_EQUATION_OPTIONS, SOLITON_FLUID_OPTIONS, SOLITON_FLUIDS, stepSolitonSolver, triggerSolitonLauncherImpulse, WATER_HDL_LDL_PATHWAY_OPTIONS } from './solitonWaveModel.js';
 import { HistoryControls, NumericParamControl, ParamEditingToggle, ParamSelect } from './lib/ParamControls.jsx';
 import { useSimulationEditor, useUndoRedoShortcuts } from './lib/simulation-state.js';
 import { CameraPerspectiveToolbar, OrbitalTrackingParameters, ParticleAppearanceSettings, PerspectiveOrbitControls, SimulatorBase, SimulatorExportModal, SimulatorIOJournal, SimulatorPresetControls, useSimulatorJournal } from './lib/SimulatorBase.jsx';
@@ -2073,6 +2073,31 @@ const SOLITON_SCENARIO_PRESETS = [
     id: 'pool-cfd-2d',
     label: '2D Free-Surface CFD',
     patch: { enabled: true, domain: 'wave-pool', equation: 'cfd-2d', fluidId: 'water', emissionSide: 'both', solitonCount: 2, showCfdVelocityOverlay: true }
+  },
+  {
+    id: 'signals-bbm-boussinesq',
+    label: 'Signals: BBM–Boussinesq (K_odd)',
+    patch: { enabled: true, domain: 'wave-pool', equation: 'signals-bbm-boussinesq', fluidId: 'water', emissionSide: 'both', solitonCount: 2, viscosityScale: 0, boundaryCondition: 'reflective', bathymetryProfile: 'flat', tubularBreakerEnabled: false }
+  },
+  {
+    id: 'signals-kp2-web',
+    label: 'Signals: KP-II N-Soliton Web',
+    patch: { enabled: true, domain: 'wave-pool', equation: 'signals-kp2-plabic-kn', fluidId: 'water', emissionSide: 'both', solitonCount: 2, bathymetryProfile: 'flat', tubularBreakerEnabled: false }
+  },
+  {
+    id: 'signals-akns',
+    label: 'Signals: AKNS Bright / Dark',
+    patch: { enabled: true, domain: 'wave-pool', equation: 'signals-akns-bright-dark', fluidId: 'water', emissionSide: 'left', solitonCount: 2, bathymetryProfile: 'flat', tubularBreakerEnabled: false }
+  },
+  {
+    id: 'signals-lhat-lif',
+    label: 'Signals: LHAT-v4/v5 Spiking LIF',
+    patch: { enabled: true, domain: 'wave-pool', equation: 'signals-lhat-spiking-lif', fluidId: 'water', emissionSide: 'left', solitonCount: 2, bathymetryProfile: 'flat', tubularBreakerEnabled: false }
+  },
+  {
+    id: 'signals-tautochrone',
+    label: 'Signals: Semi-Dirac Tautochrone',
+    patch: { enabled: true, domain: 'wave-pool', equation: 'signals-semi-dirac-tautochrone', fluidId: 'water', emissionSide: 'both', solitonCount: 2, bathymetryProfile: 'flat', tubularBreakerEnabled: false }
   }
 ];
 
@@ -2081,6 +2106,10 @@ function SolitonWaveControlsSection({ solitonConfig, solitonTelemetry, onSoliton
   const physics = useMemo(() => deriveSolitonPhysicsParameters(config), [config]);
   const [checkRunCount, setCheckRunCount] = useState(0);
   const checkFiguresReport = useMemo(() => evaluateSolitonCheckFigures(config), [config, checkRunCount]);
+  const telemetryDiag = useMemo(
+    () => evaluateSolitonTelemetryDiagnostics(config, { frames: 60, clampCeiling: 2.48, energyDriftTol: 1e-3 }),
+    [config.equation, config.boundaryCondition, config.viscosityScale, config.domain, config.fluidId, checkRunCount]
+  );
   const telemetry = solitonTelemetry ?? {
     characteristicWaveSpeedMS: config.domain === 'plasma-wave' ? physics.ionSoundSpeedMS : physics.shallowWaterSpeedMS,
     machOrFroudeNumber: 1.18,
@@ -2287,6 +2316,8 @@ function SolitonWaveControlsSection({ solitonConfig, solitonTelemetry, onSoliton
           </div>
           <div><span>Peak amplitude</span><strong>{telemetry.peakAmplitude.toFixed(3)} u</strong></div>
           <div><span>Viscous loss</span><strong>{(telemetry.viscousEnergyLossFraction * 100).toFixed(1)}%</strong></div>
+          <div><span>Energy retention H/H₀</span><strong>{((telemetry.energyRetention ?? 1) * 100).toFixed(2)}%</strong></div>
+          <div><span>Telemetry gate</span><strong data-telemetry-passed={String(telemetryDiag.passed)}>{telemetryDiag.passed ? 'PASS' : 'CHECK'} (peak {telemetryDiag.maxPeak.toFixed(2)}, ΔM {(telemetryDiag.maxRelMassDrift * 100).toFixed(2)}%)</strong></div>
           {config.domain === 'wave-pool' && <>
             <div><span>Still-water / min reef depth</span><strong>{(telemetry.poolDepthM ?? config.poolDepthM).toFixed(2)} m · {(telemetry.minLocalDepthM ?? config.poolDepthM).toFixed(2)} m</strong></div>
             <div><span>Breaker index γ = H/h · ξ0</span><strong>{(telemetry.breakerIndexGamma ?? 0).toFixed(2)} · ξ0={(telemetry.iribarrenNumber ?? 0).toFixed(2)} ({telemetry.breakerRegime ?? 'Non-breaking solitary'})</strong></div>
