@@ -34,49 +34,49 @@ export const SIGNALS_EM_MODE_METADATA = Object.freeze({
     shortLabel: 'RS Helical',
     source: 'Signals.VectorStrattonChu',
     conditional: false,
-    description: 'Complex Riemann–Silberstein vectors F± = E ± i c B with Cayley duality rotation and exact Klein-quadric null invariants.'
+    description: 'Represents the field via complex Riemann–Silberstein vectors F± = E ± i c B with Cayley duality rotation (θ). Verifies null Klein-quadric invariants (c E·B = 0, c²|B|² − |E|² = 0) and exact F− annihilation for circular/helical phasors (circular_wave_annihilates_fminus). Checked mathematical consequence; does not assume non-Maxwellian media.'
   }),
   'EM-Twistor-Gauss-Ez': Object.freeze({
     label: 'EM: Twistor Gauss-Law E_z',
     shortLabel: 'Twistor E_z',
     source: 'Signals.DFT (Sec. 26/27.5)',
     conditional: false,
-    description: 'Gimbal-lock-free transverse frame with Gauss-law longitudinal E_z = -(k_x E_x + k_y E_y)/k_z and SAM→OAM conservation.'
+    description: 'Energy-conserving focused-beam frame E = E₀(k_z ê⊥ − n_a ê∥) where n_a = k⊥/k is the focusing NA and k_z = √(1 − n_a²). Enforces exact Gauss law k·E = 0 across all n_a ∈ [0, 0.99] with |E_z|/|E| = n_a, avoiding gimbal lock and preserving SAM→OAM charge (J_z = ℓ + σ). Longitudinal fraction feeds both Classic and Native (GPU) detectors.'
   }),
   'EM-ENZ-Hyperbolic': Object.freeze({
     label: 'EM: ENZ / Hyperbolic Metamaterial',
     shortLabel: 'ENZ/Hyp',
     source: 'Signals.EMT + VectorStrattonChu',
     conditional: false,
-    description: 'Loss-regularized Drude ENZ longitudinal enhancement Γ_ENZ = ε_air²/(ε_r² + ε_i²) and effective-medium fill window.'
+    description: 'Effective-medium Drude response ε(ω) = 1 − 1/(x² + i γ x) with x = ω/ω_p and passive loss γ > 0 preventing singular field divergence at ε_r = 0. Computes loss-regularized enhancement Γ_ENZ = ε_air²/(ε_r² + ε_i²) and classifies Dielectric, ENZ, or Type-II Hyperbolic (ε_r < 0, f_ENZ < f < f_⊥,pole) regimes. Requires measured optical constants for real materials.'
   }),
   'EM-Proca-Longitudinal': Object.freeze({
     label: 'EM: Proca Longitudinal (Conditional)',
     shortLabel: 'Proca e_L',
     source: 'Signals.Proca + Pending',
     conditional: true,
-    description: 'Conditional gapped massive-mode dispersion ω² = c²k² + m_eff² with longitudinal polarization e_L^z = ω/m_eff.'
+    description: 'Conditional gapped massive-mode interface ω² = c²k² + m_eff² with longitudinal polarization e_L^z = ω/m_eff (procaLongitudinalPolarizationZ) and k_μ e_L^μ = 0. Per Signals.Pending, a nonzero longitudinal component in a simulator is NOT evidence of massive photons, FTL signaling, or vacuum fracture without controlled measurements.'
   }),
   'EM-Stratton-Chu-Bateman': Object.freeze({
     label: 'EM: Stratton–Chu + Bateman Yee',
     shortLabel: 'Stratton–Chu',
     source: 'Signals.VectorStrattonChu',
     conditional: false,
-    description: 'Tangential Love equivalence surface currents (J_s, M_s) with forward-only Bateman conductive attenuation exp(-σΔt/ε).'
+    description: 'Models Love/Stratton–Chu tangential surface currents (J_s = n̂×H, M_s = −n̂×E with n̂·J_s = n̂·M_s = 0) and forward-only Bateman conductive attenuation exp(−σΔt/ε) ∈ (0, 1] obeying semigroup composition. Includes optional parity audit hook against the compiled Rust/WASM Stratton–Chu and E_rel→0 ladder.'
   }),
   'EM-Time-Reflection-PTC': Object.freeze({
     label: 'EM: Time Reflection / PTC',
     shortLabel: 'PTC Time-Refl',
     source: 'Signals.TimeCrystals',
     conditional: false,
-    description: 'Temporal Fresnel Bogoliubov scattering (α, β), helicity-preserving time reflection, and Floquet k-gap gain factor.'
+    description: 'Models temporal Fresnel Bogoliubov scattering α = ½(1 + n₁/n₂), β = ½(1 − n₁/n₂) smoothed by finite sub-cycle rise-time envelope sech(π ω τ / 2). Preserves helicity under time reflection (distinct from spatial mirror inversion) and tracks the frequency ratio ω₂/ω₁ = n₁/n₂.'
   }),
   'EM-Dual-Schubert-19ab': Object.freeze({
     label: 'EM: Dual-Schubert 19a/19b',
     shortLabel: 'Schubert 19a/b',
     source: 'Signals.QuantumGravity.Model19a19bOptics',
     conditional: true,
-    description: 'Locked-Hermitian RS-I (19a) vs tunable chiral slip ΔS and conditional GW170817-bounded DDF visibility V = √(1 - β²).'
+    description: 'Energy-conserving polarization-plane branch comparing locked-Hermitian RS-I (19a: ΔS = 0, β = 0) against tunable chiral slip ΔS (weight sin²(ΔS/2)) and conditional DDF interference visibility V = √(1 − β²). V(β) modulates mutual interference contrast rather than attenuating single-beam energy; testing β/DDF requires laboratory interferometry.'
   })
 });
 
@@ -313,6 +313,25 @@ export function computeWaveLongitudinalFraction(wave) {
 }
 
 /**
+ * Complex Riemann–Silberstein phasor norm check matching `Signals.VectorStrattonChu.circular_wave_annihilates_fminus`:
+ * for a circularly polarized phasor E = E_0 (e_1 + i σ e_2), B = (k × E)/c = (-i σ/c) E,
+ * yielding F_+ = (1 + σ) E and F_- = (1 - σ) E (so σ = +1 annihilates F_- identically).
+ */
+export function riemannSilbersteinPhasorNorms(eAmplitude, handedness = 1, c = 1) {
+  const sigma = handedness >= 0 ? 1 : -1;
+  const ampSq = Math.max(0, eAmplitude) ** 2 * 2; // |e_1 + i σ e_2|² = 2
+  const fPlus = (1 + sigma) ** 2 * ampSq;
+  const fMinus = (1 - sigma) ** 2 * ampSq;
+  const total = fPlus + fMinus;
+  void c;
+  return {
+    fPlusNormSq: fPlus,
+    fMinusNormSq: fMinus,
+    helicityPurity: total > 0 ? Math.abs(fPlus - fMinus) / total : 0
+  };
+}
+
+/**
  * Apply the selected `Signals EM` polarization physics to the baseline transverse
  * (E, B) wave field and return updated fields, longitudinal fraction, and invariants.
  */
@@ -334,35 +353,51 @@ export function applySignalsEmPolarization({
   let longitudinalFraction = 0;
   let enzEnhancement = 1;
   let extraMeta = null;
+  let helicityPurity = circular ? Math.abs(handedness) : 0;
 
   switch (polarization) {
     case 'EM-Riemann-Silberstein-Helical': {
       const rotated = cayleyDualityRotate(electric, magnetic, p.dualityAngle, 1);
       electric = rotated.electric;
       magnetic = rotated.magnetic;
+      if (circular) {
+        const phasor = riemannSilbersteinPhasorNorms(Math.hypot(electric.x, electric.y, electric.z), handedness, 1);
+        helicityPurity = phasor.helicityPurity;
+        extraMeta = { fPlusNormSq: phasor.fPlusNormSq, fMinusNormSq: phasor.fMinusNormSq };
+      }
       break;
     }
     case 'EM-Twistor-Gauss-Ez': {
+      // Exact energy-conserving rotation in the (ê⊥, ê∥) plane:
+      // E = E_trans (k_z ê⊥ - n_a ê∥) satisfies k·E = 0 and |E_z|/|E| = n_a for all n_a ∈ [0, 0.99].
       const na = p.transverseFocusNA;
       const kz = Math.sqrt(Math.max(1e-4, 1 - na * na));
       const eTrans = dot3(electric, frame.transverse);
-      const ez = maxwellGaussLongitudinalEz(na, eTrans, 0, 0, kz);
-      const boundedEz = clamp(ez, -3 * Math.hypot(electric.x, electric.y, electric.z) - 1e-6, 3 * Math.hypot(electric.x, electric.y, electric.z) + 1e-6);
+      const eSide = dot3(electric, frame.side);
+      const eRotTrans = eTrans * kz;
+      const ez = maxwellGaussLongitudinalEz(na, eRotTrans, 0, 0, kz);
       electric = {
-        x: electric.x + frame.direction.x * boundedEz,
-        y: electric.y + frame.direction.y * boundedEz,
-        z: electric.z + frame.direction.z * boundedEz
+        x: frame.transverse.x * eRotTrans + frame.side.x * eSide + frame.direction.x * ez,
+        y: frame.transverse.y * eRotTrans + frame.side.y * eSide + frame.direction.y * ez,
+        z: frame.transverse.z * eRotTrans + frame.side.z * eSide + frame.direction.z * ez
       };
-      // Keep magnetic field orthogonal to propagation k (transverse plane wave part).
+      // Keep magnetic field strictly orthogonal to the transverse plane-wave part.
+      magnetic = cross3(frame.direction, {
+        x: frame.transverse.x * eRotTrans + frame.side.x * eSide,
+        y: frame.transverse.y * eRotTrans + frame.side.y * eSide,
+        z: frame.transverse.z * eRotTrans + frame.side.z * eSide
+      });
       longitudinalFraction = na;
-      extraMeta = { gaussResidual: na * eTrans + kz * ez };
+      extraMeta = { gaussResidual: na * eRotTrans + kz * ez };
       break;
     }
     case 'EM-ENZ-Hyperbolic': {
       const eps = drudeEpsR(p.omegaRatio, p.lossGamma);
       enzEnhancement = regularizedEnzEnhancement(eps.re, eps.im);
-      const window = emtEnzWindow(2.25, Math.abs(eps.re) + 0.5);
-      const inHyperbolicWindow = p.fillFraction > window.fEnz && p.fillFraction < window.fPerpPole;
+      // Host dielectric n ≈ 1.5 (ε_d = 2.25); Type-II hyperbolic window exists only when ε_r < 0.
+      const window = emtEnzWindow(2.25, Math.abs(eps.re));
+      const inHyperbolicWindow = eps.re < 0 && p.fillFraction > window.fEnz && p.fillFraction < window.fPerpPole;
+      const regime = Math.abs(eps.re) < 0.15 ? 'ENZ' : inHyperbolicWindow ? 'Hyperbolic-II' : eps.re < 0 ? 'Metallic' : 'Dielectric';
       const boost = Math.min(4.0, Math.sqrt(enzEnhancement));
       const eAlongDir = dot3(electric, frame.transverse) * (inHyperbolicWindow ? 0.55 : 0.35) * (boost / (1 + 0.25 * boost));
       electric = {
@@ -371,7 +406,7 @@ export function applySignalsEmPolarization({
         z: electric.z + frame.direction.z * eAlongDir
       };
       longitudinalFraction = clamp(Math.sqrt(enzEnhancement) / (1 + Math.sqrt(enzEnhancement)), 0, 0.98);
-      extraMeta = { epsRe: eps.re, epsIm: eps.im, enzEnhancement, inHyperbolicWindow };
+      extraMeta = { epsRe: eps.re, epsIm: eps.im, enzEnhancement, inHyperbolicWindow, regime };
       break;
     }
     case 'EM-Proca-Longitudinal': {
@@ -407,16 +442,17 @@ export function applySignalsEmPolarization({
       break;
     }
     case 'EM-Dual-Schubert-19ab': {
+      // Energy-conserving polarization rotation by chiral slip ΔS; V(β) = √(1 - β²) modulates
+      // mutual interference visibility rather than attenuating single-beam energy.
       const factors = model19abOpticsFactors(p.ddfBeta, p.chiralSlip);
-      const scale = factors.visibility;
       const cs = Math.cos(p.chiralSlip);
       const sn = Math.sin(p.chiralSlip);
       const eT = dot3(electric, frame.transverse);
       const eS = dot3(electric, frame.side);
       electric = {
-        x: (electric.x * cs + (frame.side.x * eT - frame.transverse.x * eS) * sn) * scale,
-        y: (electric.y * cs + (frame.side.y * eT - frame.transverse.y * eS) * sn) * scale,
-        z: (electric.z * cs + (frame.side.z * eT - frame.transverse.z * eS) * sn) * scale
+        x: electric.x * cs + (frame.side.x * eT - frame.transverse.x * eS) * sn,
+        y: electric.y * cs + (frame.side.y * eT - frame.transverse.y * eS) * sn,
+        z: electric.z * cs + (frame.side.z * eT - frame.transverse.z * eS) * sn
       };
       magnetic = cross3(frame.direction, electric);
       extraMeta = { visibility: factors.visibility, slipWeight: factors.slipWeight };
@@ -429,7 +465,6 @@ export function applySignalsEmPolarization({
   const rs = riemannSilberstein(electric, magnetic, 1);
   const eNorm = Math.hypot(electric.x, electric.y, electric.z);
   const eLongMag = Math.abs(dot3(electric, frame.direction));
-  const helicityPurity = circular ? Math.abs(handedness) : 0;
 
   return {
     electric,

@@ -14,6 +14,7 @@ import {
   procaLongitudinalPolarizationZ,
   regularizedEnzEnhancement,
   riemannSilberstein,
+  riemannSilbersteinPhasorNorms,
   samToOamLongitudinalCharge,
   SIGNALS_EM_MODE_METADATA,
   SIGNALS_EM_POLARIZATION_MODES,
@@ -36,6 +37,15 @@ test('Klein quadric, Lorentz invariant, and Cayley duality preserve null plane-w
   const rot = cayleyDualityRotate(e, b, 0.73, 1);
   assert.ok(Math.abs(kleinQuadricEM(rot.electric, rot.magnetic, 1)) < 1e-14);
   assert.ok(Math.abs(emLorentzInvariant1(rot.electric, rot.magnetic, 1)) < 1e-14);
+
+  const plusPhasor = riemannSilbersteinPhasorNorms(1.5, 1, 1);
+  assert.equal(plusPhasor.fMinusNormSq, 0);
+  assert.ok(plusPhasor.fPlusNormSq > 0);
+  assert.equal(plusPhasor.helicityPurity, 1);
+  const minusPhasor = riemannSilbersteinPhasorNorms(1.5, -1, 1);
+  assert.equal(minusPhasor.fPlusNormSq, 0);
+  assert.ok(minusPhasor.fMinusNormSq > 0);
+  assert.equal(minusPhasor.helicityPurity, 1);
 });
 
 test('Gauss-law longitudinal E_z, SAM->OAM conservation, and 3-channel Fisher satisfy Signals.DFT identities', () => {
@@ -63,6 +73,13 @@ test('loss-regularized Drude ENZ permittivity stays finite and peaks near plasma
   const win = emtEnzWindow(2.0, 2.0);
   assert.ok(Math.abs(win.fEnz - 0.5) < 1e-12);
   assert.ok(Math.abs(win.fEnz + win.fPerpPole - 1.0) < 1e-12);
+
+  const dielectric = calculateElectromagneticField({
+    wavelength: 2, amplitude: 1, phaseMode: 'Standard', phaseOffset: 0.4, phaseRate: 0,
+    polarization: 'EM-ENZ-Hyperbolic', emParams: { omegaRatio: 2.0, lossGamma: 0.1, fillFraction: 0.5 }
+  }, 0.5, 0, 0);
+  assert.equal(dielectric.invariants.meta.inHyperbolicWindow, false);
+  assert.equal(dielectric.invariants.meta.regime, 'Dielectric');
 });
 
 test('Stratton-Chu surface currents are tangential and Bateman damping forms a semigroup', () => {
@@ -92,6 +109,26 @@ test('Proca, time-reflection Bogoliubov, and Model 19a/19b factors obey Lean ide
   const m19 = model19abOpticsFactors(0.6, Math.PI / 2);
   assert.ok(Math.abs(m19.visibility - 0.8) < 1e-15);
   assert.ok(Math.abs(m19.slipWeight - 0.5) < 1e-15);
+
+  // Verify energy conservation in EM-Dual-Schubert-19ab single-beam field
+  const base = calculateElectromagneticField({ wavelength: 2, amplitude: 1, phaseMode: 'Standard', phaseOffset: 0.4, phaseRate: 0, polarization: 'Electromagnetic' }, 0.5, 0, 0);
+  const s19 = calculateElectromagneticField({ wavelength: 2, amplitude: 1, phaseMode: 'Standard', phaseOffset: 0.4, phaseRate: 0, polarization: 'EM-Dual-Schubert-19ab', emParams: { ddfBeta: 0.6, chiralSlip: 0.5 } }, 0.5, 0, 0);
+  assert.ok(Math.abs(s19.intensity - base.intensity) < 1e-12);
+  assert.ok(Math.abs(s19.invariants.meta.visibility - 0.8) < 1e-12);
+});
+
+test('high-NA EM-Twistor-Gauss-Ez preserves exact k.E = 0 and |E_z|/|E| = NA', () => {
+  const field = calculateElectromagneticField({
+    wavelength: 2,
+    amplitude: 1,
+    phaseMode: 'Standard',
+    phaseOffset: 0.7,
+    phaseRate: 0,
+    polarization: 'EM-Twistor-Gauss-Ez',
+    emParams: { transverseFocusNA: 0.97 }
+  }, 0.5, 0, 0);
+  assert.ok(Math.abs(field.invariants.meta.gaussResidual) < 1e-12);
+  assert.ok(Math.abs(field.invariants.ezRatio - 0.97) < 1e-12);
 });
 
 test('all 7 Signals EM polarization modes evaluate cleanly through calculateElectromagneticField', () => {

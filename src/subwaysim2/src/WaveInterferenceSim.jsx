@@ -2788,46 +2788,55 @@ function WaveEditor({ wave, index, onChange, onDuplicate, onRemove, canDuplicate
             const emMeta = SIGNALS_EM_MODE_METADATA[wave.polarization];
             const emParams = normalizeEmParams(wave.emParams);
             const updateEm = (key, val) => update('emParams', { ...emParams, [key]: val });
-            const sampleField = calculateElectromagneticField(wave, 0, 0, 0, 0, true, true);
+            const frameAtOrigin = calculateWaveFrame(wave, wave.origin?.x ?? 0, wave.origin?.y ?? 0, wave.origin?.z ?? 0);
+            const probeX = (wave.origin?.x ?? 0) + frameAtOrigin.direction.x * Math.max(0.25, (Number(wave.wavelength) || 1) * 0.25);
+            const probeY = (wave.origin?.y ?? 0) + frameAtOrigin.direction.y * Math.max(0.25, (Number(wave.wavelength) || 1) * 0.25);
+            const probeZ = (wave.origin?.z ?? 0) + frameAtOrigin.direction.z * Math.max(0.25, (Number(wave.wavelength) || 1) * 0.25);
+            const sampleField = calculateElectromagneticField(wave, probeX, probeZ, 0, probeY, true, true);
             const inv = sampleField.invariants;
+            const emReset = (key) => () => update('emParams', { ...emParams, [key]: undefined });
             return (
               <div className="wave-signals-em-controls">
                 <small className="wave-signals-em-note">
-                  {emMeta.source}{emMeta.conditional ? ' · Conditional (Pending)' : ''} — {emMeta.description}
+                  <strong>{emMeta.source}</strong>{emMeta.conditional ? ' · Conditional (Signals.Pending)' : ''} — {emMeta.description}
                 </small>
                 {wave.polarization === 'EM-Riemann-Silberstein-Helical' && (
-                  <RangeControl label="Cayley duality θ" value={emParams.dualityAngle} min={-Math.PI} max={Math.PI} step={0.01} suffix=" rad" editing={editing} onChange={(v) => updateEm('dualityAngle', v)} />
+                  <RangeControl label="Cayley duality θ" value={emParams.dualityAngle} min={-Math.PI} max={Math.PI} step={0.01} suffix=" rad" editing={editing} onReset={emReset('dualityAngle')} onChange={(v) => updateEm('dualityAngle', v)} />
                 )}
                 {wave.polarization === 'EM-Twistor-Gauss-Ez' && (
-                  <RangeControl label="Focusing NA (k⊥/k)" value={emParams.transverseFocusNA} min={0} max={0.99} step={0.01} editing={editing} onChange={(v) => updateEm('transverseFocusNA', v)} />
+                  <RangeControl label="Focusing NA (k⊥/k)" value={emParams.transverseFocusNA} min={0} max={0.99} step={0.01} editing={editing} onReset={emReset('transverseFocusNA')} onChange={(v) => updateEm('transverseFocusNA', v)} />
                 )}
                 {wave.polarization === 'EM-ENZ-Hyperbolic' && <>
-                  <RangeControl label="Frequency ratio ω/ωp" value={emParams.omegaRatio} min={0.1} max={3} step={0.02} editing={editing} onChange={(v) => updateEm('omegaRatio', v)} />
-                  <RangeControl label="Drude loss γ" value={emParams.lossGamma} min={0.01} max={2} step={0.01} editing={editing} onChange={(v) => updateEm('lossGamma', v)} />
-                  <RangeControl label="Metal fill fraction f" value={emParams.fillFraction} min={0} max={1} step={0.01} editing={editing} onChange={(v) => updateEm('fillFraction', v)} />
+                  <RangeControl label="Frequency ratio ω/ωp" value={emParams.omegaRatio} min={0.1} max={3} step={0.02} editing={editing} onReset={emReset('omegaRatio')} onChange={(v) => updateEm('omegaRatio', v)} />
+                  <RangeControl label="Drude loss γ" value={emParams.lossGamma} min={0.01} max={2} step={0.01} editing={editing} onReset={emReset('lossGamma')} onChange={(v) => updateEm('lossGamma', v)} />
+                  <RangeControl label="Metal fill fraction f" value={emParams.fillFraction} min={0} max={1} step={0.01} editing={editing} onReset={emReset('fillFraction')} onChange={(v) => updateEm('fillFraction', v)} />
                 </>}
                 {wave.polarization === 'EM-Proca-Longitudinal' && (
-                  <RangeControl label="Proca mass m_eff" value={emParams.procaMass} min={0} max={2} step={0.01} editing={editing} onChange={(v) => updateEm('procaMass', v)} />
+                  <RangeControl label="Proca mass m_eff" value={emParams.procaMass} min={0} max={2} step={0.01} editing={editing} onReset={emReset('procaMass')} onChange={(v) => updateEm('procaMass', v)} />
                 )}
                 {wave.polarization === 'EM-Stratton-Chu-Bateman' && <>
-                  <RangeControl label="Conductivity σ" value={emParams.conductivitySigma} min={0} max={5} step={0.05} editing={editing} onChange={(v) => updateEm('conductivitySigma', v)} />
-                  <RangeControl label="Permittivity ε" value={emParams.permittivityEps} min={0.1} max={20} step={0.1} editing={editing} onChange={(v) => updateEm('permittivityEps', v)} />
+                  <RangeControl label="Conductivity σ" value={emParams.conductivitySigma} min={0} max={5} step={0.05} editing={editing} onReset={emReset('conductivitySigma')} onChange={(v) => updateEm('conductivitySigma', v)} />
+                  <RangeControl label="Permittivity ε" value={emParams.permittivityEps} min={0.1} max={20} step={0.1} editing={editing} onReset={emReset('permittivityEps')} onChange={(v) => updateEm('permittivityEps', v)} />
                 </>}
                 {wave.polarization === 'EM-Time-Reflection-PTC' && <>
-                  <RangeControl label="Initial index n₁" value={emParams.indexN1} min={0.5} max={5} step={0.05} editing={editing} onChange={(v) => updateEm('indexN1', v)} />
-                  <RangeControl label="Final index n₂" value={emParams.indexN2} min={0.5} max={5} step={0.05} editing={editing} onChange={(v) => updateEm('indexN2', v)} />
-                  <RangeControl label="Rise time τ" value={emParams.riseTime} min={0.01} max={5} step={0.02} suffix=" s" editing={editing} onChange={(v) => updateEm('riseTime', v)} />
+                  <RangeControl label="Initial index n₁" value={emParams.indexN1} min={0.5} max={5} step={0.05} editing={editing} onReset={emReset('indexN1')} onChange={(v) => updateEm('indexN1', v)} />
+                  <RangeControl label="Final index n₂" value={emParams.indexN2} min={0.5} max={5} step={0.05} editing={editing} onReset={emReset('indexN2')} onChange={(v) => updateEm('indexN2', v)} />
+                  <RangeControl label="Rise time τ" value={emParams.riseTime} min={0.01} max={5} step={0.02} suffix=" s" editing={editing} onReset={emReset('riseTime')} onChange={(v) => updateEm('riseTime', v)} />
                 </>}
                 {wave.polarization === 'EM-Dual-Schubert-19ab' && <>
-                  <RangeControl label="Chiral slip ΔS" value={emParams.chiralSlip} min={-Math.PI} max={Math.PI} step={0.01} suffix=" rad" editing={editing} onChange={(v) => updateEm('chiralSlip', v)} />
-                  <RangeControl label="DDF velocity β" value={emParams.ddfBeta} min={-0.95} max={0.95} step={0.01} editing={editing} onChange={(v) => updateEm('ddfBeta', v)} />
+                  <RangeControl label="Chiral slip ΔS" value={emParams.chiralSlip} min={-Math.PI} max={Math.PI} step={0.01} suffix=" rad" editing={editing} onReset={emReset('chiralSlip')} onChange={(v) => updateEm('chiralSlip', v)} />
+                  <RangeControl label="DDF velocity β" value={emParams.ddfBeta} min={-0.95} max={0.95} step={0.01} editing={editing} onReset={emReset('ddfBeta')} onChange={(v) => updateEm('ddfBeta', v)} />
                 </>}
                 {inv && (
                   <small className="wave-signals-em-invariants">
                     cE·B={inv.kleinQuadric.toFixed(3)} · I₁={inv.lorentzInv1.toFixed(3)} · |E_z|/|E|={inv.ezRatio.toFixed(3)}
-                    {wave.polarization === 'EM-ENZ-Hyperbolic' ? ` · Γ_ENZ=${inv.enzEnhancement.toFixed(2)}` : ''}
-                    {wave.polarization === 'EM-Dual-Schubert-19ab' && inv.meta ? ` · V=${inv.meta.visibility.toFixed(3)}` : ''}
-                    {wave.polarization === 'EM-Time-Reflection-PTC' && inv.meta ? ` · α=${inv.meta.bogAlpha.toFixed(2)} β=${inv.meta.bogBeta.toFixed(2)}` : ''}
+                    {wave.polarization === 'EM-Riemann-Silberstein-Helical' && inv.meta ? ` · |F−|²=${inv.meta.fMinusNormSq.toFixed(3)}` : ''}
+                    {wave.polarization === 'EM-Twistor-Gauss-Ez' && inv.meta ? ` · k·E=${inv.meta.gaussResidual.toFixed(3)}` : ''}
+                    {wave.polarization === 'EM-ENZ-Hyperbolic' && inv.meta ? ` · ${inv.meta.regime} · ε=${inv.meta.epsRe.toFixed(2)}+${inv.meta.epsIm.toFixed(2)}i · Γ_ENZ=${inv.enzEnhancement.toFixed(2)}` : ''}
+                    {wave.polarization === 'EM-Proca-Longitudinal' && inv.meta ? ` · e_L^z=${inv.meta.eLz.toFixed(2)}` : ''}
+                    {wave.polarization === 'EM-Stratton-Chu-Bateman' && inv.meta ? ` · damp=${inv.meta.damping.toFixed(3)} · n·J=${inv.meta.normalDotJ.toFixed(3)}` : ''}
+                    {wave.polarization === 'EM-Time-Reflection-PTC' && inv.meta ? ` · α=${inv.meta.bogAlpha.toFixed(2)} β=${inv.meta.bogBeta.toFixed(2)} ω₂/ω₁=${inv.meta.frequencyRatio.toFixed(2)}` : ''}
+                    {wave.polarization === 'EM-Dual-Schubert-19ab' && inv.meta ? ` · V=${inv.meta.visibility.toFixed(3)} · sin²(ΔS/2)=${inv.meta.slipWeight.toFixed(3)}` : ''}
                   </small>
                 )}
               </div>
