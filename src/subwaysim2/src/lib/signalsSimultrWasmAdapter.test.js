@@ -136,6 +136,7 @@ test('Signals WASM wrappers preserve their local fallback contracts when exports
   assert.equal(evalCircuitPhase23AuditViaWasm(null).backend, 'js-fallback');
   assert.equal(solveSpiceDcViaWasm(null).backend, 'js-fallback');
   assert.equal(isSwirlModeAdmissibleViaWasm(null, 'model18a', 'off'), true);
+  assert.equal(isSwirlModeAdmissibleViaWasm(null, 'unsupported-branch', 'berry-gyro'), false);
 
   const sparseKp2 = evaluateSignalsModelForSimulator('waveinterferencesim', {
     equation: 'signals-kp2-plabic-kn'
@@ -147,6 +148,7 @@ test('Signals WASM wrappers preserve their local fallback contracts when exports
   assert.equal(sparseKp2.metrics.laxB2Residual, 0);
   assert.ok(Number.isFinite(evaluateTurnerModel17Transfer(Number.NaN, Number.NaN, Number.NaN, Number.NaN)));
   assert.ok(Number.isFinite(evaluateTurnerGravityFactor('turner-17a', Number.NaN, Number.NaN, Number.NaN, Number.NaN)));
+  assert.equal(evaluateTurnerGravityFactor('unsupported-model'), 1);
 });
 
 test('SIGNALS_MODEL_OPTIONS_BY_SIMULATOR covers all 19 simulators and includes Turner 17a/17b', async () => {

@@ -509,6 +509,15 @@ test('packed aperture kernels match reference intensity, pilot flux, and longitu
   assert.ok(Math.abs(sampleApertureFieldFast(mixedField, 5, 0.3, -0.4, 0.7) - refMixed) < 1e-14);
   sampleApertureFieldCombined(mixedField, 5, 0.3, -0.4, 0.7, combined);
   assert.ok(Math.abs(combined.classical - refMixed) < 1e-14);
+
+  const darkScalarField = prepareApertureField([
+    { ...DEFAULT_WAVES[0], amplitude: 0, polarization: 'Scalar' }
+  ], 'double-slit');
+  assert.equal(getApertureTotalAmplitude(darkScalarField), 0);
+  assert.equal(sampleApertureFieldFast(darkScalarField, DOUBLE_SLIT_DETECTOR_X, 0, 0, 0), 0);
+  sampleApertureFieldCombined(darkScalarField, DOUBLE_SLIT_DETECTOR_X, 0, 0, 0, combined);
+  assert.equal(combined.classical, 0);
+  assert.equal(combined.pilotWave, 0);
 });
 
 test('computeTransverseWignerGrid matches sampleTransverseWignerFunction across aligned and non-aligned grids', () => {

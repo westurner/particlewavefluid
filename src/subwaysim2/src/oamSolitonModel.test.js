@@ -57,6 +57,24 @@ test('qudit dimensions select centered OAM levels', () => {
   assert.deepEqual(getActiveOamModes(7), OAM_MODES);
 });
 
+test('OAM input and measurement fallbacks sanitize invalid modes and vacuum states', () => {
+  assert.deepEqual(getActiveOamModes(Number.NaN), OAM_MODES);
+  assert.deepEqual(getActiveOamModes(1), [-1, 0]);
+
+  const vacuum = createOamInputState({
+    amplitudeA: Number.NaN,
+    amplitudeB: -1,
+    phaseA: Number.NaN,
+    modeA: Number.NaN,
+    modeB: Number.NaN
+  });
+  const measurement = measureOamState(vacuum);
+  assert.equal(measurement.totalIntensity, 0);
+  assert.deepEqual(measurement.railProbabilities, [0, 0]);
+  assert.deepEqual(measurement.modeProbabilities, OAM_MODES.map(() => 0));
+  assert.throws(() => applyOamOperator(OAM_MODES.map(() => [])), TypeError);
+});
+
 test('every quantum operator has schema attributes and all supported-system metadata', () => {
   for (const operator of OAM_OPERATOR_OPTIONS) {
     for (const attribute of QUANTUM_OPERATOR_SCHEMA.required) assert.ok(attribute in operator, `${operator.value} is missing ${attribute}`);

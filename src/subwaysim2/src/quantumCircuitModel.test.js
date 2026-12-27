@@ -39,6 +39,8 @@ test('Pauli-X, phase gates, and CNOT transform the complex amplitudes correctly'
   ] });
   assert.ok(Math.abs(phaseInterference.outcomes[0].intensity - 0.5) < 1e-12);
   assert.ok(Math.abs(phaseInterference.outcomes[1].intensity - 0.5) < 1e-12);
+  const phaseFlip = simulateIntensityCircuit({ initialState: '1', gates: [{ type: 'Z', target: 0 }] });
+  assert.equal(phaseFlip.outcomes[1].amplitude.real, -1);
 });
 
 test('measurement samples outcomes according to their normalized intensities', () => {
@@ -58,6 +60,10 @@ test('circuit validation rejects unsupported qubit counts and invalid gates', ()
   assert.throws(() => simulateIntensityCircuit({ qubitCount: 3 }), RangeError);
   assert.throws(() => simulateIntensityCircuit({ qubitCount: 2, initialState: '0' }), TypeError);
   assert.throws(() => simulateIntensityCircuit({ gates: [{ type: 'CNOT', target: 0, control: 0 }] }), RangeError);
+  assert.throws(() => simulateIntensityCircuit({ gates: [{ type: 'CNOT', target: 0, control: 0 }], qubitCount: 1 }), RangeError);
+  assert.throws(() => simulateIntensityCircuit({ gates: [{ type: 'X', target: 1 }] }), RangeError);
+  assert.throws(() => simulateIntensityCircuit({ gates: null }), TypeError);
+  assert.throws(() => simulateIntensityCircuit({ gates: [null] }), TypeError);
 });
 
 test('Classical-intensity detector integrates Wave lab field intensity into output ports', () => {
@@ -90,6 +96,27 @@ test('Classical detector parameter optimizer does not worsen the ideal-reference
   assert.ok(result.optimizedScorePoints <= result.baselineScorePoints);
   assert.equal(result.parameterChanges.length > 0, true);
   assert.ok(result.settings.wavelength >= 0.25 && result.settings.wavelength <= 6);
+});
+
+test('detector model guards reject mismatched inputs and optimization supports guided modes', async () => {
+  const circuit = simulateIntensityCircuit({ gates: [{ type: 'H', target: 0 }] });
+  assert.throws(() => simulateClassicalIntensityDetector({ outcomes: [], totalIntensity: 1 }), TypeError);
+  assert.throws(() => compareQuantumCircuitModels(circuit, { outcomes: [] }), RangeError);
+  assert.throws(() => sampleIntensityMeasurement(circuit, null), TypeError);
+  assert.equal(sampleIntensityMeasurement({
+    totalIntensity: 2,
+    outcomes: [{ state: 'last', intensity: 1 }]
+  }, () => 0.99), 'last');
+
+  for (const fieldMode of ['dielectric-guided', 'plasma-longitudinal']) {
+    const optimized = await optimizeClassicalIntensitySettings(
+      circuit,
+      { ...DEFAULT_CLASSICAL_INTENSITY_SETTINGS, fieldMode },
+      { yieldControl: async () => {} }
+    );
+    assert.ok(optimized.evaluations > 0);
+    assert.equal(optimized.settings.fieldMode, fieldMode);
+  }
 });
 
 test('classical detector settings are finite and bounded', () => {
