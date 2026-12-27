@@ -34,8 +34,18 @@ export default function SolitonBusCircuitSim({ onBack }) {
   const [hovered, setHovered] = useState(null);
   const [pinnedId, setPinnedId] = useState('tautochrone');
   const [running, setRunning] = useState(true);
+  const [zoom, setZoom] = useState(1);
+  const [showHud, setShowHud] = useState(true);
+  const [hudCompact, setHudCompact] = useState(false);
+  const [hudOpacity, setHudOpacity] = useState(0.95);
+  const canvasWrapRef = useRef(null);
   const canvasRef = useRef(null);
   const timeRef = useRef(0);
+  const MIN_ZOOM = 0.5;
+  const MAX_ZOOM = 3;
+  const zoomIn = () => setZoom((z) => Math.min(MAX_ZOOM, Math.round(z * 1.25 * 100) / 100));
+  const zoomOut = () => setZoom((z) => Math.max(MIN_ZOOM, Math.round((z / 1.25) * 100) / 100));
+  const resetZoom = () => setZoom(1);
 
   useEffect(() => {
     let active = true;
@@ -79,21 +89,27 @@ export default function SolitonBusCircuitSim({ onBack }) {
     const draw = () => {
       if (running) timeRef.current += 0.016;
       const canvas = canvasRef.current;
-      if (canvas) {
+      const wrap = canvasWrapRef.current;
+      if (canvas && wrap) {
         const dpr = window.devicePixelRatio || 1;
-        const rect = canvas.getBoundingClientRect();
-        const cw = Math.max(1, Math.round(rect.width * dpr));
-        const ch = Math.max(1, Math.round(rect.height * dpr));
+        const rect = wrap.getBoundingClientRect();
+        const W = Math.max(1, rect.width);
+        const H = Math.max(1, rect.height);
+        const cw = Math.max(1, Math.round(W * dpr));
+        const ch = Math.max(1, Math.round(H * dpr));
         if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
         const ctx = canvas.getContext('2d');
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const W = rect.width;
-        const H = rect.height;
         ctx.clearRect(0, 0, W, H);
         ctx.strokeStyle = 'rgba(56,189,248,0.08)';
         ctx.lineWidth = 1;
         for (let x = 0; x < W; x += 36) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
         for (let y = 0; y < H; y += 36) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+        ctx.save();
+        ctx.translate(W / 2, H / 2);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-W / 2, -H / 2);
 
         if (mode === 'oam-phase') {
           const l = snapshot.params.oam_charge;
@@ -172,24 +188,33 @@ export default function SolitonBusCircuitSim({ onBack }) {
             ctx.textAlign = 'start';
           }
         }
+        ctx.restore();
       }
       rafId = requestAnimationFrame(draw);
     };
     rafId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(rafId);
-  }, [mode, points, snapshot, pinnedId, hovered, running]);
+  }, [mode, points, snapshot, pinnedId, hovered, running, zoom]);
 
   const handleMouseMove = (event) => {
-    const rect = canvasRef.current?.getBoundingClientRect();
+    const rect = canvasWrapRef.current?.getBoundingClientRect();
     if (!rect || mode === 'oam-phase') { setHovered(null); return; }
-    const mx = event.clientX - rect.left;
-    const my = event.clientY - rect.top;
-    const hit = findNearestPoint(points, mx, my, rect.width, rect.height, 30);
-    setHovered(hit ? { ...hit, width: rect.width } : null);
+    const sx = event.clientX - rect.left;
+    const sy = event.clientY - rect.top;
+    const wx = rect.width / 2 + (sx - rect.width / 2) / zoom;
+    const wy = rect.height / 2 + (sy - rect.height / 2) / zoom;
+    const hit = findNearestPoint(points, wx, wy, rect.width, rect.height, 30 / zoom);
+    setHovered(hit ? {
+      ...hit,
+      x: rect.width / 2 + (hit.x - rect.width / 2) * zoom,
+      y: rect.height / 2 + (hit.y - rect.height / 2) * zoom,
+      width: rect.width,
+      height: rect.height
+    } : null);
   };
 
   return (
-    <main style={{ minHeight: '100vh', background: '#070d19', color: '#e2e8f0', display: 'flex', flexDirection: 'column', fontFamily: 'Inter, system-ui, sans-serif' }}>
+    <main style={{ height: '100vh', overflow: 'hidden', background: '#070d19', color: '#e2e8f0', display: 'flex', flexDirection: 'column', fontFamily: 'Inter, system-ui, sans-serif' }}>
       <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.65rem 1rem', background: '#0f172a', borderBottom: '1px solid #263552', gap: '0.75rem', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
           {onBack && <button type="button" onClick={onBack} style={{ background: '#162238', color: '#e2e8f0', border: '1px solid #263552', borderRadius: 6, padding: '0.32rem 0.65rem', cursor: 'pointer' }}>← Back</button>}
@@ -207,9 +232,17 @@ export default function SolitonBusCircuitSim({ onBack }) {
         </div>
       </header>
 
-      <TelemetryHud label="Soliton Bus and Circuit HUD" items={hudItems} className="soliton-bus-hud" />
+      <TelemetryHud
+        label="Soliton Bus and Circuit HUD"
+        items={hudItems}
+        className="soliton-bus-hud"
+        layout="inline"
+        visible={showHud}
+        compact={hudCompact}
+        opacity={hudOpacity}
+      />
 
-      <section style={{ flex: 1, display: 'grid', gridTemplateColumns: '275px 1fr 295px', minHeight: 520 }}>
+      <section style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '275px 1fr 295px', overflow: 'hidden' }}>
         <aside style={{ background: '#0f172a', borderRight: '1px solid #263552', padding: '0.75rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
           <label style={{ fontSize: '0.72rem', textTransform: 'uppercase', color: '#94a3b8' }}>Preset
             <select onChange={(e) => { const pr = SOLITON_BUS_PRESETS.find((x) => x.id === e.target.value); if (pr) setParams({ ...pr.params }); }} style={{ width: '100%', marginTop: 4, background: '#162238', color: '#e2e8f0', border: '1px solid #263552', borderRadius: 6, padding: '0.35rem' }}>
@@ -227,15 +260,38 @@ export default function SolitonBusCircuitSim({ onBack }) {
           <button type="button" onClick={() => setRunning((r) => !r)} style={{ background: '#162238', color: '#e2e8f0', border: '1px solid #263552', borderRadius: 6, padding: '0.4rem', cursor: 'pointer' }}>
             {running ? 'Pause Pulses' : 'Resume Pulses'}
           </button>
+          <fieldset style={{ border: '1px solid #263552', borderRadius: 6, padding: '0.45rem 0.55rem', display: 'flex', flexDirection: 'column', gap: '0.35rem', margin: 0 }}>
+            <legend style={{ fontSize: '0.68rem', textTransform: 'uppercase', color: '#94a3b8', padding: '0 4px' }}>Telemetry HUD</legend>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', cursor: 'pointer' }}>
+              <input type="checkbox" checked={showHud} onChange={(e) => setShowHud(e.target.checked)} />
+              <span>Show HUD</span>
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', cursor: 'pointer' }}>
+              <input type="checkbox" checked={hudCompact} onChange={(e) => setHudCompact(e.target.checked)} disabled={!showHud} />
+              <span>Compact HUD</span>
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: '0.72rem' }}>
+              <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>HUD opacity</span><strong style={{ color: '#38bdf8' }}>{Math.round(hudOpacity * 100)}%</strong>
+              </span>
+              <input type="range" min={0.3} max={1} step={0.05} value={hudOpacity} disabled={!showHud} onChange={(e) => setHudOpacity(Number(e.target.value))} style={{ width: '100%', accentColor: '#38bdf8' }} />
+            </label>
+          </fieldset>
           {snapshot.warnings.map((w) => (
             <div key={w} style={{ background: 'rgba(251,113,133,0.12)', border: '1px solid rgba(251,113,133,0.45)', color: '#fecdd3', borderRadius: 6, padding: '0.45rem', fontSize: '0.72rem' }}>{w}</div>
           ))}
         </aside>
 
-        <div style={{ position: 'relative', background: 'radial-gradient(circle at 50% 45%, #11203d 0%, #070d19 72%)' }}>
-          <canvas ref={canvasRef} onMouseMove={handleMouseMove} onMouseLeave={() => setHovered(null)} onClick={() => { if (hovered) setPinnedId(hovered.node.id); }} style={{ width: '100%', height: '100%', minHeight: 500, display: 'block', cursor: 'crosshair' }} />
+        <div ref={canvasWrapRef} style={{ position: 'relative', minWidth: 0, minHeight: 0, overflow: 'hidden', background: 'radial-gradient(circle at 50% 45%, #11203d 0%, #070d19 72%)' }}>
+          <canvas ref={canvasRef} onMouseMove={handleMouseMove} onMouseLeave={() => setHovered(null)} onClick={() => { if (hovered) setPinnedId(hovered.node.id); }} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', cursor: 'crosshair' }} />
+          <div role="toolbar" aria-label="Canvas zoom controls" style={{ position: 'absolute', top: 10, right: 10, zIndex: 2, display: 'flex', alignItems: 'center', gap: 4, padding: '4px', background: 'rgba(15,23,42,0.88)', border: '1px solid #263552', borderRadius: 8 }}>
+            <button type="button" aria-label="Zoom out" title="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={zoomOut} style={{ width: 28, height: 28, background: '#162238', color: zoom <= MIN_ZOOM ? '#475569' : '#e2e8f0', border: '1px solid #263552', borderRadius: 6, cursor: zoom <= MIN_ZOOM ? 'not-allowed' : 'pointer', fontSize: '1rem', lineHeight: 1 }}>−</button>
+            <span aria-live="polite" style={{ minWidth: 42, textAlign: 'center', fontSize: '0.72rem', color: '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>{Math.round(zoom * 100)}%</span>
+            <button type="button" aria-label="Zoom in" title="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={zoomIn} style={{ width: 28, height: 28, background: '#162238', color: zoom >= MAX_ZOOM ? '#475569' : '#e2e8f0', border: '1px solid #263552', borderRadius: 6, cursor: zoom >= MAX_ZOOM ? 'not-allowed' : 'pointer', fontSize: '1rem', lineHeight: 1 }}>+</button>
+            <button type="button" aria-label="Reset zoom" title="Reset zoom" disabled={zoom === 1} onClick={resetZoom} style={{ height: 28, padding: '0 8px', background: '#162238', color: zoom === 1 ? '#475569' : '#38bdf8', border: '1px solid #263552', borderRadius: 6, cursor: zoom === 1 ? 'not-allowed' : 'pointer', fontSize: '0.72rem' }}>Reset</button>
+          </div>
           {hovered && (
-            <div role="tooltip" style={{ position: 'absolute', pointerEvents: 'none', left: Math.min((hovered.width || 600) - 255, hovered.x + 14), top: Math.max(8, hovered.y - 12), background: 'rgba(15,23,42,0.96)', border: '1px solid #38bdf8', borderRadius: 8, padding: '0.55rem 0.7rem', fontSize: '0.74rem', maxWidth: 250, boxShadow: '0 10px 30px rgba(0,0,0,0.5)' }}>
+            <div role="tooltip" style={{ position: 'absolute', pointerEvents: 'none', left: Math.max(8, Math.min((hovered.width || 600) - 258, hovered.x + 14)), top: Math.max(8, Math.min((hovered.height || 400) - 120, hovered.y - 12)), background: 'rgba(15,23,42,0.96)', border: '1px solid #38bdf8', borderRadius: 8, padding: '0.55rem 0.7rem', fontSize: '0.74rem', maxWidth: 250, boxShadow: '0 10px 30px rgba(0,0,0,0.5)' }}>
               <div style={{ fontWeight: 700, color: '#38bdf8', marginBottom: 4 }}>{hovered.node.label}</div>
               <div>I / Φ: <b>{hovered.node.intensity.toFixed(3)} / {hovered.node.phase_rad.toFixed(2)} rad</b></div>
               <div>V / P: <b>{hovered.node.voltage_v.toFixed(3)} V / {hovered.node.power_mw.toFixed(1)} mW</b></div>
