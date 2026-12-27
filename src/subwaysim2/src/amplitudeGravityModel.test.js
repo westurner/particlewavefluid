@@ -415,6 +415,54 @@ test('optional cs-yoshida4 integrator beats velocity-Verlet on a coarse eccentri
   assert.ok(yoshidaErr * 20 < verletErr, `expected CS-Yoshida4 >20x better than Verlet (y=${yoshidaErr}, v=${verletErr})`);
 });
 
+test('CS-Yoshida4 selection uses RK4 for velocity-dependent Turner 18a orbits', () => {
+  const gravitationalConstant = 4 * Math.PI ** 2;
+  const semiMajorAxis = 0.4;
+  const eccentricity = 0.2;
+  const speedOfLight = 800;
+  const orbitalPeriod = 2 * Math.PI * Math.sqrt(semiMajorAxis ** 3 / gravitationalConstant);
+  const makeBodies = () => [
+    { position: [0, 0, 0], velocity: [0, 0, 0], mass: 1 },
+    {
+      position: [semiMajorAxis * (1 - eccentricity), 0, 0],
+      velocity: [0, Math.sqrt(gravitationalConstant * (1 + eccentricity) / (semiMajorAxis * (1 - eccentricity))), 0],
+      mass: 1e-12
+    }
+  ];
+  const configuration = {
+    mode: 'turner-18a',
+    gravitationalConstant,
+    grSpeedOfLight: speedOfLight,
+    softening: 1e-12,
+    turnerAlphaQg: 0,
+    turnerKappaIr: 0
+  };
+  const run = (integrator, steps) => {
+    const bodies = makeBodies();
+    const result = integrateNBodyVelocityVerlet(
+      bodies,
+      orbitalPeriod,
+      { ...configuration, integrator },
+      { fixedBodyIndices: new Set([0]), maximumStepYears: orbitalPeriod / steps }
+    );
+    return { body: bodies[1], result };
+  };
+  const reference = run('cs-yoshida4', 4000).body;
+  const verlet = run('velocity-verlet', 50).body;
+  const coarse = run('cs-yoshida4', 50);
+  const fine = run('cs-yoshida4', 100);
+  const positionError = (body) => Math.hypot(...body.position.map(
+    (value, axis) => value - reference.position[axis]
+  ));
+  const coarseError = positionError(coarse.body);
+  const fineError = positionError(fine.body);
+
+  assert.equal(coarse.result.integrator, 'rk4-fallback');
+  assert.equal(coarse.result.forceEvals, 200);
+  assert.ok(coarseError * 100 < positionError(verlet), `RK4 fallback err=${coarseError}, Verlet err=${positionError(verlet)}`);
+  assert.ok(coarseError / fineError > 10, `expected approximately 16x 4th-order convergence, got ${(coarseError / fineError).toFixed(2)}x`);
+});
+
 test('the 1PN two-body orbit advances periapsis in the direction predicted by GR', () => {
   const gravitationalConstant = 4 * Math.PI ** 2;
   const semiMajorAxis = 0.4;

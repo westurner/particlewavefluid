@@ -9,7 +9,8 @@
  *
  * Order & stability notes:
  *   - Exact 4th-order triple-jump splitting (Yoshida 1990): 3 force evals/step
- *     (25% fewer RHS evaluations than explicit RK4).
+ *     (25% fewer RHS evaluations than explicit RK4) when acceleration depends
+ *     only on position. Velocity-dependent forces require a different method.
  *   - Handles linear damping strictly via forward-only Bateman attenuation
  *     `exp(-gamma * dt) in (0, 1]` so negative sub-step `w0 < -1` never runs
  *     diffusion/damping backwards (Hairer–Lubich–Wanner barrier).
@@ -32,7 +33,7 @@ export const YOSHIDA4_D = Object.freeze([YOSHIDA4_W1, YOSHIDA4_W0, YOSHIDA4_W1])
 
 export const INTEGRATOR_OPTIONS = Object.freeze([
   { value: 'velocity-verlet', label: 'Velocity-Verlet (2nd-order symplectic)' },
-  { value: 'cs-yoshida4', label: 'CS-Yoshida4 (4th-order conformal-symplectic, 3 evals/step)' }
+  { value: 'cs-yoshida4', label: 'CS-Yoshida4 (3 evals/step; RK4 fallback for velocity-dependent forces)' }
 ]);
 
 /** Forward-only Bateman exponential attenuation factor `exp(-gamma * dt)`. */
@@ -66,8 +67,9 @@ export function borisRotateVelocity(v, omega, dt) {
 }
 
 /**
- * Generic N-body / vector-state `CS-Yoshida4` step.
+ * N-body / vector-state `CS-Yoshida4` step for position-dependent acceleration.
  * Uses 3 evaluations of `computeAccel(q, v)` per step (25% fewer than RK4).
+ * The kick subflow is exact only when acceleration is independent of velocity.
  *
  * When `gamma > 0`, applies symmetric forward-only Bateman half-steps
  * `exp(-gamma * dt)` outside the conservative Yoshida4 core (so both outer

@@ -558,6 +558,79 @@ export function evaluateNBodyAmplitudeGravity(bodies, configuration = DEFAULT_AM
   return { accelerations, potential, photonDiagnostic, maximumDifference, forceResidual };
 }
 
+function integrateNBodyRungeKutta4(bodies, elapsedYears, computeAccelerations, {
+  fixedBodyIndices,
+  initialAccelerations,
+  afterDrift,
+  maximumStepYears
+}) {
+  const stepCount = Math.max(1, Math.ceil(Math.abs(elapsedYears) / positive(
+    maximumStepYears,
+    AMPLITUDE_GRAVITY_MAX_INTEGRATION_STEP_YEARS
+  )));
+  const step = elapsedYears / stepCount;
+  const snapshot = () => bodies.map((body) => ({
+    position: [...body.position],
+    velocity: [...body.velocity]
+  }));
+  const advanceVectors = (base, derivative, scale) => base.map((vector, index) => (
+    fixedBodyIndices.has(index)
+      ? [...vector]
+      : vector.map((value, axis) => value + scale * derivative[index][axis])
+  ));
+  const stageBodies = (positions, velocities, baseState) => bodies.map((body, index) => ({
+    ...body,
+    position: fixedBodyIndices.has(index) ? baseState[index].position : positions[index],
+    velocity: fixedBodyIndices.has(index) ? baseState[index].velocity : velocities[index]
+  }));
+  let forceEvals = 0;
+  let lastAccelerations = null;
+
+  for (let stepIndex = 0; stepIndex < stepCount; stepIndex += 1) {
+    const start = snapshot();
+    const q0 = start.map(({ position }) => position);
+    const v0 = start.map(({ velocity }) => velocity);
+    const hasInitialAccelerations = stepIndex === 0 && initialAccelerations?.length === bodies.length;
+    const a1 = hasInitialAccelerations ? initialAccelerations : computeAccelerations(bodies);
+    if (!hasInitialAccelerations) forceEvals += 1;
+    const q2 = advanceVectors(q0, v0, step / 2);
+    const v2 = advanceVectors(v0, a1, step / 2);
+    const a2 = computeAccelerations(stageBodies(q2, v2, start));
+    forceEvals += 1;
+
+    const q3 = advanceVectors(q0, v2, step / 2);
+    const v3 = advanceVectors(v0, a2, step / 2);
+    const a3 = computeAccelerations(stageBodies(q3, v3, start));
+    forceEvals += 1;
+
+    const q4 = advanceVectors(q0, v3, step);
+    const v4 = advanceVectors(v0, a3, step);
+    const a4 = computeAccelerations(stageBodies(q4, v4, start));
+    forceEvals += 1;
+
+    for (let index = 0; index < bodies.length; index += 1) {
+      if (fixedBodyIndices.has(index)) continue;
+      for (let axis = 0; axis < 3; axis += 1) {
+        bodies[index].position[axis] = q0[index][axis] + step * (
+          v0[index][axis] + 2 * v2[index][axis] + 2 * v3[index][axis] + v4[index][axis]
+        ) / 6;
+        bodies[index].velocity[axis] = v0[index][axis] + step * (
+          a1[index][axis] + 2 * a2[index][axis] + 2 * a3[index][axis] + a4[index][axis]
+        ) / 6;
+      }
+    }
+    lastAccelerations = a4;
+    afterDrift(step * (stepIndex + 1), stepIndex);
+  }
+
+  return {
+    substeps: stepCount,
+    forceEvals,
+    accelerations: lastAccelerations,
+    integrator: 'rk4-fallback'
+  };
+}
+
 export function integrateNBodyVelocityVerlet(bodies, elapsedYears, configuration = DEFAULT_AMPLITUDE_GRAVITY, {
   fixedBodyIndices = new Set(),
   initialAccelerations = null,
@@ -611,6 +684,18 @@ export function integrateNBodyVelocityVerlet(bodies, elapsedYears, configuration
       substeps: 1,
       accelerations: evaluateNBodyAmplitudeGravity(bodies, configuration).accelerations
     };
+  }
+  const velocityDependentGravity = settings.mode === 'general-relativity'
+    || settings.mode === 'gr-normed-tensor-gaussian'
+    || settings.mode === 'signals-ddf'
+    || TURNER_GRAVITY_MODEL_IDS.has(settings.mode);
+  if (settings.integrator === 'cs-yoshida4' && velocityDependentGravity) {
+    return integrateNBodyRungeKutta4(
+      bodies,
+      elapsedYears,
+      (bs) => evaluateNBodyAmplitudeGravity(bs, configuration).accelerations,
+      { fixedBodyIndices, initialAccelerations, afterDrift, maximumStepYears }
+    );
   }
   if (settings.integrator === 'cs-yoshida4') {
     return integrateNBodyCsYoshida4(
