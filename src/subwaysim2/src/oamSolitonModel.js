@@ -167,10 +167,6 @@ export function getOamOperatorMatrix(operator, angleRadians = Math.PI / 4, orbit
       return [[UNIT, ZERO], [ZERO, polar(1, Math.tanh(angleRadians))]];
     case 'fredkin-cswap':
       return [[UNIT, ZERO], [ZERO, UNIT]];
-    case 'controlled-oam-sum':
-    case 'controlled-oam-phase':
-    case 'toffoli':
-      return [[UNIT, ZERO], [ZERO, UNIT]];
     default:
       throw new RangeError(`Unknown OAM operator: ${operator}`);
   }

@@ -860,9 +860,9 @@ export function sampleWignerMechanics(waves, x, y, z, time, apertureField = null
         [1, 1], [1, -1], [-1, 1], [-1, -1]
       ].map(([firstSign, secondSign]) => sampleComplexWaveField(
         waves,
-        x + (axis === 'x' ? firstSign * step : other === 'x' ? secondSign * step : 0),
+        x + (axis === 'x' ? firstSign * step : 0),
         y + (axis === 'y' ? firstSign * step : other === 'y' ? secondSign * step : 0),
-        z + (axis === 'z' ? firstSign * step : other === 'z' ? secondSign * step : 0),
+        z + (other === 'z' ? secondSign * step : 0),
         time,
         apertureField
       ));

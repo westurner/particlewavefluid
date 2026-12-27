@@ -174,6 +174,6 @@ export function integrateNBodyCsYoshida4(bodies, elapsedYears, computeAccelerati
   return {
     substeps: stepCount,
     forceEvals,
-    accelerations: lastAccelerations ?? computeAccelerations(bodies)
+    accelerations: lastAccelerations
   };
 }

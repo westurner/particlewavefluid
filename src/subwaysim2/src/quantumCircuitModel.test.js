@@ -119,6 +119,18 @@ test('detector model guards reject mismatched inputs and optimization supports g
   }
 });
 
+test('classical detector rejects a nonzero circuit with zero emitted field', () => {
+  const circuit = simulateIntensityCircuit({ gates: [] });
+  const darkCircuit = {
+    ...circuit,
+    outcomes: circuit.outcomes.map((outcome) => ({
+      ...outcome,
+      amplitude: { real: 0, imaginary: 0 }
+    }))
+  };
+  assert.throws(() => simulateClassicalIntensityDetector(darkCircuit), RangeError);
+});
+
 test('classical detector settings are finite and bounded', () => {
   assert.deepEqual(normalizeClassicalIntensitySettings({ wavelength: -1, railSpacing: 99, detectorDistance: 0, portWidth: -1, beamPhaseShift: 10, screenSamples: 21 }), {
     fieldMode: 'transverse',

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sampleApertureField } from './waveModel.js';
+import { packApertureEmitters, sampleApertureField } from './waveModel.js';
 import { Euler, Vector3 } from 'three';
 import { computeTransverseWignerGrid, DETECTOR_PHASE_VALUE_TOLERANCE, DETECTOR_TRANSVERSE_SPAN, DOUBLE_SLIT_SCREEN_THICKNESS, filterWavesByPhase, getApertureTotalAmplitude, getSlitScreenPlane, sampleApertureFieldCombined, sampleApertureFieldFast, samplePilotWaveCurrent, sampleTransverseWignerFunction, sampleWignerMechanics, slitScreenPlaneDepth, WIGNER_MECHANICS_QUANTITIES, WIGNER_TRANSVERSE_INTEGRATION_RANGE } from './waveModel.js';
 import { advanceDetectorResponse, calculateDoubleSlitField, calculateElectromagneticField, calculateOcclusionTransmission, calculatePinholeField, calculateWaveDerivative, calculateWaveDisplacement, calculateWaveDisplacementAndTensorGaussian, calculateWaveEnvelope, calculateWaveFrame, calculateWaveOrbitalPhase, calculateWaveSample, calculateWaveTensorGaussian, cloneWaveState, combineWaves, createApertureSamplePoints, DEFAULT_APERTURE_SETTINGS, DEFAULT_SIGNAL_DIRECTION, DEFAULT_SIGNAL_ORIGIN, DEFAULT_SIGNAL_ROTATION, DEFAULT_WAVE_COUNT, DEFAULT_WAVE_STATES, DEFAULT_WAVES, DOUBLE_SLIT_CENTERS, DOUBLE_SLIT_DETECTOR_X, detectorDistanceForSlitScreenPosition, GRATING_SLIT_CENTERS, GRATING_SLIT_SPACING, getSlitGeometry, HELICAL_TOPOLOGICAL_CHARGE, INTERFERENCE_MODES, MAX_WAVES, normalizeApertureSettings, normalizeInterferenceModes, OCCLUSION_PRESETS, PHASE_MODES, PINHOLE_RADIUS, POLARIZATION_MODES, prepareApertureField, readSavedWaveStates, SIGNAL_SOURCE_PRESETS, slitScreenLocalToWorld, slitScreenWorldToLocal, writeSavedWaveStates } from './waveModel.js';
@@ -45,6 +45,26 @@ test('pilot-wave detector current follows forward phase flow', () => {
   assert.ok(Math.abs(aperture.forwardFlux - aperture.density) < 1e-10);
 });
 
+test('pilot-wave current distinguishes standing and circular modes from traveling modes', () => {
+  const wave = { wavelength: 4, amplitude: 1, phaseOffset: 0, phaseRate: 0, enabled: true, origin: { x: 0, y: 0, z: 0 }, direction: { x: 1, y: 0, z: 0 }, polarization: 'Scalar' };
+  const sample = (phaseMode) => samplePilotWaveCurrent([{ ...wave, phaseMode }], 1, 0, 0, 0);
+
+  for (const phaseMode of ['Standard', 'Inverted', 'Quadrature']) {
+    const traveling = sample(phaseMode);
+    assert.ok(Math.abs(traveling.density - 1) < 1e-10, `${phaseMode} should preserve the unit-density carrier`);
+    assert.ok(Math.abs(traveling.currentX - Math.PI / 2) < 1e-5, `${phaseMode} should carry forward phase current`);
+  }
+  for (const phaseMode of ['Standing', 'Circular-Left', 'Circular-Right']) {
+    const nonTraveling = sample(phaseMode);
+    assert.ok(Math.abs(nonTraveling.density - 1) < 1e-10, `${phaseMode} should retain finite unit density`);
+    assert.ok(Math.abs(nonTraveling.currentX) < 1e-10, `${phaseMode} should have no x-directed phase current here`);
+  }
+
+  const wavelengthFallback = samplePilotWaveCurrent([{ ...wave, wavelength: 0, phaseMode: 'Standard' }], 0, 0, 0, 0);
+  assert.ok(Number.isFinite(wavelengthFallback.currentX));
+  assert.ok(wavelengthFallback.forwardFlux > 0.99);
+});
+
 test('aperture field supports transverse, longitudinal, and mixed guided polarization', () => {
   const field = (longitudinalFraction) => sampleApertureField({ emitters: [{
     x: 0,
@@ -83,12 +103,49 @@ test('Wigner mechanics reports position, phase momentum, rotation, shear, and re
   assert.equal(limited.momentum, null);
   assert.equal(limited.shear, null);
   assert.deepEqual(limited.position, { x: 1, y: 0, z: 0 });
+  const shearOnly = sampleWignerMechanics([wave], 1, 0, 0, 0, null, ['shear']);
+  assert.equal(shearOnly.momentum, null);
+  assert.ok(Number.isFinite(shearOnly.shear.xx));
+
+  const aperture = prepareApertureField([wave], 'double-slit');
+  const apertureSample = sampleWignerMechanics([wave], 2, 0.4, -0.3, 0.2, aperture, ['position', 'momentum']);
+  assert.ok(Number.isFinite(apertureSample.density));
+  assert.ok(Number.isFinite(apertureSample.momentum.x));
 });
 
 test('transverse Wigner function returns the finite-window plane-wave slice', () => {
   const wave = { wavelength: 2, amplitude: 1, phaseMode: 'Standard', phaseOffset: 0, phaseRate: 0, enabled: true, origin: { x: 0, y: 0, z: 0 }, direction: { x: 1, y: 0, z: 0 }, polarization: 'Scalar' };
   const value = sampleTransverseWignerFunction([wave], 1, 0, 0, 0);
   assert.ok(Math.abs(value - (2 * WIGNER_TRANSVERSE_INTEGRATION_RANGE / Math.PI)) < 1e-10);
+});
+
+test('transverse Wigner function applies nonzero transverse momentum', () => {
+  const wave = { wavelength: 2, amplitude: 1, phaseMode: 'Standard', phaseOffset: 0, phaseRate: 0, enabled: true, origin: { x: 0, y: 0, z: 0 }, direction: { x: 1, y: 0, z: 0 }, polarization: 'Scalar' };
+  const zeroMomentum = sampleTransverseWignerFunction([wave], 1, 0, 0, 0);
+  const nonzeroMomentum = sampleTransverseWignerFunction([wave], 1, 0, 0, 0, null, 1);
+  assert.ok(Number.isFinite(nonzeroMomentum));
+  assert.notEqual(nonzeroMomentum, zeroMomentum);
+});
+
+test('helical orbital-phase sampling respects handedness and ignores inactive modes', () => {
+  const helical = {
+    wavelength: 4,
+    amplitude: 1,
+    phaseMode: 'Helical-Left',
+    phaseOffset: 0,
+    phaseRate: 0,
+    enabled: true,
+    polarization: 'EM-Tensor-Gaussian',
+    origin: { x: 0, y: 0, z: 0 },
+    direction: { x: 1, y: 0, z: 0 }
+  };
+  const leftPhase = calculateWaveOrbitalPhase([helical], 0, 1, 0);
+  const rightPhase = calculateWaveOrbitalPhase([{ ...helical, phaseMode: 'Helical-Right' }], 0, 1, 0);
+  assert.ok(Math.abs(leftPhase - Math.PI / 2) < 1e-12);
+  assert.ok(Math.abs(rightPhase + Math.PI / 2) < 1e-12);
+  assert.ok(Number.isFinite(calculateWaveOrbitalPhase([{ ...helical, wavelength: 0 }], 0, 1, 0)));
+  assert.equal(calculateWaveOrbitalPhase([{ ...helical, phaseMode: 'Standard' }], 0, 1, 0), null);
+  assert.equal(calculateWaveOrbitalPhase([{ ...helical, amplitude: 0 }], 0, 1, 0), null);
 });
 
 test('empty and zero-density wave fields return finite empty Wigner measurements', () => {
@@ -165,6 +222,7 @@ test('wave motion derivative follows the selected order', () => {
   assert.equal(calculateWaveDerivative([wave], 1, 0, 0, 0), combineWaves([wave], 1, 0, 0));
   assert.ok(Number.isFinite(calculateWaveDerivative([wave], 1, 0, 0, 1)));
   assert.ok(Number.isFinite(calculateWaveDerivative([wave], 1, 0, 0, 4)));
+  assert.ok(Number.isFinite(calculateWaveDerivative([wave], 1, 0, 0, 5)));
 });
 
 test('wave states normalize origin and direction defaults', () => {
@@ -174,6 +232,29 @@ test('wave states normalize origin and direction defaults', () => {
   assert.deepEqual(state.waves[0].rotation, DEFAULT_SIGNAL_ROTATION);
   assert.equal(state.waves[0].decayRate, 0);
   assert.equal(state.waves[0].polarization, 'Scalar');
+});
+
+test('wave state fallbacks cover missing storage, EM defaults, and invalid phase values', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: undefined });
+  try {
+    assert.deepEqual(readSavedWaveStates(), {});
+    assert.doesNotThrow(() => writeSavedWaveStates({}));
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
+    else delete globalThis.localStorage;
+  }
+
+  const state = cloneWaveState({
+    name: 'EM fallback',
+    waveCount: 0,
+    waves: [{ polarization: 'EM-Proca-Longitudinal' }]
+  });
+  assert.equal(state.waveCount, 1);
+  assert.ok(state.waves[0].emParams);
+  assert.equal(filterWavesByPhase([{ phaseMode: 'Standard', phaseOffset: 0 }], 'Standard', Number.NaN).length, 1);
+  assert.equal(calculateOcclusionTransmission('unknown-mask', -1, 0), 1);
+  assert.equal(calculateOcclusionTransmission('unknown-mask', 1, 0), 1);
 });
 
 test('legacy interference presets and browser wave-state storage normalize safely', () => {
@@ -190,6 +271,7 @@ test('legacy interference presets and browser wave-state storage normalize safel
     }
   });
   try {
+    assert.deepEqual(readSavedWaveStates(), {});
     writeSavedWaveStates({ Example: DEFAULT_WAVE_STATES[0] });
     const saved = readSavedWaveStates();
     assert.equal(saved.Example.name, 'Example');
@@ -205,6 +287,30 @@ test('legacy interference presets and browser wave-state storage normalize safel
 test('zero propagation direction falls back to the default wave frame', () => {
   const frame = calculateWaveFrame({ direction: { x: 0, y: 0, z: 0 } });
   assert.deepEqual(frame.direction, DEFAULT_SIGNAL_DIRECTION);
+  const vertical = calculateWaveFrame({ direction: { x: 0, y: 1, z: 0 } });
+  assert.deepEqual(vertical.direction, { x: 0, y: 1, z: 0 });
+  assert.ok(Number.isFinite(vertical.side.x) && Number.isFinite(vertical.transverse.z));
+});
+
+test('empty aperture inputs return empty packed fields without inventing samples', () => {
+  const packed = packApertureEmitters(null);
+  assert.equal(packed.count, 0);
+  assert.equal(packed.totalAmplitude, 0);
+  assert.equal(getApertureTotalAmplitude(null), 0);
+  assert.deepEqual(createApertureSamplePoints('unsupported'), []);
+  assert.equal(sampleApertureField(null, 1, 0, 0, 0).intensity, 0);
+});
+
+test('aperture preparation skips disabled waves and applies phase and wavelength fallbacks', () => {
+  const field = prepareApertureField([
+    { wavelength: 0, amplitude: 1, phaseMode: 'Inverted', enabled: true },
+    { wavelength: 2, amplitude: 1, phaseMode: 'Quadrature', enabled: true },
+    { wavelength: 2, amplitude: 1, phaseMode: 'Standard', enabled: false }
+  ], 'two-source');
+  assert.equal(field.emitters.length, 4);
+  assert.ok(Math.abs(field.emitters[0].waveNumber - 20 * Math.PI) < 1e-12);
+  assert.ok(Math.abs(field.emitters[0].phase - Math.PI) < 1e-12);
+  assert.ok(Math.abs(field.emitters[2].phase - Math.PI / 2) < 1e-12);
 });
 
 test('wave phase follows the configured origin and direction', () => {
@@ -308,6 +414,36 @@ test('electromagnetic plane wave is transverse, null, and derives B from k cross
   assert.ok(Math.abs(nullFieldInvariant) < 1e-12, 'B squared minus E squared vanishes in the model c=1 units');
   assert.ok(Math.abs(magneticMagnitude - electricMagnitude) < 1e-12);
   assert.ok(Math.abs(field.tensor.reduce((sum, value) => sum + value * value, 0) - 1) < 1e-12);
+});
+
+test('zero-energy and signal-polarized tensor paths stay finite', () => {
+  const zeroWave = {
+    wavelength: 0,
+    amplitude: 0,
+    phaseMode: 'Standard',
+    beamWaist: 0,
+    polarization: 'EM-Tensor-Gaussian',
+    enabled: true
+  };
+  const field = calculateElectromagneticField(zeroWave, 0, 6, 0);
+  assert.ok(Math.abs(field.gaussian - Math.exp(-0.5)) < 1e-12);
+  assert.equal(field.intensity, 0);
+  assert.ok(field.tensor.every((value) => value === 0));
+  assert.equal(field.tensorGaussian, 0);
+  assert.equal(calculateWaveTensorGaussian([zeroWave], 0, 6, 0), 0);
+
+  const signalWave = { ...zeroWave, wavelength: 4, amplitude: 0.7, polarization: 'EM-Proca-Longitudinal' };
+  assert.ok(Number.isFinite(calculateWaveTensorGaussian([signalWave], 0, 1, 0)));
+  const noLayers = { constructive: false, superposition: false };
+  assert.deepEqual(
+    calculateWaveDisplacementAndTensorGaussian([{ ...signalWave, enabled: false }], 0, 1, 0, noLayers),
+    { displacement: { x: 0, y: 0, z: 0 }, tensorGaussian: 0 }
+  );
+  assert.deepEqual(
+    calculateWaveDisplacementAndTensorGaussian([signalWave], 0, 1, 0, noLayers),
+    { displacement: { x: 0, y: 0, z: 0 }, tensorGaussian: 0 }
+  );
+  assert.equal(calculateWaveTensorGaussian([signalWave], 0, 1, 0, noLayers), 0);
 });
 
 test('double-slit field coherently produces a bright center and a dark first fringe', () => {
@@ -476,6 +612,34 @@ test('detector response integrates exposure and retains configurable glow', () =
   assert.ok(response.glow > 0.99);
   for (let step = 0; step < 20; step += 1) response = advanceDetectorResponse(response, 0, 0.1, 0.5, 2);
   assert.ok(response.glow > 0.3 && response.glow < 0.5);
+  assert.deepEqual(advanceDetectorResponse({ average: 0.5, glow: 0.4 }, 1, 0, 0, 0), { average: 0.5, glow: 0.5 });
+  assert.deepEqual(advanceDetectorResponse({ average: 0.5, glow: 0.4 }, -1, -1, 0, 0), { average: 0.5, glow: 0.5 });
+});
+
+test('aperture samplers handle missing fields, source points, and signed emitter weights', () => {
+  assert.equal(sampleApertureFieldFast(null, 1, 0, 0, 0), 0);
+  assert.deepEqual(sampleApertureFieldCombined(null, 1, 0, 0, 0), {
+    classical: 0, pilotWave: 0, density: 0, currentX: 0, referenceWaveNumber: 1
+  });
+  const field = {
+    emitters: [{
+      x: 0,
+      y: 0,
+      z: 0,
+      waveNumber: 2,
+      phase: 0,
+      phaseRate: 0,
+      amplitude: -1,
+      transverse: { x: 0, y: 1, z: 0 },
+      side: { x: 0, y: 0, z: 1 }
+    }]
+  };
+  assert.equal(sampleApertureFieldFast(field, 0, 0, 0, 0), 0);
+  assert.equal(sampleApertureField(field, 0, 0, 0, 0).intensity, 0);
+  assert.deepEqual(sampleApertureFieldCombined(field, 0, 0, 0, 0), {
+    classical: 0, pilotWave: 0, density: 0, currentX: 0, referenceWaveNumber: 1
+  });
+  assert.equal(sampleApertureFieldCombined(field, 1, 0, 0, 0).referenceWaveNumber, 2);
 });
 
 test('packed aperture kernels match reference intensity, pilot flux, and longitudinal emitters', () => {
@@ -518,6 +682,64 @@ test('packed aperture kernels match reference intensity, pilot flux, and longitu
   sampleApertureFieldCombined(darkScalarField, DOUBLE_SLIT_DETECTOR_X, 0, 0, 0, combined);
   assert.equal(combined.classical, 0);
   assert.equal(combined.pilotWave, 0);
+});
+
+test('packed aperture kernels recover side polarization and blend a longitudinal component', () => {
+  const field = {
+    emitters: [{
+      y: 0,
+      z: 0,
+      waveNumber: Math.PI / 4,
+      phase: 0,
+      phaseRate: 0,
+      amplitude: 1,
+      transverse: { x: 1, y: 0, z: 0 },
+      side: { x: 0, y: 1, z: 0 },
+      longitudinalFraction: 0.5
+    }]
+  };
+  const reference = sampleApertureField(field, 2, 0, 0, 0);
+  assert.ok(Math.abs(reference.electric.x - 0.25) < 1e-12);
+  assert.ok(Math.abs(reference.electric.y - 0.25) < 1e-12);
+  assert.ok(Math.abs(reference.intensity - 0.125) < 1e-12);
+
+  assert.ok(Math.abs(sampleApertureFieldFast(field, 2, 0, 0, 0) - reference.intensity) < 1e-12);
+  const combined = sampleApertureFieldCombined(field, 2, 0, 0, 0);
+  assert.ok(Math.abs(combined.classical - reference.intensity) < 1e-12);
+  const pilot = samplePilotWaveCurrent([], 2, 0, 0, 0, field);
+  assert.ok(pilot.currentX > 0);
+  assert.ok(Math.abs(combined.pilotWave - pilot.forwardFlux) < 1e-12);
+});
+
+test('packed emitter current is sign-invariant and regularized at the source', () => {
+  const fieldFor = (amplitude) => ({
+    emitters: [{
+      x: 0,
+      y: 0,
+      z: 0,
+      waveNumber: Math.PI / 4,
+      phase: 0,
+      phaseRate: 0,
+      amplitude,
+      transverse: { x: 0, y: 1, z: 0 },
+      side: { x: 0, y: 0, z: 1 }
+    }]
+  });
+  const positive = samplePilotWaveCurrent([], 2, 0, 0, 0, fieldFor(1));
+  const negative = samplePilotWaveCurrent([], 2, 0, 0, 0, fieldFor(-1));
+  assert.ok(positive.currentX > 0);
+  assert.ok(Math.abs(positive.density - negative.density) < 1e-12);
+  assert.ok(Math.abs(positive.currentX - negative.currentX) < 1e-12);
+  assert.ok(Math.abs(positive.forwardFlux - negative.forwardFlux) < 1e-12);
+
+  const atSource = samplePilotWaveCurrent([], 0, 0, 0, 0, fieldFor(1));
+  assert.ok(Number.isFinite(atSource.density));
+  assert.ok(Number.isFinite(atSource.currentX));
+  assert.ok(atSource.density > 0);
+
+  const silent = samplePilotWaveCurrent([], 2, 0, 0, 0, fieldFor(0));
+  assert.deepEqual(silent, { density: 0, currentX: 0, forwardFlux: 0 });
+  assert.deepEqual(samplePilotWaveCurrent([], 2, 0, 0, 0, { emitters: [] }), { density: 0, currentX: 0, forwardFlux: 0 });
 });
 
 test('computeTransverseWignerGrid matches sampleTransverseWignerFunction across aligned and non-aligned grids', () => {

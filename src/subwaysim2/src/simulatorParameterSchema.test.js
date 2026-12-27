@@ -269,6 +269,22 @@ test('metadata builder handles empty collections, nullable ranges, and schema an
   assert.deepEqual(schema.properties.optionalValues.type, ['array', 'null']);
 });
 
+test('default extraction handles primitive nested array values and nullable metadata without ranges', () => {
+  const defaultValue = [{ label: 'object' }, [{ nested: true }, 5, null], null, 3];
+  const metadata = createParameterMetaFromDefaults({
+    mixed: defaultValue,
+    nullableCount: null
+  }, {
+    nullable: ['nullableCount']
+  });
+  const defaults = createParameterDefaults(metadata);
+  assert.deepEqual(defaults, { mixed: defaultValue, nullableCount: null });
+  assert.notStrictEqual(defaults.mixed[0], defaultValue[0]);
+  assert.notStrictEqual(defaults.mixed[1][0], defaultValue[1][0]);
+  assert.equal(metadata.nullableCount.minimum, undefined);
+  assert.equal(metadata.nullableCount.maximum, undefined);
+});
+
 test('default cloning copies object and nested-array values inside array defaults', () => {
   const original = [{ value: 1 }, ['nested']];
   const defaults = createParameterDefaults({

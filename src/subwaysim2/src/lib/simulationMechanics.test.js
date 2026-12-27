@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateDdfMobility, calculateMaxwellStressTensor, calculateMaxwellTensorGaussian, calculateTensorGaussianWeight, calculateZoomCoupledFieldExtent, evaluateGeneralRelativityPair, evaluateGpeResponse, evaluateLenseThirringAcceleration, evaluateMechanicsResponse, evaluateRadialGeneralRelativity, evaluateRotationalGravityPair, evaluateSpinAxisTensorResponse, evaluateSpinPhaseResponse, evaluateSqgGpeResponse, normalizeTensorGaussian, GRAVITY_MODEL_LIBRARY, SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL } from './simulationMechanics.js';
+import { calculateDdfMobility, calculateMaxwellStressTensor, calculateMaxwellTensorGaussian, calculateTensorGaussianWeight, calculateZoomCoupledFieldExtent, evaluateGeneralRelativityPair, evaluateGpeResponse, evaluateLenseThirringAcceleration, evaluateMechanicsResponse, evaluateRadialGeneralRelativity, evaluateRotationalGravityPair, evaluateSpinAxisTensorResponse, evaluateSpinOrbitAndSpinSpinPair, evaluateSpinPhaseResponse, evaluateSqgGpeResponse, normalizeTensorGaussian, GRAVITY_MODEL_LIBRARY, SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL } from './simulationMechanics.js';
 
 test('Maxwell tensor uses electric and magnetic energy and produces a normalized Gaussian weight', () => {
   const stress = calculateMaxwellStressTensor({ x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
@@ -141,6 +141,7 @@ test('camera zoom leaves field bounds fixed by default and scales them only when
   assert.equal(calculateZoomCoupledFieldExtent(8, 2.5, false), 8);
   assert.equal(calculateZoomCoupledFieldExtent(8, 2.5, true), 20);
   assert.equal(calculateZoomCoupledFieldExtent(8, 99, true), 80);
+  assert.equal(calculateZoomCoupledFieldExtent(Number.NaN, 2.5, true), 0);
 });
 test('GLSL fieldResponse handles signals-ddf (9) and Turner (10..20) with zero tangential swirl', () => {
   assert.ok(SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL.includes('uTangentialSwirl'));
@@ -211,4 +212,56 @@ test('gravity pair helpers handle coincident bodies, disabled corrections, and s
   }, { mode: 'gr-normed-tensor-gaussian' });
   assert.ok(stationary.generalRelativity.every(Number.isFinite));
   assert.ok(stationary.tensorGaussian > 0 && stationary.tensorGaussian < 1);
+});
+
+test('spin-only and zero-mass gravity pairs take their independent fallback paths', () => {
+  const state = {
+    positionFirst: [1, 0, 0], positionSecond: [0, 0, 0],
+    velocityFirst: [0, 1, 0], velocitySecond: [0, 0, 0],
+    massFirst: 1, massSecond: 1,
+    spinFirst: [0, 0, 1], spinSecond: [0, 1, 0]
+  };
+  const spinOnly = evaluateSpinOrbitAndSpinSpinPair(state);
+  const rotational = evaluateRotationalGravityPair(state, { includeJ2: false });
+  assert.deepEqual(spinOnly, {
+    spinOrbit: rotational.spinOrbit,
+    spinSpin: rotational.spinSpin,
+    total: rotational.total
+  });
+
+  const zeroMass = evaluateRotationalGravityPair({
+    ...state,
+    massFirst: 0,
+    massSecond: 0,
+    bodyFirst: { j2: 0.1, equatorialRadius: 1 },
+    bodySecond: { j2: 0.1, equatorialRadius: 1 }
+  });
+  assert.deepEqual(zeroMass, {
+    spinOrbit: [0, 0, 0], spinSpin: [0, 0, 0], j2: [0, 0, 0], total: [0, 0, 0]
+  });
+  const malformed = evaluateRotationalGravityPair({
+    ...state,
+    massFirst: Number.NaN,
+    massSecond: 1,
+    spinFirst: null,
+    spinSecond: [0, 1],
+    bodySecond: { j2: 0.1, equatorialRadius: 1 }
+  });
+  assert.ok(malformed.total.every(Number.isFinite));
+  const nonFiniteSecondMass = evaluateRotationalGravityPair({
+    ...state,
+    massFirst: 1,
+    massSecond: Number.POSITIVE_INFINITY,
+    bodyFirst: { j2: 0.1, equatorialRadius: 1 }
+  });
+  assert.ok(nonFiniteSecondMass.total.every(Number.isFinite));
+  assert.ok(evaluateGeneralRelativityPair({
+    positionFirst: [1, 0, 0],
+    positionSecond: [0, 0, 0],
+    massFirst: Number.NaN,
+    massSecond: Number.POSITIVE_INFINITY
+  }).generalRelativity.every(Number.isFinite));
+  assert.ok(Number.isFinite(evaluateRadialGeneralRelativity({
+    radius: Number.NaN, speed: Number.NaN, magnitude: Number.NaN
+  })));
 });

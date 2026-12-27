@@ -2,16 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createSolitonSolverState,
+  computeSolitonTelemetry,
   DEFAULT_SOLITON_CONFIG,
   deriveSolitonPhysicsParameters,
   evaluateBathymetryAt,
   getBathymetryProfileDetails,
+  evaluateAnalyticSolitonProfile,
   evaluateOamSolitonTransverseProfile,
   evaluateSolitonCheckFigures,
   evaluateSolitonTelemetryDiagnostics,
   evaluateTubularCrestAt,
   getSolitonEquationDetails,
   normalizeSolitonConfig,
+  normalizeSolitonPulse,
   sampleSolitonFieldAt,
   SOLITON_BATHYMETRY_OPTIONS,
   SOLITON_DOMAIN_OPTIONS,
@@ -73,6 +76,50 @@ test('soliton fluid catalog includes all required fluids and HDL+LDL pathways', 
   });
   assert.ok(WATER_HDL_LDL_PATHWAY_OPTIONS.some((option) => option.value === 'near-boundary-3-saddle' && option.saddlePoints === 3));
   assert.ok(WATER_HDL_LDL_PATHWAY_OPTIONS.some((option) => option.value === 'ambient-1-saddle' && option.saddlePoints === 1));
+});
+
+test('pulse normalization honors explicit polarity and side overrides while bounding pulse inputs', () => {
+  const defaults = { ...DEFAULT_SOLITON_CONFIG.solitons[0], sideOverride: 'left' };
+  const explicit = normalizeSolitonPulse({
+    enabled: false,
+    polarity: -2,
+    amplitude: 4,
+    width: 0.1,
+    positionOffset: 10,
+    vectorAngleDeg: 120,
+    oamCharge: 9,
+    sideOverride: 'right'
+  }, defaults);
+  assert.equal(explicit.enabled, false);
+  assert.equal(explicit.polarity, -1);
+  assert.equal(explicit.amplitude, 1.5);
+  assert.equal(explicit.width, 0.45);
+  assert.equal(explicit.positionOffset, 7.5);
+  assert.equal(explicit.vectorAngleDeg, 90);
+  assert.equal(explicit.oamCharge, 3);
+  assert.equal(explicit.sideOverride, 'right');
+
+  const fallback = normalizeSolitonPulse({ polarity: 0, sideOverride: 'invalid' }, defaults);
+  assert.equal(fallback.polarity, 1);
+  assert.equal(fallback.sideOverride, 'left');
+
+  const inherited = normalizeSolitonPulse({}, {
+    ...DEFAULT_SOLITON_CONFIG.solitons[0],
+    polarity: -1,
+    oamCharge: -2,
+    sideOverride: 'auto'
+  });
+  assert.equal(inherited.polarity, -1);
+  assert.equal(inherited.oamCharge, -2);
+  assert.equal(inherited.sideOverride, 'auto');
+
+  const defaultsWithoutCharge = { ...DEFAULT_SOLITON_CONFIG.solitons[0] };
+  delete defaultsWithoutCharge.oamCharge;
+  assert.equal(normalizeSolitonPulse({}, defaultsWithoutCharge).oamCharge, 0);
+  assert.equal(
+    normalizeSolitonPulse({ oamCharge: null }, { ...defaultsWithoutCharge, oamCharge: null }).oamCharge,
+    0
+  );
 });
 
 test('KdV single soliton propagates forward and Glycerin dissipates more energy than Water', () => {
@@ -375,6 +422,29 @@ test('OAM vortex soliton mode evolves helical topological charges, doughnut ring
   assert.ok(Number.isFinite(offAxisSample.oamPhase));
 });
 
+test('field sampling defaults absent OAM and depth arrays and uses configured charge for a quiet vector field', () => {
+  const config = normalizeSolitonConfig({
+    ...DEFAULT_SOLITON_CONFIG,
+    enabled: true,
+    equation: 'vector-coupled',
+    solitonCount: 1,
+    solitons: [
+      { ...DEFAULT_SOLITON_CONFIG.solitons[0], enabled: false, oamCharge: -2 },
+      { ...DEFAULT_SOLITON_CONFIG.solitons[1], enabled: false }
+    ]
+  });
+  const state = createSolitonSolverState(config);
+  state.oamField = null;
+  state.depthRatio = null;
+
+  const sample = sampleSolitonFieldAt(state, config, 0, 1.2);
+  assert.equal(sample.depthRatio, 1);
+  assert.equal(sample.localOamCharge, -2);
+  assert.equal(sample.height, 0);
+  assert.equal(sample.vectorAngle, 0);
+  assert.ok(Number.isFinite(sample.oamPhase));
+});
+
 test('soliton helper fallbacks cover zero-charge vortices, unknown profiles, and unmagnetized plasma', () => {
   const zeroCharge = evaluateOamSolitonTransverseProfile(0.5, 1, 0, Number.NaN, 0);
   assert.equal(zeroCharge.oamCharge, 0);
@@ -418,6 +488,25 @@ test('researched validation check figures pass across Russell/KdV, Su-Mirie, Keu
     assert.ok(result.citation.length > 10, `expected citation for ${result.id}`);
     assert.ok(result.liveNote.length > 5, `expected liveNote for ${result.id}`);
   });
+});
+
+test('check figure notes use live telemetry and default missing breaker and OAM values', () => {
+  const liveTelemetry = {
+    machOrFroudeNumber: 1.75,
+    effectiveViscosity: 0.125,
+    viscousEnergyLossFraction: 0.2,
+    breakerRegime: 'test regime',
+    cfdGridLabel: '12x8',
+    cfdMaxDivergence: 0.375
+  };
+  const report = evaluateSolitonCheckFigures(DEFAULT_SOLITON_CONFIG, { telemetry: liveTelemetry });
+  const notesById = Object.fromEntries(report.results.map(({ id, liveNote }) => [id, liveNote]));
+
+  assert.match(notesById['russell-kdv-celerity'], /Fr = 1\.75$/);
+  assert.match(notesById['keulegan-kdv-burgers-viscosity'], /ν_eff = 0\.0120, loss = 20\.0%$/);
+  assert.match(notesById['greens-law-mccowan-iribarren-surf'], /Active γ = 0\.00, ξ0 = 0\.00 \(test regime\)$/);
+  assert.match(notesById['chorin-cfd-projection-manakov-vector'], /Active 2D CFD \(12x8\) max \|∇·u\| = 0\.375$/);
+  assert.match(notesById['laguerre-gauss-oam-vortex-soliton'], /Active OAM ℓ_net = 0, r_peak = 0\.00 u/);
 });
 
 test('standard telemetry diagnostics: all default wave-pool models stay bounded, finite, and energy non-increasing', () => {
@@ -487,4 +576,243 @@ test('telemetry diagnostics report failed peak and energy limits without steppin
   assert.equal(energyLimit.energyNonIncreasing, false);
   assert.equal(energyLimit.massConserved, false);
   assert.equal(energyLimit.passed, false);
+});
+
+test('automatic pulse launch sides follow left, right, and bidirectional emission settings', () => {
+  for (const [emissionSide, expectedDirections] of [
+    ['left', [1, 1]],
+    ['right', [-1, -1]],
+    ['both', [1, -1]]
+  ]) {
+    const config = normalizeSolitonConfig({
+      ...DEFAULT_SOLITON_CONFIG,
+      enabled: true,
+      domain: 'wave-pool',
+      equation: 'boussinesq',
+      emissionSide,
+      solitonCount: 2,
+      solitons: [
+        { ...DEFAULT_SOLITON_CONFIG.solitons[0], sideOverride: 'auto', positionOffset: -4.2 },
+        { ...DEFAULT_SOLITON_CONFIG.solitons[1], sideOverride: 'auto', positionOffset: 4.2 }
+      ]
+    });
+    const state = createSolitonSolverState(config);
+
+    for (let i = 0; i < expectedDirections.length; i += 1) {
+      const sample = sampleSolitonFieldAt(state, config, i === 0 ? -4.2 : 4.2, 0);
+      assert.equal(Math.sign(sample.velocityX), expectedDirections[i], `${emissionSide} pulse ${i + 1}`);
+    }
+  }
+});
+
+test('right launcher repairs a stale OAM array and telemetry tolerates absent bathymetry arrays', () => {
+  const config = normalizeSolitonConfig({
+    ...DEFAULT_SOLITON_CONFIG,
+    enabled: true,
+    equation: 'vector-coupled',
+    emissionSide: 'left',
+    solitonCount: 1
+  });
+  const state = createSolitonSolverState(config);
+  state.oamField = new Float64Array(1);
+
+  triggerSolitonLauncherImpulse(state, config, 'right');
+  assert.equal(state.actuatorPulseTimerLeft, 0);
+  assert.equal(state.actuatorPulseTimerRight, 0.65);
+  assert.equal(state.oamField.length, state.size);
+
+  state.localDepthM = null;
+  state.bathymetryM = null;
+  state.depthRatio = null;
+  const telemetry = computeSolitonTelemetry(state, config);
+  assert.equal(telemetry.minLocalDepthM, config.poolDepthM);
+  assert.equal(telemetry.maxBathymetryElevationM, 0);
+});
+
+test('absorbing Boussinesq walls retain finite fields through an absorbing-boundary step', () => {
+  const config = normalizeSolitonConfig({
+    ...DEFAULT_SOLITON_CONFIG,
+    enabled: true,
+    domain: 'wave-pool',
+    equation: 'boussinesq',
+    boundaryCondition: 'absorbing'
+  });
+  const state = createSolitonSolverState(config);
+
+  stepSolitonSolver(state, config, 1 / 60);
+
+  assert.ok(state.u1.every(Number.isFinite));
+  assert.ok(state.u2.every(Number.isFinite));
+  assert.ok(state.v1.every(Number.isFinite));
+});
+
+test('plasma-domain Boussinesq steps report plasma telemetry and tolerate missing depth ratios', () => {
+  const plasmaConfig = normalizeSolitonConfig({
+    ...DEFAULT_SOLITON_CONFIG,
+    enabled: true,
+    domain: 'plasma-wave',
+    equation: 'boussinesq',
+    fluidId: 'helium-3'
+  });
+  const plasmaState = createSolitonSolverState(plasmaConfig);
+  stepSolitonSolver(plasmaState, plasmaConfig, 1 / 60);
+  const plasmaPhysics = deriveSolitonPhysicsParameters(plasmaConfig);
+  assert.equal(plasmaState.telemetry.stateSummary, plasmaPhysics.fluid.plasmaSummary);
+  assert.equal(plasmaState.telemetry.characteristicWaveSpeedMS, plasmaPhysics.ionSoundSpeedMS);
+  assert.ok(plasmaState.u1.every(Number.isFinite));
+
+  for (const equation of ['boussinesq', 'sine-gordon']) {
+    const config = normalizeSolitonConfig({
+      ...DEFAULT_SOLITON_CONFIG,
+      enabled: true,
+      domain: 'wave-pool',
+      equation
+    });
+    const state = createSolitonSolverState(config);
+    state.depthRatio = null;
+    state.initialHamiltonianEnergy = null;
+
+    const telemetry = computeSolitonTelemetry(state, config);
+    assert.ok(Number.isFinite(telemetry.hamiltonianEnergy), `${equation} fallback energy`);
+    assert.equal(telemetry.energyRetention, 1);
+  }
+});
+
+test('right-emitted KdV and a single Signals metaplectic pulse keep their intended direction and count', () => {
+  const rightKdV = normalizeSolitonConfig({
+    ...DEFAULT_SOLITON_CONFIG,
+    enabled: true,
+    domain: 'wave-pool',
+    equation: 'kdv',
+    emissionSide: 'right',
+    solitonCount: 1,
+    solitons: [
+      { ...DEFAULT_SOLITON_CONFIG.solitons[0], sideOverride: 'auto', positionOffset: 3.5 },
+      DEFAULT_SOLITON_CONFIG.solitons[1]
+    ]
+  });
+  const kdvState = createSolitonSolverState(rightKdV);
+  assert.ok(sampleSolitonFieldAt(kdvState, rightKdV, 3.5, 0).velocityX < 0);
+  stepSolitonSolver(kdvState, rightKdV, 1 / 60);
+  assert.ok(Number.isFinite(kdvState.telemetry.peakAmplitude));
+
+  const singlePulse = normalizeSolitonConfig({
+    ...DEFAULT_SOLITON_CONFIG,
+    enabled: true,
+    equation: 'signals-semi-dirac-tautochrone',
+    solitonCount: 1,
+    solitons: [
+      { ...DEFAULT_SOLITON_CONFIG.solitons[0], enabled: true },
+      { ...DEFAULT_SOLITON_CONFIG.solitons[1], enabled: false }
+    ]
+  });
+  const metaplecticState = createSolitonSolverState(singlePulse);
+  stepSolitonSolver(metaplecticState, singlePulse, 1 / 60);
+  assert.ok(metaplecticState.u1.every(Number.isFinite));
+  assert.ok(metaplecticState.u2.every(Number.isFinite));
+});
+
+test('rarefactive Hamiltonian waves stay finite when local depth is clamped', () => {
+  const config = normalizeSolitonConfig({
+    ...DEFAULT_SOLITON_CONFIG,
+    enabled: true,
+    domain: 'wave-pool',
+    equation: 'boussinesq',
+    nonlinearScale: 3,
+    solitonCount: 1,
+    solitons: [
+      { ...DEFAULT_SOLITON_CONFIG.solitons[0], amplitude: 1.5, polarity: -1, positionOffset: 0 },
+      DEFAULT_SOLITON_CONFIG.solitons[1]
+    ]
+  });
+  const state = createSolitonSolverState(config);
+
+  stepSolitonSolver(state, config, 1 / 60);
+
+  assert.ok(state.telemetry.peakAmplitude > 0);
+  assert.ok(state.u1.every(Number.isFinite));
+  assert.ok(state.v1.every(Number.isFinite));
+});
+
+test('Sine-Gordon HDL plasma mode steps with plasma depth and viscosity terms', () => {
+  const config = normalizeSolitonConfig({
+    ...DEFAULT_SOLITON_CONFIG,
+    enabled: true,
+    domain: 'plasma-wave',
+    equation: 'sine-gordon',
+    fluidId: 'water-hdl-ldl'
+  });
+  const state = createSolitonSolverState(config);
+
+  stepSolitonSolver(state, config, 1 / 60);
+
+  assert.ok(state.u1.every(Number.isFinite));
+  assert.ok(state.v1.every(Number.isFinite));
+  assert.ok(Number.isFinite(state.telemetry.characteristicWaveSpeedMS));
+});
+
+test('analytic OAM profiles retain defaults when optional waist and twist are absent', () => {
+  const physics = deriveSolitonPhysicsParameters({
+    ...DEFAULT_SOLITON_CONFIG,
+    equation: 'oam-vortex'
+  });
+  physics.config.oamHelicalTwist = null;
+  physics.config.oamWaist = null;
+
+  const profile = evaluateAnalyticSolitonProfile(
+    0.5,
+    { amplitude: 0.8, width: 1.2, positionOffset: 0, polarity: 1, oamCharge: 2, vectorAngleDeg: 0 },
+    1,
+    physics
+  );
+
+  assert.ok(Number.isFinite(profile.u1));
+  assert.ok(Number.isFinite(profile.u2));
+  assert.ok(Number.isFinite(profile.velocity));
+  assert.ok(profile.u1 > 0);
+});
+
+test('tubular crest evaluation handles reverse travel and disabled breaker mode', () => {
+  const config = normalizeSolitonConfig({
+    ...DEFAULT_SOLITON_CONFIG,
+    enabled: true,
+    domain: 'wave-pool',
+    equation: 'boussinesq',
+    emissionSide: 'right',
+    bathymetryProfile: 'surf-reef',
+    bathymetryRelief: 0.62,
+    tubularBreakerEnabled: true,
+    tubularCurlStrength: 1,
+    solitonCount: 1,
+    solitons: [
+      { ...DEFAULT_SOLITON_CONFIG.solitons[0], sideOverride: 'right', positionOffset: 0, amplitude: 0.9 },
+      DEFAULT_SOLITON_CONFIG.solitons[1]
+    ]
+  });
+  const state = createSolitonSolverState(config);
+  const reverseCrest = evaluateTubularCrestAt(state, config, 0, 0, 0.35);
+
+  assert.equal(reverseCrest.travelDir, -1);
+  assert.ok(reverseCrest.plungeIntensity > 0);
+  assert.ok(reverseCrest.curlOffsetX < 0);
+
+  const disabled = evaluateTubularCrestAt(state, { ...config, tubularBreakerEnabled: false }, 0, 0, 0.35);
+  assert.equal(disabled.plungeIntensity, 0);
+  assert.ok(Math.abs(disabled.curlOffsetX) < 1e-12);
+});
+
+test('field sampling derives active OAM charge from a non-quiet public state', () => {
+  const config = normalizeSolitonConfig({
+    ...DEFAULT_SOLITON_CONFIG,
+    enabled: true,
+    equation: 'oam-vortex',
+    solitonCount: 1
+  });
+  const state = createSolitonSolverState(config);
+  state.u1.fill(0.5);
+  state.u2.fill(0);
+  state.oamField.fill(1);
+
+  const sample = sampleSolitonFieldAt(state, config, 0, 0.5);
+  assert.equal(sample.localOamCharge, 2);
 });

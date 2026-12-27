@@ -183,6 +183,21 @@ test('streamline sampling reuses its buffer and honors configured length', () =>
   assert.ok(Math.abs(firstSegmentLength - 4 / AMPLITUDE_GRAVITY_STREAMLINE_SEGMENTS) < 1e-6);
 });
 
+test('streamline sampling skips coincident sources and leaves zero-field seeds stationary', () => {
+  const vertical = 0.875;
+  const radial = Math.sqrt(1 - vertical * vertical);
+  const seedRadius = 0.42;
+  const bodies = [
+    { mass: 10, position: [0, 0, 0], spinAxis: [radial, vertical, 0] },
+    { mass: 1, position: [radial * seedRadius, vertical * seedRadius, 0] }
+  ];
+  const positions = new Float32Array(AMPLITUDE_GRAVITY_STREAMLINES_PER_BODY * AMPLITUDE_GRAVITY_STREAMLINE_SEGMENTS * 6);
+  updateAmplitudeGravityStreamlines(positions, bodies, { mode: 'newtonian', gravitationalConstant: 0 });
+  assert.equal(positions[3], positions[0]);
+  assert.equal(positions[4], positions[1]);
+  assert.equal(positions[5], positions[2]);
+});
+
 test('attractor path segments stay chronological when the history buffer wraps', () => {
   const history = new Float32Array(AMPLITUDE_GRAVITY_PATH_HISTORY_CAPACITY * 3);
   const target = new Float32Array((AMPLITUDE_GRAVITY_PATH_HISTORY_CAPACITY - 1) * 6);
@@ -265,6 +280,32 @@ test('Newtonian mode matches the spin-2 reference kernel', () => {
   assert.ok(channels.photonExchange < 0);
 });
 
+test('gravity channels cover Signals.DDF, Turner fallback, aligned spin axes, and unnamed scoring bodies', () => {
+  const pair = {
+    distance: 1,
+    massProduct: 1,
+    fieldMagnitude: 1,
+    radialDirection: [1, 0, 0],
+    spinAxis: [1, 0, 0]
+  };
+  const signalsDdf = evaluateAmplitudeChannels(pair, { mode: 'signals-ddf' });
+  assert.ok(Number.isFinite(signalsDdf.fieldResponse.radialAcceleration));
+  const turnerFallback = evaluateAmplitudeChannels(pair, { mode: 'turner-3-6' });
+  assert.ok(Math.abs(turnerFallback.selectedKernel - turnerFallback.spin2Tree) < 1e-8);
+  const noFieldFallback = evaluateAmplitudeChannels(pair, { mode: 'general-relativity' });
+  assert.equal(noFieldFallback.fieldResponse, null);
+  assert.equal(noFieldFallback.selectedKernel, noFieldFallback.spin2Tree);
+  assert.equal(noFieldFallback.tensorGaussian, 0);
+
+  const bodies = [
+    { mass: 1, position: [0, 0, 0], velocity: [0, 0, 0], spinAxis: [1, 0, 0] },
+    { mass: 0.1, position: [1, 0, 0], velocity: [0, 0, 0], spinAxis: [1, 0, 0] }
+  ];
+  assert.ok(evaluateNBodyAmplitudeGravity(bodies, { mode: 'newtonian' }).accelerations.flat().every(Number.isFinite));
+  const score = scoreGravityModelsAgainstGr15Pn(bodies, ['newtonian']);
+  assert.match(score[0].worstBody, /^body-/);
+});
+
 test('gravity calculations handle coincident bodies, missing spin data, and empty comparison references', () => {
   const coincident = [
     { mass: 1, position: [0, 0, 0] },
@@ -286,6 +327,93 @@ test('gravity calculations handle coincident bodies, missing spin data, and empt
     includeRotationalEffects: false
   });
   assert.ok(spinResult.accelerations.flat().every(Number.isFinite));
+  const firstAxisOnly = evaluateNBodyAmplitudeGravity([
+    { ...sparseSpinPair[0], spinAxis: [0, 1, 0] },
+    { ...sparseSpinPair[1], spinAxis: undefined, spinAngularVelocity: [null, 0, undefined] }
+  ], { mode: 'newtonian' });
+  const secondAxisOnly = evaluateNBodyAmplitudeGravity([
+    { ...sparseSpinPair[0], spinAxis: undefined, spinAngularVelocity: [null, 0, undefined] },
+    { ...sparseSpinPair[1], spinAxis: [0, -1, 0] }
+  ], { mode: 'newtonian' });
+  assert.ok(firstAxisOnly.accelerations.flat().every(Number.isFinite));
+  assert.ok(secondAxisOnly.accelerations.flat().every(Number.isFinite));
+});
+
+test('gravity edge states normalize malformed spin axes and default absent invariant vectors', () => {
+  const missingSpinAxes = [
+    { mass: 2, position: [0, 0, 0], velocity: [0, 0, 0] },
+    { mass: 1, position: [1, 0, 0], velocity: [0, 0.1, 0] }
+  ];
+  const defaultSpin = evaluateNBodyAmplitudeGravity(missingSpinAxes, {
+    mode: 'newtonian',
+    includeRotationalEffects: true
+  });
+  assert.ok(defaultSpin.accelerations.flat().every(Number.isFinite));
+
+  const malformedAxes = missingSpinAxes.map((body, index) => ({
+    ...body,
+    spinAxis: index === 0 ? [0, 0, 0] : [1, 2]
+  }));
+  const fallbackSpin = evaluateNBodyAmplitudeGravity(malformedAxes, {
+    mode: 'newtonian',
+    includeRotationalEffects: true
+  });
+  assert.ok(fallbackSpin.accelerations.flat().every(Number.isFinite));
+
+  assert.deepEqual(calculateSystemInvariants([{ mass: 2 }]), {
+    momentum: [0, 0, 0],
+    angularMomentum: [0, 0, 0],
+    kinetic: 0,
+    potential: 0,
+    totalEnergy: 0
+  });
+  assert.equal(integrateNBodyVelocityVerlet(missingSpinAxes, Number.NaN).substeps, 0);
+  assert.equal(integrateNBodyVelocityVerlet([], 1).substeps, 0);
+});
+
+test('RK4 uses provided first-step accelerations for velocity-dependent gravity', () => {
+  const bodies = [
+    { mass: 1, position: [0, 0, 0], velocity: [0, 0, 0] },
+    { mass: 0.1, position: [1, 0, 0], velocity: [0, 0.2, 0] }
+  ];
+  const configuration = { mode: 'general-relativity', integrator: 'cs-yoshida4' };
+  const initialAccelerations = evaluateNBodyAmplitudeGravity(bodies, configuration).accelerations;
+  const result = integrateNBodyVelocityVerlet(bodies, 0.01, configuration, {
+    initialAccelerations,
+    maximumStepYears: 0.01
+  });
+  assert.equal(result.integrator, 'rk4-fallback');
+  assert.equal(result.forceEvals, 3);
+});
+
+test('Kepler integration skips a fixed orbiting body and Verlet accepts only matching initial accelerations', () => {
+  const fixedBodies = [
+    { mass: 1, position: [0, 0, 0], velocity: [0, 0, 0] },
+    { mass: 0.1, position: [1, 0, 0], velocity: [0, 1, 0] }
+  ];
+  const fixedOrbitingBody = structuredClone(fixedBodies[1]);
+  integrateNBodyVelocityVerlet(fixedBodies, 0.1, { mode: 'keplerian' }, {
+    fixedBodyIndices: new Set([1])
+  });
+  assert.deepEqual(fixedBodies[1], fixedOrbitingBody);
+
+  const makeBodies = () => [
+    { mass: 1, position: [0, 0, 0], velocity: [0, 0, 0] },
+    { mass: 1, position: [1, 0, 0], velocity: [0, 0, 0] }
+  ];
+  const configuration = { mode: 'newtonian', gravitationalConstant: 1, softening: 0 };
+  const withInitial = makeBodies();
+  integrateNBodyVelocityVerlet(withInitial, 0.1, configuration, {
+    initialAccelerations: [[0, 0, 0], [0, 0, 0]],
+    maximumStepYears: 0.1
+  });
+  assert.equal(withInitial[1].position[0], 1);
+  const withWrongShape = makeBodies();
+  integrateNBodyVelocityVerlet(withWrongShape, 0.1, configuration, {
+    initialAccelerations: [[0, 0, 0]],
+    maximumStepYears: 0.1
+  });
+  assert.ok(withWrongShape[1].position[0] < 1);
 });
 
 test('AmplitudeGravitySim evaluates every SimpleAttractorSim field model as a pair force', () => {

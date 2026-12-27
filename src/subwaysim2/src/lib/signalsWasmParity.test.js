@@ -14,8 +14,10 @@ import {
   solveSpiceDcViaWasm,
   evalSatoAknsSolitonsViaWasm,
   evalSatoKp2KnViaWasm,
+  getTurnerModel17BranchMetadata,
   evaluateTurnerModel17Transfer,
   evaluateTurnerModel18AuditViaWasm,
+  evaluateSignalsModelForSimulator,
   isSwirlModeAdmissibleViaWasm,
   stepCompressibleNskViaWasm,
   stepOrbitBatchViaWasm
@@ -28,14 +30,52 @@ import {
 const WASM_JS_PATH = new URL('../../public/wasm/signals-simultr/signals_simultr.js', import.meta.url);
 const WASM_BIN_PATH = new URL('../../public/wasm/signals-simultr/signals_simultr_bg.wasm', import.meta.url);
 
+test('signals simulator lookup rejects inherited object-property names', () => {
+  assert.throws(() => evaluateSignalsModelForSimulator('toString'), RangeError);
+  assert.equal(getTurnerModel17BranchMetadata('unknown'), null);
+  const incompleteKp2 = evaluateSignalsModelForSimulator(
+    'waveinterferencesim',
+    { equation: 'signals-kp2-plabic-kn' },
+    { simultr_sato_plabic_kn_kp2_json: () => '{}' }
+  );
+  assert.equal(incompleteKp2.metrics.kp2U, 0);
+  assert.equal(incompleteKp2.metrics.pendingBoundary, 'SatoRiemannSpectralPendingBoundary');
+  const completeKp2 = evaluateSignalsModelForSimulator(
+    'waveinterferencesim',
+    { equation: 'signals-kp2-plabic-kn' },
+    {
+      simultr_sato_plabic_kn_kp2_json: () => JSON.stringify({
+        kp2_gr25: { u: 1.25, kp2_residual: 0.01 },
+        kdv_3soliton: { u: 2.5 },
+        lax_pair: { b2_residual_abs: 0.002 }
+      })
+    }
+  );
+  assert.equal(completeKp2.metrics.kdvU, 2.5);
+  assert.equal(completeKp2.metrics.laxB2Residual, 0.002);
+});
+
 async function loadRealWasmModule() {
   if (!fs.existsSync(WASM_JS_PATH) || !fs.existsSync(WASM_BIN_PATH)) {
     return null;
   }
-  const mod = await import(pathToFileURL(WASM_JS_PATH.pathname).href);
-  const bytes = fs.readFileSync(WASM_BIN_PATH);
-  mod.initSync({ module: bytes });
-  return mod;
+  const nativeTextEncoder = globalThis.TextEncoder;
+  const nativeWarn = console.warn;
+  globalThis.TextEncoder = class {
+    constructor() {
+      const encoder = new nativeTextEncoder();
+      return { encode: (input) => encoder.encode(input) };
+    }
+  };
+  console.warn = () => {};
+  try {
+    const mod = await import(pathToFileURL(WASM_JS_PATH.pathname).href);
+    mod.initSync(fs.readFileSync(WASM_BIN_PATH));
+    return mod;
+  } finally {
+    globalThis.TextEncoder = nativeTextEncoder;
+    console.warn = nativeWarn;
+  }
 }
 
 test('live Rust-in-WASM <-> JS parity: Turner Models 18a/18b, swirl correlates, and 6-pair admissibility', async (t) => {
@@ -68,6 +108,17 @@ test('live Rust-in-WASM <-> JS parity: Turner Models 18a/18b, swirl correlates, 
       );
     }
   }
+});
+
+test('wasm-bindgen wrapper handles Unicode strings, invalid arguments, and legacy initialization', async (t) => {
+  const wasm = await loadRealWasmModule();
+  if (!wasm) return t.skip('public/wasm/signals-simultr bundle not built');
+  assert.equal(wasm.simultr_admissible_swirl('model18a', 'unsupported🌊'), false);
+  assert.throws(() => wasm.simultr_admissible_swirl('model18a', null), TypeError);
+  assert.throws(
+    () => wasm.simultr_orbit_batch_step_json('[]', null, 0.01, 1, 1, 0, 0),
+    TypeError
+  );
 });
 
 test('live Rust-in-WASM <-> JS parity: Signals.NavierStokes Bateman-IF4 and Compressible NSK', async (t) => {

@@ -404,7 +404,7 @@ function dot3(first, second) {
 
 function unit3(vector) {
   const magnitude = Math.hypot(...vector);
-  return magnitude > 0 ? vector.map((value) => value / magnitude) : [1, 0, 0];
+  return vector.map((value) => value / magnitude);
 }
 
 export function createKeplerOrbit(position, velocity, mu, epochMs) {

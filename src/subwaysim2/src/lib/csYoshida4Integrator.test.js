@@ -32,6 +32,7 @@ test('borisRotateVelocity preserves kinetic energy to machine precision', () => 
   }
   const e1 = v[0] ** 2 + v[1] ** 2 + v[2] ** 2;
   assert.ok(Math.abs(e1 - e0) < 1e-12, `energy drift ${Math.abs(e1 - e0)}`);
+  assert.deepEqual(borisRotateVelocity(v0, [0, 0, 0], 0.15), v0);
   // Verify exact rotation sign for dv/dt = +omega x v: (0,0,1) x (1,0,0) = (0,+1,0)
   const vRot = borisRotateVelocity([1, 0, 0], [0, 0, 1], 0.1);
   assert.ok(vRot[1] > 0.09 && vRot[0] < 1.0 && Math.abs(vRot[2]) < 1e-15);
@@ -142,4 +143,24 @@ test('N-body Yoshida4 treats empty, zero-duration, and non-finite steps as no-op
   assert.deepEqual(integrateNBodyCsYoshida4(bodies, Number.NaN, computeAccelerations), {
     substeps: 0, forceEvals: 0, accelerations: []
   });
+});
+
+test('N-body Yoshida4 bounds invalid maximum step sizes with its default', () => {
+  const bodies = [{ position: [0, 0, 0], velocity: [1, 0, 0] }];
+  const result = integrateNBodyCsYoshida4(bodies, 0.001, () => [[0, 0, 0]], {
+    maximumStepYears: 0
+  });
+  assert.equal(result.substeps, 1);
+  assert.equal(result.forceEvals, 3);
+  assert.deepEqual(result.accelerations, [[0, 0, 0]]);
+});
+
+test('N-body Yoshida4 applies Bateman damping on both sides of each step', () => {
+  const bodies = [{ position: [0, 0, 0], velocity: [1, 0, 0] }];
+  const result = integrateNBodyCsYoshida4(bodies, 0.1, () => [[0, 0, 0]], {
+    linearDamping: 0.2,
+    maximumStepYears: 0.1
+  });
+  assert.equal(result.substeps, 1);
+  assert.ok(bodies[0].velocity[0] > 0 && bodies[0].velocity[0] < 1);
 });

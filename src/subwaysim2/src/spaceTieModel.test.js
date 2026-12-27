@@ -11,6 +11,7 @@ import {
   calculateRecoilHarvest,
   calculateSolarHarvest,
   calculateSpaceEnergyBudget,
+  routeLengthKm,
   calculateSailRadiationPressure,
   calculateVortexBeamIntensity,
   calculateRotatingTracerAngle,
@@ -179,4 +180,52 @@ test('space-tie settings clamp unsupported operator, coupling, particle count, a
   assert.equal(settings.geometryAccelerationCoupling, 0.25);
   assert.equal(settings.particleCount, 16384);
   assert.equal(settings.particleAppearance.sizeScale, 8);
+});
+
+test('space-tie selection and zero-capacity edge cases use documented fallbacks', () => {
+  const fallback = sanitizeSpaceTieSettings({
+    widget: 'unknown',
+    destination: 'unknown',
+    operator: 'unknown',
+    strandCount: 1
+  });
+  assert.equal(fallback.widget, SPACE_TIE_DEFAULTS.widget);
+  assert.equal(fallback.destination, SPACE_TIE_DEFAULTS.destination);
+  assert.equal(fallback.operator, SPACE_TIE_DEFAULTS.operator);
+  assert.equal(fallback.strandCount, 3);
+  const selected = sanitizeSpaceTieSettings({
+    widget: SPACE_TIE_DEFAULTS.widget,
+    destination: SPACE_TIE_DEFAULTS.destination,
+    operator: SPACE_TIE_DEFAULTS.operator
+  });
+  assert.equal(selected.widget, SPACE_TIE_DEFAULTS.widget);
+  assert.equal(selected.destination, SPACE_TIE_DEFAULTS.destination);
+  assert.equal(selected.operator, SPACE_TIE_DEFAULTS.operator);
+  assert.equal(sanitizeSpaceTieSettings({ strandCount: 3 }).strandCount, 3);
+  assert.equal(routeLengthKm('unknown'), routeLengthKm(SPACE_TIE_DEFAULTS.destination));
+
+  const singleNode = createHelixNodes({ destination: 'moon', spacingKm: 1e9, strands: 1, maxPerStrand: 1 });
+  assert.equal(singleNode.renderCountPerStrand, 1);
+  assert.equal(singleNode.nodes.length, 1);
+  assert.equal(singleNode.nodes[0].progress, 0);
+
+  const zeroArea = calculateSailRadiationPressure({ powerW: 100, sailAreaM2: 0 });
+  assert.ok(zeroArea.forceN > 0);
+  assert.equal(zeroArea.beamPressurePa, 0);
+  assert.equal(calculateSolarHarvest({ conversionEfficiency: Number.NaN }).electricalPowerW, 0);
+  assert.equal(calculateRecoilHarvest({ internalMassKg: 0, hullMassKg: 0 }).reducedMassKg, 0);
+
+  const marsBudget = calculateSpaceEnergyBudget({
+    ...SPACE_TIE_DEFAULTS,
+    destination: 'mars',
+    meshPulsesPerHour: null
+  });
+  assert.ok(marsBudget.beam.receivedPowerW >= 0);
+  assert.equal(marsBudget.meshHarvestW, marsBudget.recoil.harvestedEnergyJ / 3600);
+
+  const reverseCharge = evaluateSpaceTieOperator({
+    operator: 'ddf',
+    settings: { ...SPACE_TIE_DEFAULTS, tensorGaussianCharge: -1 }
+  });
+  assert.ok(Number.isFinite(reverseCharge.gaussian));
 });

@@ -81,3 +81,22 @@ test('model optimizer keeps only score-improving settings and leaves fixed model
   assert.deepEqual(relativityResult.parameterChanges, []);
   assert.ok(progress.length > 0 && progress.at(-1).completed === progress.at(-1).total);
 });
+
+test('model optimizer requests a missing baseline and falls back to the first candidate score', async () => {
+  let evaluations = 0;
+  const [optimized] = await optimizeObservedOrbitModels({
+    modes: [{ value: 'default', label: 'Default' }],
+    configuration: { fieldSpinStrength: 0.02 },
+    scoreEvaluator: () => {
+      evaluations += 1;
+      return [{
+        mode: evaluations === 1 ? 'default' : 'other',
+        scorePoints: evaluations === 1 ? 10 : 1
+      }];
+    },
+    yieldControl: () => Promise.resolve()
+  });
+  assert.ok(evaluations > 1);
+  assert.equal(optimized.baselineScorePoints, 10);
+  assert.equal(optimized.optimizedScorePoints, 1);
+});

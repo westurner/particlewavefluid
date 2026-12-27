@@ -22,6 +22,7 @@ test('shared camera helpers retain presets, targets, and overrideable orbit para
   assert.deepEqual(subwayViews.find((view) => view.id === 'front').position, [0, 3, -72]);
   assert.deepEqual(subwayViews.find((view) => view.id === 'left').position, [-61, 3, 0]);
   assert.deepEqual(subwayViews.find((view) => view.id === 'top').position, [0, 64, 0]);
+  assert.deepEqual(createOrbitCameraParams().target, DEFAULT_ORBIT_CAMERA_PARAMS.target);
   assert.deepEqual(createOrbitCameraParams({ minDistance: 5, target: [1, 2, 3] }), { ...DEFAULT_ORBIT_CAMERA_PARAMS, minDistance: 5, target: [1, 2, 3] });
   assert.equal(DEFAULT_SIMULATOR_CAMERA_CONFIGURATION.cameraFov, 25);
   assert.deepEqual(CAMERA_WHEEL_MODE_OPTIONS.map(({ value, label }) => [value, label]), [['zoom', 'Zoom'], ['dolly', 'Move camera']]);
@@ -133,6 +134,23 @@ test('parameter replay accepts older value-only logs and derives offsets from ti
   ]);
   assert.deepEqual(journal.map(({ time }) => time), [0, 0, 15]);
   assert.equal(journal.at(-1).snapshot.value, 3);
+});
+
+test('parameter replay supports additions without sequence numbers at equal timestamps', () => {
+  const journal = buildParameterReplayJournal({}, [
+    { type: 'parameter-edit', path: 'first', oldValue: 1, oldExists: false, newValue: 2, newExists: true, offsetMs: 0 },
+    { type: 'parameter-edit', path: 'second', oldValue: 3, oldExists: false, newValue: 4, newExists: true, offsetMs: 0 }
+  ]);
+  assert.deepEqual(journal[0].snapshot, {});
+  assert.deepEqual(journal.at(-1).snapshot, { first: 2, second: 4 });
+});
+
+test('parameter replay uses sequence ordering when edits share a timestamp', () => {
+  const journal = buildParameterReplayJournal({}, [
+    { type: 'parameter-edit', path: 'second', value: 2, offsetMs: 0, sequence: 2 },
+    { type: 'parameter-edit', path: 'first', value: 1, offsetMs: 0, sequence: 1 }
+  ]);
+  assert.deepEqual(journal.at(-1).snapshot, { first: 1, second: 2 });
 });
 
 test('parameter replay ignores malformed records and replays valid changes without timestamps', () => {

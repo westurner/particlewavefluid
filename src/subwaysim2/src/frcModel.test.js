@@ -76,6 +76,14 @@ test('invalid selection falls back to the baseline device', () => {
   assert.equal(model.magneticField, FRC_CONFIGURATIONS.thetaPinch.magneticField);
 });
 
+test('unknown excitation presets fall back to the axial reference', () => {
+  const fallback = calculateFrcModel({ excitationConfiguration: 'missing-excitation' });
+  const reference = calculateFrcModel({ excitationConfiguration: 'axialReference' });
+  assert.deepEqual(fallback.excitation, reference.excitation);
+  const nonconfined = calculateFrcModel({ rotation: 20 });
+  assert.equal(nonconfined.confinement, 0);
+});
+
 test('fusion outputs remain positive and captured power follows capture efficiency', () => {
   const thetaPinch = calculateFrcModel({ configuration: 'thetaPinch' });
   const steadyState = calculateFrcModel({ configuration: 'steadyState' });
@@ -533,6 +541,12 @@ test('Argon MHD grid search preserves Q zero and ranks admissible DT projections
     assert.ok(candidate.confinement >= 0.45);
     assert.ok(candidate.gyroradiusRatio <= 0.05);
   }
+});
+
+test('Argon MHD grid search resolves tied zero-gain candidates by stability', () => {
+  const candidates = searchArgonMhdParameterGrid({ auxiliaryHeatingMW: Number.POSITIVE_INFINITY });
+  assert.ok(candidates.length > 0);
+  assert.ok(candidates.every((candidate) => candidate.projectedDtFusionGainQ === 0));
 });
 
 test('selectable Q-grid configurations match the reproducible search winners', () => {

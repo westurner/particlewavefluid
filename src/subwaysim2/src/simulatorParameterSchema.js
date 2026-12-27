@@ -59,10 +59,9 @@ function describeParameter(definition, path, descriptions) {
   return { ...definition, title, description };
 }
 
-function addParameterDescriptions(meta, descriptions = {}, prefix = '') {
+function addParameterDescriptions(meta, descriptions = {}) {
   return Object.fromEntries(Object.entries(meta).map(([key, definition]) => {
-    const path = prefix ? `${prefix}.${key}` : key;
-    return [key, describeParameter(definition, path, descriptions)];
+    return [key, describeParameter(definition, key, descriptions)];
   }));
 }
 

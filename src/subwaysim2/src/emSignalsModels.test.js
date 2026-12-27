@@ -15,6 +15,7 @@ import {
   regularizedEnzEnhancement,
   riemannSilberstein,
   riemannSilbersteinPhasorNorms,
+  runStrattonChuWasmParity,
   samToOamLongitudinalCharge,
   SIGNALS_EM_MODE_METADATA,
   SIGNALS_EM_POLARIZATION_MODES,
@@ -129,6 +130,86 @@ test('high-NA EM-Twistor-Gauss-Ez preserves exact k.E = 0 and |E_z|/|E| = NA', (
   }, 0.5, 0, 0);
   assert.ok(Math.abs(field.invariants.meta.gaussResidual) < 1e-12);
   assert.ok(Math.abs(field.invariants.ezRatio - 0.97) < 1e-12);
+});
+
+test('EM zero and default branches remain finite for degenerate inputs', () => {
+  assert.equal(maxwellGaussLongitudinalEz(1, 2, 1, 3, 0), 0);
+  assert.equal(vectorialEzThreeChannelFisher(0, 0, 0), 0);
+  assert.equal(vectorialEzThreeChannelFisher(-1, 0, 0), 0);
+  assert.equal(riemannSilbersteinPhasorNorms(0, -1).helicityPurity, 0);
+  assert.equal(computeWaveLongitudinalFraction({ polarization: 'EM-Riemann-Silberstein-Helical' }), 0);
+  assert.equal(computeWaveLongitudinalFraction({ polarization: 'EM-Proca-Longitudinal', emParams: { procaMass: 0 } }), 0);
+  assert.equal(runStrattonChuWasmParity(), null);
+  const parity = runStrattonChuWasmParity({
+    simultr_stratton_chu_fdtd_audit_json: () => JSON.stringify({ backend: 'wasm-audit' }),
+    simultr_e_rel_zero_ladder_json: () => JSON.stringify({ backend: 'wasm-ladder' })
+  });
+  assert.equal(parity.audit.backend, 'wasm-audit');
+  assert.equal(parity.ladder.backend, 'wasm-ladder');
+
+  const electric = { x: 0, y: 1, z: 0 };
+  const magnetic = { x: 0, y: 0, z: 1 };
+  const frame = {
+    direction: { x: 1, y: 0, z: 0 },
+    transverse: { x: 0, y: 1, z: 0 },
+    side: { x: 0, y: 0, z: 1 },
+    longitudinal: 0
+  };
+  const unchanged = applySignalsEmPolarization({
+    polarization: 'unsupported-test-mode',
+    emParams: {},
+    baseElectric: electric,
+    baseMagnetic: magnetic,
+    frame,
+    waveNumber: 1,
+    temporalPhase: 0,
+    time: 0,
+    circular: false,
+    handedness: 0
+  });
+  assert.deepEqual(unchanged.electric, electric);
+  assert.deepEqual(unchanged.magnetic, magnetic);
+  const zeroField = applySignalsEmPolarization({
+    polarization: 'unsupported-test-mode',
+    emParams: {},
+    baseElectric: { x: 0, y: 0, z: 0 },
+    baseMagnetic: { x: 0, y: 0, z: 0 },
+    frame,
+    waveNumber: 1,
+    temporalPhase: 0,
+    time: 0,
+    circular: false,
+    handedness: 0
+  });
+  assert.equal(zeroField.invariants.ezRatio, 0);
+});
+
+test('ENZ response distinguishes hyperbolic, metallic, and dielectric parameter regions', () => {
+  const base = {
+    wavelength: 2,
+    amplitude: 1,
+    phaseMode: 'Standard',
+    phaseOffset: 0,
+    phaseRate: 0,
+    polarization: 'EM-ENZ-Hyperbolic'
+  };
+  const hyperbolic = calculateElectromagneticField({
+    ...base,
+    emParams: { omegaRatio: 0.1, lossGamma: 0.01, fillFraction: 0.5 }
+  }, 0.5, 0, 0);
+  const metallic = calculateElectromagneticField({
+    ...base,
+    emParams: { omegaRatio: 0.1, lossGamma: 0.01, fillFraction: 0 }
+  }, 0.5, 0, 0);
+  const dielectric = calculateElectromagneticField({
+    ...base,
+    emParams: { omegaRatio: 2, lossGamma: 0.01, fillFraction: 0.5 }
+  }, 0.5, 0, 0);
+  assert.equal(hyperbolic.invariants.meta.regime, 'Hyperbolic-II');
+  assert.equal(hyperbolic.invariants.meta.inHyperbolicWindow, true);
+  assert.equal(metallic.invariants.meta.regime, 'Metallic');
+  assert.equal(metallic.invariants.meta.inHyperbolicWindow, false);
+  assert.equal(dielectric.invariants.meta.regime, 'Dielectric');
 });
 
 test('all 7 Signals EM polarization modes evaluate cleanly through calculateElectromagneticField', () => {

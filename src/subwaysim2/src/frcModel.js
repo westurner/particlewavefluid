@@ -813,7 +813,7 @@ export function calculateFrcModel({ shape = 'elongated', configuration = 'thetaP
           : null,
       piezoFrequencyHz,
       piezoStrainPpm: boundedPiezoStrainPpm,
-      piezoCyclotronRatio: ionCyclotronFrequencyHz > 0 ? piezoFrequencyHz / ionCyclotronFrequencyHz : 0,
+      piezoCyclotronRatio: piezoFrequencyHz / ionCyclotronFrequencyHz,
       acousticFundamentalHz,
       longitudinalFrequencyHz,
       acousticWavelengthM,

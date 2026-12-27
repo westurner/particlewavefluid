@@ -39,7 +39,7 @@ export const DEFAULT_HALBACH_MOTOR_SETTINGS = Object.freeze({
   replayCameraOrbitZ: 0
 });
 
-const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, Number.isFinite(value) ? value : minimum));
+const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, value));
 const finite = (value, fallback) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 
 export function sanitizeHalbachMotorSettings(value = {}) {

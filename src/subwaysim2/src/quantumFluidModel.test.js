@@ -79,6 +79,14 @@ test('Euler-Korteweg reference remains finite around a vortex vacuum core', () =
   }
 });
 
+test('Euler-Korteweg acceleration sanitizes a non-finite intermediate velocity', () => {
+  const state = createEulerKortewegState(createQuantumState({ size: 8, preset: 'plane-wave' }));
+  state.velocityX[0] = Number.NaN;
+  state.velocityY[0] = Number.NaN;
+  stepEulerKorteweg(state, 0.01);
+  assert.ok([...state.velocityX, ...state.velocityY].every(Number.isFinite));
+});
+
 test('quantum fluid rejects invalid grid sizes and falls back for non-finite vortex settings', () => {
   assert.throws(() => createQuantumState({ size: 3 }), /power of two/);
   const state = createQuantumState({

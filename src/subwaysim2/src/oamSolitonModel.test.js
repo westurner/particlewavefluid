@@ -123,13 +123,26 @@ test('every operator matrix is unitary at its minimum supported qudit size', () 
 test('CNOT, CZ, and Toffoli matrices target their encoded OAM basis states', () => {
   const cnot = getQuantumOperatorMatrix('cnot', { quditDimension: 4 });
   assert.equal(cnot[5][4].re, 1);
+  assert.equal(cnot[6][6].re, 1);
   const cz = getQuantumOperatorMatrix('cz', { quditDimension: 4 });
   assert.equal(cz[5][5].re, -1);
+  assert.equal(cz[4][4].re, 1);
   const toffoli = getQuantumOperatorMatrix('toffoli', { quditDimension: 4 });
   assert.equal(toffoli.length, 8);
   assert.equal(toffoli[7][6].re, 1);
   assert.equal(toffoli[6][7].re, 1);
+  assert.equal(toffoli[4][4].re, 1);
   assert.throws(() => getQuantumOperatorMatrix('toffoli', { quditDimension: 3 }), RangeError);
+});
+
+test('controlled operator fallbacks and Fredkin-SWAP target their encoded basis states', () => {
+  for (const operator of ['cnot', 'cz', 'controlled-oam-sum', 'controlled-oam-phase', 'toffoli', 'fredkin-cswap']) {
+    assert.deepEqual(getOamOperatorMatrix(operator), [[{ re: 1, im: 0 }, { re: 0, im: 0 }], [{ re: 0, im: 0 }, { re: 1, im: 0 }]]);
+  }
+  const fredkin = getQuantumOperatorMatrix('fredkin-cswap', { quditDimension: 4 });
+  assert.equal(fredkin[6][5].re, 1);
+  assert.equal(fredkin[5][6].re, 1);
+  assert.equal(fredkin[1][1].re, 1);
 });
 
 test('controlled OAM SUM shifts the target qudit only when the rail control is active', () => {
@@ -141,6 +154,10 @@ test('controlled OAM SUM shifts the target qudit only when the rail control is a
   assert.deepEqual(output[levelZero], [{ re: amplitude, im: 0 }, { re: 0, im: 0 }]);
   assert.deepEqual(output[levelOne], [{ re: 0, im: 0 }, { re: amplitude, im: 0 }]);
   assert.ok(Math.abs(measureOamState(output).totalIntensity - 1) < 1e-12);
+
+  const imaginaryInput = createOamInputState({ amplitudeA: 1, amplitudeB: 0, phaseA: Math.PI / 2, modeA: 0 });
+  const imaginaryOutput = applyOamOperator(imaginaryInput, { operator: 'controlled-oam-sum', quditDimension: 3 });
+  assert.ok(Math.abs(measureOamState(imaginaryOutput).totalIntensity - 1) < 1e-12);
 });
 
 test('controlled OAM phase applies a level-dependent phase only on the active control rail', () => {
@@ -166,5 +183,7 @@ test('relative phase can redirect interference into one output rail', () => {
 
 test('unknown operators and malformed states are rejected', () => {
   assert.throws(() => getOamOperatorMatrix('non-unitary'), RangeError);
+  assert.throws(() => getQuantumOperatorMatrix('non-unitary'), RangeError);
   assert.throws(() => applyOamOperator([], { operator: 'identity' }), TypeError);
+  assert.throws(() => applyOamOperator(OAM_MODES.map(() => [{ re: 0, im: 0 }, { re: 0, im: 0 }]), { operator: 'non-unitary' }), RangeError);
 });

@@ -83,6 +83,7 @@ test('local adapter resolves frame object aliases, identity rotations, and orien
   assert.equal(DEFAULT_ANISE_EPHEMERIS_ADAPTER.orientationOf('Earth', epoch).frame, 'Earth');
   assert.deepEqual(DEFAULT_ANISE_EPHEMERIS_ADAPTER.angularVelocityRadPerSecond('J2000_EQJ', 'Earth', epoch), [0, 0, 0]);
   assert.deepEqual(DEFAULT_ANISE_EPHEMERIS_ADAPTER.angularVelocityRadPerSecond('Earth', 'Earth', epoch), [0, 0, 0]);
+  assert.ok(DEFAULT_ANISE_EPHEMERIS_ADAPTER.angularVelocityRadPerSecond('Earth', 'Moon', epoch).every(Number.isFinite));
   assert.throws(() => createAniseEphemerisAdapter({ backend: 'missing' }), /Unsupported ephemeris adapter backend/);
 });
 

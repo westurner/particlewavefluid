@@ -77,6 +77,43 @@ test('high tidal stress sheds star-splat mass', () => {
   assert.ok(field.massFraction < initialMassFraction);
 });
 
+test('star velocity limiting preserves slow and stationary particle velocities', () => {
+  const slowConfiguration = {
+    ...configuration,
+    attractorMassExponent: -10,
+    particleGlobalMassExponent: 0,
+    spinningStrength: 0,
+    maxSpeed: Number.MAX_VALUE
+  };
+  const attractor = createAttractor();
+  const slowField = createBlackHoleStarField(attractor, slowConfiguration, 4);
+  advanceBlackHoleStarField(slowField, attractor, slowConfiguration, 0.001);
+  assert.ok([...slowField.centerVelocity, ...slowField.velocities].every(Number.isFinite));
+
+  const zeroConfiguration = { ...configuration, maxSpeed: Number.NaN };
+  const stationaryField = createBlackHoleStarField(attractor, zeroConfiguration, 2);
+  stationaryField.centerVelocity.fill(0);
+  stationaryField.velocities.fill(0);
+  const inertAttractor = createAttractor();
+  inertAttractor.magnitude = 0;
+  advanceBlackHoleStarField(stationaryField, inertAttractor, zeroConfiguration, 0.001);
+  assert.ok([...stationaryField.centerVelocity, ...stationaryField.velocities].every((speed) => speed === 0));
+
+  const cappedConfiguration = { ...configuration, maxSpeed: 1 };
+  const cappedField = createBlackHoleStarField(attractor, cappedConfiguration, 4);
+  cappedField.centerVelocity.set([10, 0, 0]);
+  cappedField.velocities.fill(10);
+  advanceBlackHoleStarField(cappedField, inertAttractor, cappedConfiguration, 0.001);
+  assert.ok(Math.hypot(...cappedField.centerVelocity) <= 1);
+  for (let index = 0; index < cappedField.velocities.length; index += 3) {
+    assert.ok(Math.hypot(
+      cappedField.velocities[index],
+      cappedField.velocities[index + 1],
+      cappedField.velocities[index + 2]
+    ) <= 1);
+  }
+});
+
 test('moving an attractor carries its star field with it', () => {
   const field = createBlackHoleStarField(createAttractor(), configuration, 8);
   const before = [...field.center];

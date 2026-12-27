@@ -285,4 +285,27 @@ test('field mechanics sanitization clamps unsafe imported values', () => {
     speedLimit: 0.1,
     baseViscosity: 1
   });
+  assert.equal(sanitizeFieldMechanics({ comparisonModel: 'invalid' }).comparisonModel, DEFAULT_FIELD_MECHANICS.comparisonModel);
+});
+
+test('field mechanics use a stable spin axis and zero horizon gravity at zero magnitude', () => {
+  const zeroAxis = evaluateFieldModel('sqg', {
+    radius: 2,
+    speed: 0,
+    magnitude: 1,
+    spinAxis: [0, 0, 0]
+  });
+  assert.ok(Number.isFinite(zeroAxis.phaseAlignment));
+  const zeroMagnitude = evaluateFieldModel('signals-ddf', {
+    radius: 2,
+    speed: 0,
+    magnitude: 0
+  });
+  assert.equal(zeroMagnitude.horizonSurfaceGravity, 0);
+  const zeroGaussianMagnitude = evaluateFieldModel('ddf-tensor-gaussian', {
+    radius: 2,
+    speed: 0,
+    magnitude: 0
+  });
+  assert.equal(zeroGaussianMagnitude.horizonSurfaceGravity, 0);
 });

@@ -553,7 +553,7 @@ function num(value, fallback) {
  */
 export function evaluateSignalsModelForSimulator(simulatorId, params = {}, wasmModule = null) {
   const spec = PARTICLEWAVEFLUID_TO_SIGNALS_SPEC[simulatorId];
-  if (!spec) {
+  if (!Object.hasOwn(PARTICLEWAVEFLUID_TO_SIGNALS_SPEC, simulatorId)) {
     throw new RangeError(`Unknown particlewavefluid simulator id: ${simulatorId}`);
   }
   const backend = wasmModule ? 'signals-simultr-wasm' : 'signals-js-fallback';
@@ -779,8 +779,6 @@ export function evaluateSignalsModelForSimulator(simulatorId, params = {}, wasmM
       metrics = { neCm3, omegaP: 5.64e4 * Math.sqrt(neCm3), tripleSchubertChannels: 9 };
       break;
     }
-    default:
-      metrics = { ok: 1.0 };
   }
 
   const summaryVector = Object.values(metrics).filter(

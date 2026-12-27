@@ -180,7 +180,7 @@ export function buildParameterReplayJournal(initialSnapshot, log, { ignoreVisual
       offsetMs: entry.offsetMs ?? (Number.isFinite(Date.parse(entry.at)) && Number.isFinite(firstAt) ? Math.max(0, Date.parse(entry.at) - firstAt) : 0),
       replayValue: Object.hasOwn(entry, 'newValue') ? entry.newValue : entry.value
     }))
-    .sort((left, right) => (left.offsetMs ?? 0) - (right.offsetMs ?? 0) || (left.sequence ?? 0) - (right.sequence ?? 0));
+    .sort((left, right) => (left.offsetMs - right.offsetMs) || (left.sequence ?? 0) - (right.sequence ?? 0));
 
   const initializedPaths = new Set();
   for (const entry of changes) {

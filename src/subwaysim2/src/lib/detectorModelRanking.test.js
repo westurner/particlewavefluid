@@ -73,6 +73,19 @@ test('CLI rank-detector-models outputs valid markdown and JSON rankings', () => 
 
   const mdDirect = formatRankingMarkdown(parsed);
   assert.match(mdDirect, /\| Rank \| Model \| Backend \| Relative difference \| RMS difference \| Visibility V \| Mean Δ% \| Env Δ% \| Win Δ% \|/);
+
+  const help = execFileSync(process.execPath, [CLI_PATH, '-h'], { encoding: 'utf8' });
+  assert.match(help, /Usage: node scripts\/rank-detector-models\.mjs/);
+  const list = execFileSync(process.execPath, [CLI_PATH, '--list'], { encoding: 'utf8' });
+  assert.match(list, /fresnel-kirchhoff\t/);
+  const markdownSweep = execFileSync(process.execPath, [
+    CLI_PATH, '--sweep', '--format', 'markdown', '--candidate', 'turner-3-superposition',
+    '--grid', '4', '--half-span', '1', '--wavelength', '0.5',
+    '--slit-separation', '2', '--slit-width', '0.35', '--screen-distance', '6',
+    '--phase-slip', '0.2', '--alpha-qg', '0.1', '--kappa-ir', '0.2',
+    '--custodial-g', '1e-15', '--ddf-beta', '0.2', '--oam-delta-l', '1', '--oam-phi', '0.3'
+  ], { encoding: 'utf8' });
+  assert.match(markdownSweep, /### /);
 });
 
 test('OAM double-slit mode preserves E_rel = 0 for Turner 3/6/18a/18b across non-zero Δℓ and shifts fringes', () => {

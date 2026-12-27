@@ -149,7 +149,6 @@ export const SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL = `
 
 const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, Number.isFinite(value) ? value : minimum));
 const vectorEnergy = (vector = {}) => (Number(vector.x) || 0) ** 2 + (Number(vector.y) || 0) ** 2 + (Number(vector.z) || 0) ** 2;
-const dot = (left = {}, right = {}) => (Number(left.x) || 0) * (Number(right.x) || 0) + (Number(left.y) || 0) * (Number(right.y) || 0) + (Number(left.z) || 0) * (Number(right.z) || 0);
 
 export function calculateZoomCoupledFieldExtent(boundHalfExtent, cameraZoom, enabled = false) {
   const extent = Math.max(0, Number.isFinite(Number(boundHalfExtent)) ? Number(boundHalfExtent) : 0);
@@ -371,7 +370,6 @@ function j2SourceAcceleration(separation, sourceMass, source, gravitationalConst
   const equatorialRadius = Number.isFinite(source?.equatorialRadius) ? source.equatorialRadius : 0;
   if (j2 === 0 || equatorialRadius <= 0 || sourceMass <= 0) return [0, 0, 0];
   const distance = vectorMagnitude(separation);
-  if (distance <= 0) return [0, 0, 0];
   const softenedDistance = Math.sqrt(distance * distance + softening * softening);
   const radial = vectorScale(separation, 1 / distance);
   const spinAxis = source.spinAxis?.length === 3 ? vectorScale(source.spinAxis, 1 / Math.max(vectorMagnitude(source.spinAxis), 1e-15)) : [0, 0, 1];

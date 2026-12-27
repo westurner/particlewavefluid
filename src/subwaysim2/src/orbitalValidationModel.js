@@ -398,7 +398,7 @@ export async function optimizeObservedOrbitModels({
       .filter((parameter) => !Object.is(initialSettings[parameter], bestSettings[parameter]))
       .map((parameter) => ({
         key: parameter,
-        label: OPTIMIZATION_PARAMETER_LABELS[parameter] ?? parameter,
+        label: OPTIMIZATION_PARAMETER_LABELS[parameter],
         from: initialSettings[parameter],
         to: bestSettings[parameter]
       }));

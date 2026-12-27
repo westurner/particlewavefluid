@@ -6,6 +6,7 @@ import {
   createSolarSystemBodies,
   createSolarSystemOrbitPaths,
   createSpacecraftLaunchBody,
+  getSolarSystemBodyFacts,
   JPL_SATELLITE_GM_KM3_S2,
   PLANETARY_SPIN_GRAVITY_DATA,
   SOLAR_SYSTEM_DATASET_CITATIONS,
@@ -18,6 +19,7 @@ import {
   propagateKeplerOrbit,
   SOLAR_SYSTEM_SCENE_SCALE
 } from './solarSystemModel.js';
+import { DEFAULT_ANISE_EPHEMERIS_ADAPTER } from './lib/aniseEphemerisAdapter.js';
 
 test('Solar System dataset citations identify sources and approximation limits', () => {
   assert.ok(SOLAR_SYSTEM_DATASET_CITATIONS.length >= 6);
@@ -114,6 +116,47 @@ test('actual body diameters retain their physical ratios while illustrative scal
   assert.deepEqual(PLANET_DIAMETER_MODES.map(({ value }) => value), ['illustrative', 'actual']);
 });
 
+test('ephemeris rotation failures fall back cleanly and diameter scale defaults on null', () => {
+  const date = new Date('2026-10-06T00:00:00Z');
+  const failingRotationAdapter = Object.create(DEFAULT_ANISE_EPHEMERIS_ADAPTER);
+  failingRotationAdapter.orientationOf = () => {
+    throw new Error('test rotation failure');
+  };
+  const bodies = createSolarSystemBodies(date, {
+    ephemerisAdapter: failingRotationAdapter
+  });
+  assert.equal(bodies.find(({ id }) => id === 'Earth').rotation, null);
+  const defaultScale = createSolarSystemBodies(date).find(({ id }) => id === 'Earth').radius;
+  const nullScale = createSolarSystemBodies(date, { diameterExaggeration: null }).find(({ id }) => id === 'Earth').radius;
+  const nullModeScale = createSolarSystemBodies(date, { diameterMode: null }).find(({ id }) => id === 'Earth').radius;
+  assert.equal(nullScale, defaultScale);
+  assert.equal(nullModeScale, defaultScale);
+});
+
+test('Kepler orbit guards singular and unbound states and solves a high-eccentricity ellipse', () => {
+  assert.equal(createKeplerOrbit([0, 0, 0], [0, 1, 0], 1, 0), null);
+  const unbound = createKeplerOrbit([1, 0, 0], [0, 2, 0], 1, 0);
+  assert.equal(unbound, null);
+  assert.equal(propagateKeplerOrbit(null, 1), null);
+
+  const eccentric = createKeplerOrbit([1, 0, 0], [0, Math.sqrt(1.85), 0], 1, 0);
+  assert.ok(eccentric.eccentricity > 0.8);
+  assert.ok(Number.isFinite(propagateKeplerOrbit(eccentric, eccentric.epochMs).x));
+  const propagated = propagateKeplerOrbit(eccentric, 86400000);
+  assert.ok([propagated.x, propagated.y, propagated.z, propagated.vx, propagated.vy, propagated.vz].every(Number.isFinite));
+  const nonzeroAnomaly = createKeplerOrbit(
+    [0, 1 - 0.85 ** 2, 0],
+    [-1 / Math.sqrt(1 - 0.85 ** 2), 0.85 / Math.sqrt(1 - 0.85 ** 2), 0],
+    1,
+    0
+  );
+  assert.ok(nonzeroAnomaly.eccentricity > 0.8);
+  assert.ok(Number.isFinite(propagateKeplerOrbit(nonzeroAnomaly, 0).x));
+  const circular = createKeplerOrbit([1, 0, 0], [0, 1, 0], 1, 0);
+  assert.ok(circular.eccentricity < 1e-10);
+  assert.ok(Number.isFinite(propagateKeplerOrbit(circular, 86400000).x));
+});
+
 test('historic mission waypoint paths use dated ephemeris locations and disclose schematic interpolation', () => {
   assert.ok(HISTORIC_MISSIONS.length >= 30);
   for (const mission of HISTORIC_MISSIONS) {
@@ -166,6 +209,18 @@ test('spacecraft launch adds the requested local impulse to a named departure bo
   assert.equal(createSpacecraftLaunchBody([], { originId: 'Earth' }), null);
 });
 
+test('spacecraft launch handles a zero-radius scene origin', () => {
+  const spacecraft = createSpacecraftLaunchBody([
+    { id: 'origin', position: [0, 0, 0], velocity: [0, 0, 0] }
+  ], { originId: 'origin' });
+  assert.deepEqual(spacecraft.position, [0, 0, 0]);
+  assert.ok(spacecraft.velocity.every(Number.isFinite));
+});
+
 test('model selector exposes physical Solar System modes and the existing illustrative lab', () => {
+  const earth = { id: 'Earth', massKg: 1 };
+  assert.equal(getSolarSystemBodyFacts([earth], 'Earth'), earth);
+  assert.equal(getSolarSystemBodyFacts([earth], 'missing'), earth);
+  assert.equal(getSolarSystemBodyFacts([], 'missing'), null);
   assert.deepEqual(SOLAR_SYSTEM_ATTRACTOR_MODELS.map(({ value }) => value), ['solar-system', 'solar-system-moons', 'illustrative']);
 });
