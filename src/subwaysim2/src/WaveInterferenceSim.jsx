@@ -1014,6 +1014,144 @@ function PinholeScreen() {
   </mesh>;
 }
 
+function SierpinskiCarpet3D() {
+  const blocks = useMemo(() => {
+    const items = [];
+    const levels = 3;
+    const grid = 3 ** levels; // 27x27 matching the first 3 levels of sierpinskiCarpetPass
+    const cellXSize = 9 / grid;
+    const cellZSize = 18 / grid;
+    for (let ix = 0; ix < grid; ix += 1) {
+      for (let iz = 0; iz < grid; iz += 1) {
+        let cx = ix;
+        let cz = iz;
+        let blocked = false;
+        let depth = levels;
+        for (let level = 0; level < levels; level += 1) {
+          if (cx % 3 === 1 && cz % 3 === 1) {
+            blocked = true;
+            depth = level;
+            break;
+          }
+          cx = Math.floor(cx / 3);
+          cz = Math.floor(cz / 3);
+        }
+        if (!blocked) continue;
+        // Only emit the cell at its own scale (avoid overlapping duplicates).
+        const scale = 3 ** depth;
+        if (depth > 0 && (ix % scale !== Math.floor(scale / 2) || iz % scale !== Math.floor(scale / 2))) {
+          continue;
+        }
+        items.push({
+          key: `${depth}-${ix}-${iz}`,
+          x: (ix + 0.5) * cellXSize,
+          z: -9 + (iz + 0.5) * cellZSize,
+          sx: cellXSize * scale,
+          sz: cellZSize * scale,
+          sy: 0.7 + depth * 0.45
+        });
+      }
+    }
+    return items;
+  }, []);
+  return (
+    <group aria-label="Sierpinski carpet 3D occlusion">
+      {blocks.map(({ key, x, z, sx, sy, sz }) => (
+        <mesh key={key} position={[x, sy * 0.5 - 1.35, z]}>
+          <boxGeometry args={[sx, sy, sz]} />
+          <meshStandardMaterial color="#3c6e7d" roughness={0.55} metalness={0.18} transparent opacity={0.82} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function UnilluminableRoom3D() {
+  const widthX = 8.2 - 1.5; // 6.7
+  const centerX = (1.5 + 8.2) * 0.5; // 4.85
+  const depthZ = 8.4; // |z| < 4.2
+  const heightY = 3.2;
+  const centerY = -1.35 + heightY * 0.5;
+  const wallThick = 0.14;
+  return (
+    <group aria-label="Unilluminable room 3D occlusion">
+      {/* Semi-transparent interior volume matching the exact occlusion footprint */}
+      <mesh position={[centerX, centerY, 0]}>
+        <boxGeometry args={[widthX, heightY, depthZ]} />
+        <meshBasicMaterial color="#182b36" transparent opacity={0.34} side={DoubleSide} depthWrite={false} />
+      </mesh>
+      {/* Front, back, and side walls */}
+      <mesh position={[1.5 + wallThick * 0.5, centerY, 0]}>
+        <boxGeometry args={[wallThick, heightY, depthZ]} />
+        <meshStandardMaterial color="#325360" roughness={0.55} metalness={0.25} transparent opacity={0.62} />
+      </mesh>
+      <mesh position={[8.2 - wallThick * 0.5, centerY, 0]}>
+        <boxGeometry args={[wallThick, heightY, depthZ]} />
+        <meshStandardMaterial color="#325360" roughness={0.55} metalness={0.25} transparent opacity={0.62} />
+      </mesh>
+      <mesh position={[centerX, centerY, -4.2 + wallThick * 0.5]}>
+        <boxGeometry args={[widthX, heightY, wallThick]} />
+        <meshStandardMaterial color="#325360" roughness={0.55} metalness={0.25} transparent opacity={0.62} />
+      </mesh>
+      <mesh position={[centerX, centerY, 4.2 - wallThick * 0.5]}>
+        <boxGeometry args={[widthX, heightY, wallThick]} />
+        <meshStandardMaterial color="#325360" roughness={0.55} metalness={0.25} transparent opacity={0.62} />
+      </mesh>
+      {/* Roof frame outline */}
+      <mesh position={[centerX, -1.35 + heightY, 0]}>
+        <boxGeometry args={[widthX, 0.08, depthZ]} />
+        <meshBasicMaterial color="#e4a458" wireframe transparent opacity={0.45} />
+      </mesh>
+    </group>
+  );
+}
+
+function Boulder3D() {
+  const radius = 1.8;
+  const centerX = 2.8;
+  const shadowLength = 9 - centerX; // extends downstream to x = 9
+  const backHalfWidth = radius + shadowLength * 0.32;
+  const shadowGeometry = useMemo(() => {
+    const geom = new BufferGeometry();
+    const yBottom = -1.35;
+    const yTop = 1.35;
+    // Trapezoidal downstream shadow prism matching shadowWidth = 1.8 + 0.32 * (x - 2.8)
+    const vertices = new Float32Array([
+      // Bottom quad
+      centerX, yBottom, -radius, 9, yBottom, -backHalfWidth, 9, yBottom, backHalfWidth,
+      centerX, yBottom, -radius, 9, yBottom, backHalfWidth, centerX, yBottom, radius,
+      // Top quad
+      centerX, yTop, -radius, 9, yTop, backHalfWidth, 9, yTop, -backHalfWidth,
+      centerX, yTop, -radius, centerX, yTop, radius, 9, yTop, backHalfWidth,
+      // Left side (-z)
+      centerX, yBottom, -radius, centerX, yTop, -radius, 9, yTop, -backHalfWidth,
+      centerX, yBottom, -radius, 9, yTop, -backHalfWidth, 9, yBottom, -backHalfWidth,
+      // Right side (+z)
+      centerX, yBottom, radius, 9, yBottom, backHalfWidth, 9, yTop, backHalfWidth,
+      centerX, yBottom, radius, 9, yTop, backHalfWidth, centerX, yTop, radius
+    ]);
+    geom.setAttribute('position', new BufferAttribute(vertices, 3));
+    geom.computeVertexNormals();
+    return geom;
+  }, [backHalfWidth]);
+  useEffect(() => () => shadowGeometry.dispose(), [shadowGeometry]);
+  return (
+    <group aria-label="Boulder 3D occlusion">
+      <mesh position={[centerX, 0, 0]} scale={[1, 0.92, 1.04]}>
+        <icosahedronGeometry args={[radius, 1]} />
+        <meshStandardMaterial color="#465962" roughness={0.82} metalness={0.12} flatShading />
+      </mesh>
+      <mesh position={[centerX, 0, 0]} scale={[1.01, 0.93, 1.05]}>
+        <icosahedronGeometry args={[radius, 1]} />
+        <meshBasicMaterial color="#7dcacf" wireframe transparent opacity={0.18} />
+      </mesh>
+      <mesh geometry={shadowGeometry}>
+        <meshBasicMaterial color="#0b1822" transparent opacity={0.28} side={DoubleSide} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
+
 function NativeResolutionDetector({ apertureField, waves, waveCount, interferenceModes, experimentMode, running, timeRef, detectionTime, glowTime, detectorBrightness, detectorPalette, detectorMechanicsMode, detectorModelComparison, clearToken, maskEnabled, pixelDensity, onResolutionChange, onComparisonScores }) {
   const simulationSpeed = useContext(SimulationSpeedContext);
   const wignerMechanics = useContext(WignerMechanicsContext);
@@ -2198,12 +2336,16 @@ function WaveScene({ waves, waveCount, interferenceModes, running, particleCount
       <color attach="background" args={['#080d17']} />
       {/* <fog attach="fog" args={['#080d17', 17, 34]} /> */}
       <ambientLight intensity={0.7} color="#b5d8d1" />
+      <directionalLight position={[10, 14, 10]} intensity={1.1} color="#dcebe4" />
       <gridHelper args={[FIELD_SIZE, 18, '#294555', '#142631']} position={[0, -1.35, 0]} />
       {!activeSolitonConfig?.enabled && <SignalSourceArrows waves={waves} waveCount={waveCount} visible={sourceVectorsVisible} palette={classicalWavePalette} />}
       <SolitonChamberRig solitonConfig={activeSolitonConfig} solverStateRef={activeSolitonSolverRef} />
       {['single-slit', 'double-slit', 'grating'].includes(experimentMode) && <SlitScreen experimentMode={experimentMode} apertureSettings={apertureSettings} />}
       {experimentMode === 'pinhole' && <PinholeScreen />}
       {experimentMode === 'two-source' && <TwoSourceMarkers />}
+      {occlusionPreset === 'sierpinski-carpet' && <SierpinskiCarpet3D />}
+      {occlusionPreset === 'unilluminable-room' && <UnilluminableRoom3D />}
+      {occlusionPreset === 'boulder' && <Boulder3D />}
       <WaveField waves={waves} waveCount={waveCount} interferenceModes={interferenceModes} running={running} timeRef={timeRef} experimentMode={experimentMode} apertureField={apertureField} apertureSettings={apertureSettings} particleCount={particleCount} doubleSided={doubleSided} particleSize={particleSize} particleOpacity={particleOpacity} particleShape={particleShape} particleDerivativeOrder={particleDerivativeOrder} particleAppearance={particleAppearance} occlusionPreset={occlusionPreset} waveMechanics={waveMechanics} solitonConfig={activeSolitonConfig} solitonSolverRef={activeSolitonSolverRef} onSolitonTelemetry={activeOnSolitonTelemetry} showWaveRepresentation={showWaveRepresentation} showTensorGaussianSplatters={showTensorGaussianSplatters} classicalWavePalette={classicalWavePalette} superpositionPalette={superpositionPalette} oamSplatterPalette={oamSplatterPalette} />
       {showDetector && (experimentMode === 'field' || APERTURE_EXPERIMENT_MODES.includes(experimentMode)) && <ExperimentDetector key={`${experimentMode}:${detectorImplementation}`} implementation={detectorImplementation} experimentMode={experimentMode} waves={detectorWaves} waveCount={detectorWaves.length} interferenceModes={detectorInterferenceModes} apertureField={detectorApertureField} running={running} timeRef={timeRef} detectionTime={detectionTime} glowTime={glowTime} detectorBrightness={detectorBrightness} detectorPalette={detectorPalette} detectorMechanicsMode={detectorMechanicsMode} clearToken={detectorClear.token} maskEnabled={detectorMaskEnabled} pixelDensity={detectorPixelDensity} onResolutionChange={onDetectorResolutionChange} />}
       {showDetector && wignerMechanics.showOnDetector && <WignerMechanicsReadout label="DETECTOR WIGNER MOMENTS" position={[DOUBLE_SLIT_DETECTOR_X - 0.03, DETECTOR_TRANSVERSE_SPAN / 2 - 0.7, -DETECTOR_TRANSVERSE_SPAN / 2 + 0.8]} waves={detectorWaves} waveCount={detectorWaves.length} timeRef={timeRef} apertureField={detectorApertureField} quantities={wignerMechanics.quantities} />}
@@ -2558,10 +2700,22 @@ function SolitonWaveControlsSection({ solitonConfig, solitonTelemetry, onSoliton
           Standard KdV evolves in a single directional frame (two co-propagating solitons). Switch equation to Bidirectional Boussinesq or 2D CFD for head-on bilateral collisions.
         </p>
       )}
-      <div className="wave-actions">
-        <button type="button" onClick={() => { updateConfig({ enabled: true }); onEmitPulse(config.emissionSide); }}>Emit soliton pulse(s)</button>
-        <button type="button" onClick={() => { updateConfig({ enabled: true }); onEmitPulse('left'); }}>Emit left</button>
-        <button type="button" onClick={() => { updateConfig({ enabled: true }); onEmitPulse('right'); }}>Emit right</button>
+      <div className="wave-actions wave-soliton-actions">
+        <button type="button" onClick={() => {
+          const nextConfig = config.enabled ? config : normalizeSolitonConfig({ ...config, enabled: true });
+          if (!config.enabled) onSolitonConfigChange(nextConfig);
+          onEmitPulse(config.emissionSide, nextConfig);
+        }}>Emit soliton pulse(s)</button>
+        <button type="button" onClick={() => {
+          const nextConfig = config.enabled ? config : normalizeSolitonConfig({ ...config, enabled: true, emissionSide: 'left' });
+          if (!config.enabled) onSolitonConfigChange(nextConfig);
+          onEmitPulse('left', nextConfig);
+        }}>Emit left</button>
+        <button type="button" onClick={() => {
+          const nextConfig = config.enabled ? config : normalizeSolitonConfig({ ...config, enabled: true, emissionSide: 'right' });
+          if (!config.enabled) onSolitonConfigChange(nextConfig);
+          onEmitPulse('right', nextConfig);
+        }}>Emit right</button>
         <button type="button" onClick={onResetSoliton}>Reset soliton solver</button>
       </div>
       {config.enabled && <>
@@ -3248,11 +3402,12 @@ export default function WaveInterferenceSim({ onBack }) {
         : (['soliton-pool', 'plasma-soliton'].includes(current.experimentMode) ? 'field' : current.experimentMode)
     }));
   };
-  const emitSolitonPulse = (side) => {
+  const emitSolitonPulse = (side, overrideConfig = null) => {
+    const activeConfig = normalizeSolitonConfig(overrideConfig ?? solitonConfig);
     if (!solitonSolverRef.current) {
-      solitonSolverRef.current = createSolitonSolverState(solitonConfig);
+      solitonSolverRef.current = createSolitonSolverState(activeConfig);
     }
-    triggerSolitonLauncherImpulse(solitonSolverRef.current, solitonConfig, side);
+    triggerSolitonLauncherImpulse(solitonSolverRef.current, activeConfig, side ?? activeConfig.emissionSide);
     setSolitonTelemetry({ ...solitonSolverRef.current.telemetry });
   };
   const resetSolitonSolver = () => {
