@@ -32,3 +32,11 @@ test('FTLE grid returns finite deformation diagnostics', () => {
     assert.ok(Number.isFinite(sample.determinantF));
   });
 });
+
+test('source and sink flows expand and contract while invalid FTLE duration is rejected', () => {
+  const point = [2, -3];
+  assert.deepEqual(velocityAt('source', point, 0, { rate: 0.5 }), [1, -1.5]);
+  assert.deepEqual(velocityAt('sink', point, 0, { rate: 0.5 }), [-1, 1.5]);
+  assert.throws(() => evaluateFtle((position) => velocityAt('source', position), point, 0, 0), /duration must be non-zero/);
+  assert.ok(Number.isFinite(evaluateFtle((position) => velocityAt('source', position), point, 0, 1).ftle));
+});

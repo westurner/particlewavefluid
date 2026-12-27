@@ -65,3 +65,31 @@ test('adapter factory delegates the stable contract to a future ANISE WASM bridg
   assert.equal(calls.length, 4);
   assert.throws(() => createAniseEphemerisAdapter({ backend: 'anise-wasm' }), /must implement stateOf/);
 });
+
+test('local adapter resolves frame object aliases, identity rotations, and orientation queries', () => {
+  const epoch = '2026-10-06T12:00:00Z';
+  assert.equal(resolveAniseFrame({ naifId: 399 }).body, 'Earth');
+  assert.equal(resolveAniseFrame({ id: '10' }).body, 'Sun');
+  assert.equal(resolveAniseFrame({ name: 'Moon' }).body, 'Moon');
+  assert.throws(() => DEFAULT_ANISE_EPHEMERIS_ADAPTER.stateOf('Earth', 'Sun', 'not-an-epoch'), /Invalid ephemeris epoch/);
+
+  const identity = DEFAULT_ANISE_EPHEMERIS_ADAPTER.rotate('Earth', 'Earth', epoch);
+  identity.matrix.flat().forEach((value, index) => {
+    assert.ok(Math.abs(value - (index % 4 === 0 ? 1 : 0)) < 1e-12);
+  });
+  const fromJ2000 = DEFAULT_ANISE_EPHEMERIS_ADAPTER.rotate('J2000_EQJ', 'Earth', epoch);
+  assert.ok(fromJ2000.matrix.flat().every(Number.isFinite));
+  assert.equal(DEFAULT_ANISE_EPHEMERIS_ADAPTER.orientationOf('ICRF', epoch).primeMeridianDeg, 0);
+  assert.equal(DEFAULT_ANISE_EPHEMERIS_ADAPTER.orientationOf('Earth', epoch).frame, 'Earth');
+  assert.deepEqual(DEFAULT_ANISE_EPHEMERIS_ADAPTER.angularVelocityRadPerSecond('J2000_EQJ', 'Earth', epoch), [0, 0, 0]);
+  assert.deepEqual(DEFAULT_ANISE_EPHEMERIS_ADAPTER.angularVelocityRadPerSecond('Earth', 'Earth', epoch), [0, 0, 0]);
+  assert.throws(() => createAniseEphemerisAdapter({ backend: 'missing' }), /Unsupported ephemeris adapter backend/);
+});
+
+test('WASM adapter reports each missing bridge operation', () => {
+  const methods = ['stateOf', 'rotate', 'orientationOf', 'angularVelocityRadPerSecond'];
+  for (const missing of methods) {
+    const bridge = Object.fromEntries(methods.filter((method) => method !== missing).map((method) => [method, () => {}]));
+    assert.throws(() => new AniseWasmAdapter(bridge), new RegExp(`must implement ${missing}`));
+  }
+});

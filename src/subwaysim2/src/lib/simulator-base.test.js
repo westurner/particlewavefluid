@@ -35,6 +35,18 @@ test('camera focus pose preserves viewing direction and uses eased endpoints', (
   assert.equal(easeCameraFocus(0.5), 0.875);
 });
 
+test('camera focus falls back for coincident poses and clamps progress and distance', () => {
+  const pose = getCameraFocusPose([1, 1, 1], [1, 1, 1], [2, 3, 4], Number.NaN);
+  assert.ok(Math.abs(Math.hypot(
+    pose.position[0] - pose.target[0],
+    pose.position[1] - pose.target[1],
+    pose.position[2] - pose.target[2]
+  ) - 1) < 1e-12);
+  assert.deepEqual(getCameraFocusPose([0, 0, 2], [0, 0, 0], [0, 0, 0], 0).position, [0, 0, 1]);
+  assert.equal(easeCameraFocus(-1), 0);
+  assert.equal(easeCameraFocus(2), 1);
+});
+
 test('preset storage preserves defaults and round-trips simulator snapshots', () => {
   const storage = createStorage();
   const defaults = { Default: { value: 1 } };
@@ -43,6 +55,17 @@ test('preset storage preserves defaults and round-trips simulator snapshots', ()
   assert.deepEqual(readPresetLibrary(storage, 'presets', defaults), { ...defaults, Saved: { value: 2 } });
   assert.equal(deletePresetLibrary(storage, 'presets'), true);
   assert.deepEqual(readPresetLibrary(storage, 'presets', defaults), defaults);
+});
+
+test('preset storage safely falls back on malformed data and storage exceptions', () => {
+  const defaults = { Default: { value: 1 } };
+  assert.deepEqual(readPresetLibrary({ getItem: () => '[]' }, 'presets', defaults), defaults);
+  assert.deepEqual(readPresetLibrary({ getItem: () => '{invalid' }, 'presets', defaults), defaults);
+  assert.deepEqual(readPresetLibrary({ getItem: () => { throw new Error('unavailable'); } }, 'presets', defaults), defaults);
+  assert.equal(writePresetLibrary({ setItem: () => { throw new Error('full'); } }, 'presets', {}), false);
+  assert.equal(deletePresetLibrary({ removeItem: () => { throw new Error('unavailable'); } }, 'presets'), false);
+  assert.equal(writePresetLibrary(undefined, 'presets', {}), true);
+  assert.equal(deletePresetLibrary(undefined, 'presets'), true);
 });
 
 test('preset JSON accepts objects and rejects invalid simulator shapes', () => {
@@ -57,6 +80,7 @@ test('parameter edit log serialization always produces parseable YAML', () => {
   assert.deepEqual(parseParameterEditLogYaml(emptyYaml), []);
   const log = [{ sequence: 1, type: 'parameter-edit', path: 'waves[0].amplitude', value: 0.8 }];
   assert.deepEqual(parseParameterEditLogYaml(serializeParameterEditLog(log)), log);
+  assert.throws(() => parseParameterEditLogYaml('key: value'), /YAML sequence/);
 });
 
 test('journal helpers append entries and resolve the latest snapshot at a time', () => {
@@ -109,4 +133,15 @@ test('parameter replay accepts older value-only logs and derives offsets from ti
   ]);
   assert.deepEqual(journal.map(({ time }) => time), [0, 0, 15]);
   assert.equal(journal.at(-1).snapshot.value, 3);
+});
+
+test('parameter replay ignores malformed records and replays valid changes without timestamps', () => {
+  const journal = buildParameterReplayJournal({ value: 0 }, [
+    null,
+    { type: 'other', path: 'value', value: 1 },
+    { type: 'parameter-edit', path: 3, value: 2 },
+    { type: 'parameter-edit', path: 'value', value: 4, at: 'invalid-date' }
+  ]);
+  assert.deepEqual(journal.map(({ time }) => time), [0, 0]);
+  assert.equal(journal.at(-1).snapshot.value, 4);
 });

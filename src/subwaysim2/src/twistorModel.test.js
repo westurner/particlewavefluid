@@ -45,3 +45,13 @@ test('the stereographic coordinate remains finite at both spinor poles', () => {
     assert.ok(Number.isFinite(state.stereographicChart.coordinate.imaginary));
   }
 });
+
+test('twistor parameters fall back when non-finite and zero spinors use the zero chart', () => {
+  const fallback = buildTwistorState(Object.fromEntries(
+    Object.keys(DEFAULT_TWISTOR_PARAMETERS).map((key) => [key, Number.NaN])
+  ));
+  assert.deepEqual(fallback.parameters, DEFAULT_TWISTOR_PARAMETERS);
+
+  const zero = buildTwistorState({ scale: 0 });
+  assert.deepEqual(zero.stereographicChart.coordinate, { real: 0, imaginary: 0 });
+});

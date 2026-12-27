@@ -22,6 +22,20 @@ test('attractor path settings are bounded and colors are validated', () => {
   assert.equal(settings.attractorPathOpacity, 0);
 });
 
+test('attractor path settings preserve defaults and normalize valid colors', () => {
+  assert.deepEqual(sanitizeAttractorPathSettings(), DEFAULT_ATTRACTOR_PATH_SETTINGS);
+  assert.deepEqual(sanitizeAttractorPathSettings({
+    attractorPathsVisible: null,
+    attractorPathLength: Number.NaN,
+    attractorPathColor: '#A1B2C3',
+    attractorPathOpacity: Number.NaN
+  }), {
+    ...DEFAULT_ATTRACTOR_PATH_SETTINGS,
+    attractorPathsVisible: false,
+    attractorPathColor: '#a1b2c3'
+  });
+});
+
 test('attractor paths remain separate and chronological through history wraparound', () => {
   const attractors = [{ position: [0, 1, 2] }, { position: [10, 11, 12] }];
   const history = createAttractorPathHistory(attractors.length);
@@ -48,4 +62,10 @@ test('attractor paths remain separate and chronological through history wraparou
     ATTRACTOR_PATH_HISTORY_CAPACITY + 10, 11, 12,
     ATTRACTOR_PATH_HISTORY_CAPACITY + 11, 11, 12
   ]);
+});
+
+test('attractor paths with fewer than two visible samples have no segments', () => {
+  const history = createAttractorPathHistory(1);
+  const target = new Float32Array(6);
+  assert.equal(writeAttractorPathSegments(target, history, 0, 1, 1, 1), 0);
 });

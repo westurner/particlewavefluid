@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   INTEGRATOR_OPTIONS,
+  batemanAttenuation,
   YOSHIDA4_C,
   YOSHIDA4_D,
   YOSHIDA4_W0,
@@ -100,4 +101,45 @@ test('integrateNBodyCsYoshida4 preserves fixed bodies and uses 3 evals/step', ()
   assert.equal(res.forceEvals, 120);
   assert.deepEqual(bodies[0].position, [0, 0, 0]);
   assert.ok(Math.abs(bodies[1].position[0] - 1) < 1e-5, `orbit x err ${Math.abs(bodies[1].position[0] - 1)}`);
+});
+
+test('Bateman attenuation leaves invalid or zero damping steps unchanged', () => {
+  assert.equal(batemanAttenuation(Number.NaN, 1), 1);
+  assert.equal(batemanAttenuation(0, 1), 1);
+  assert.equal(batemanAttenuation(1, 0), 1);
+  assert.equal(batemanAttenuation(0.5, 2), Math.exp(-1));
+});
+
+test('Yoshida4 applies gyro rotation only to three-component states', () => {
+  let gyroCalls = 0;
+  const vectorState = stepCsYoshida4(
+    { q: [0, 0, 0], v: [1, 0, 0] },
+    0.1,
+    () => [0, 0, 0],
+    { computeGyroOmega: () => { gyroCalls += 1; return [0, 0, 1]; } }
+  );
+  assert.equal(gyroCalls, 3);
+  assert.notEqual(vectorState.v[1], 0);
+
+  const scalarState = stepCsYoshida4(
+    { q: [0], v: [1] },
+    0.1,
+    () => [0],
+    { computeGyroOmega: () => { throw new Error('gyro callback should not run'); } }
+  );
+  assert.ok(Number.isFinite(scalarState.q[0]));
+});
+
+test('N-body Yoshida4 treats empty, zero-duration, and non-finite steps as no-ops', () => {
+  const computeAccelerations = () => { throw new Error('no-op must not evaluate forces'); };
+  assert.deepEqual(integrateNBodyCsYoshida4([], 1, computeAccelerations), {
+    substeps: 0, forceEvals: 0, accelerations: []
+  });
+  const bodies = [{ position: [1, 2, 3], velocity: [0, 0, 0] }];
+  assert.deepEqual(integrateNBodyCsYoshida4(bodies, 0, computeAccelerations), {
+    substeps: 0, forceEvals: 0, accelerations: []
+  });
+  assert.deepEqual(integrateNBodyCsYoshida4(bodies, Number.NaN, computeAccelerations), {
+    substeps: 0, forceEvals: 0, accelerations: []
+  });
 });

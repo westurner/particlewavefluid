@@ -66,7 +66,6 @@ export function easeCameraFocus(progress) {
 }
 
 export function createCameraViews({ target = [0, 0, 0], distance = 24, frontDistance = distance, frontDirection = 1, ortho1Offset, ortho2Offset } = {}) {
-  const scale = distance / 24;
   const positions = {
     front: [0, 0, frontDistance * frontDirection],
     back: [0, 0, -frontDistance * frontDirection],
@@ -80,12 +79,11 @@ export function createCameraViews({ target = [0, 0, 0], distance = 24, frontDist
   const upVectors = { top: [0, 0, -1], bottom: [0, 0, 1] };
   return [
     ...Object.entries(positions).map(([id, offset]) => {
-      const customOffset = id === 'ortho1' ? ortho1Offset : id === 'ortho2' ? ortho2Offset : null;
       return {
         id,
         label: id === 'ortho1' ? 'Ortho 1' : id === 'ortho2' ? 'Ortho 2' : `${id[0].toUpperCase()}${id.slice(1)}`,
         up: upVectors[id] ?? [0, 1, 0],
-        position: offset.map((value, axis) => target[axis] + value * (customOffset || id === 'front' || id === 'back' ? 1 : scale))
+        position: offset.map((value, axis) => target[axis] + value)
       };
     }),
     { id: 'orbital', label: 'Orbital tracking', position: null }

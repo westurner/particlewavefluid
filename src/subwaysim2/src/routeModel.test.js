@@ -171,6 +171,7 @@ test('individual shaft controls select the nearest ventilation shaft', () => {
   assert.equal(shaftControlAtX(SHAFT_POSITIONS[0], controls), controls[0]);
   assert.equal(shaftControlAtX(SHAFT_POSITIONS[1], controls), controls[1]);
   assert.equal(shaftControlAtX(SHAFT_POSITIONS[2], controls), controls[2]);
+  assert.equal(shaftControlAtX(SHAFT_POSITIONS[1], []), 1);
   const isolatedSettings = { ...settings, shaftControls: [0, 1, 1] };
   assert.equal(airflowControlResponse('shaftStack', [SHAFT_POSITIONS[0], 5, SHAFT_ROUTE.z], isolatedSettings).y, 0);
   assert.ok(airflowControlResponse('shaftStack', [SHAFT_POSITIONS[1], 5, SHAFT_ROUTE.z], isolatedSettings).y > 0);
@@ -270,6 +271,17 @@ test('roof panel segments leave apertures around every shaft', () => {
   });
 });
 
+test('roof panel segmentation handles out-of-range and overlapping shaft apertures', () => {
+  const intact = [{ startX: -2, endX: 2, startZ: -1, endZ: 1 }];
+  assert.deepEqual(roofPanelSegments(-2, 2, -1, 1, [0], -1, 2), intact);
+  assert.deepEqual(roofPanelSegments(-2, 2, -1, 1, [0], 1, 2), intact);
+  const overlapping = roofPanelSegments(-2, 2, -1, 1, [0, 0.5], 0, 2);
+  assert.ok(overlapping.every(({ endX, startX, endZ, startZ }) => endX > startX && endZ > startZ));
+  assert.ok(!overlapping.some(({ startX, endX, startZ, endZ }) => (
+    startX < 0 && endX > 0.5 && startZ < 0 && endZ > 0
+  )));
+});
+
 test('clerestory horizontal and vertical gaps independently increase ridge exchange', () => {
   const base = { roofOffset: 0, roofGapHorizontal: 0.8, roofGapVertical: 0.4, clerestoryOpen: 1 };
   const tallerGap = { ...base, roofGapVertical: 0.9 };
@@ -344,6 +356,13 @@ test('passenger heat follows the visible commuter positions', () => {
   assert.ok(nearPassenger.y > 0);
   assert.ok(nearPassenger.thermal > farFromPassengers.thermal);
   assert.equal(passengerHeatResponse([0, 0, 0], 0).y, 0);
+  const airflowResponse = airflowControlResponse('passengerHeat', [
+    PASSENGER_POSITIONS[0].x,
+    PASSENGER_POSITIONS[0].y,
+    PASSENGER_POSITIONS[0].z
+  ], { ...settings, passengerHeat: 1 });
+  assert.equal(airflowResponse.y, nearPassenger.y);
+  assert.equal(airflowResponse.cooling, -nearPassenger.thermal);
 });
 
 test('road temperature drives signed convection above the road', () => {
@@ -562,6 +581,16 @@ test('thermal resilience report balances passive credits and active load', () =>
   assert.equal(report.passive.find((item) => item.key === 'floodFlow').points, 22);
   assert.equal(report.active.find((item) => item.key === 'shaftFans').points, 4.5);
   assert.equal(report.active.find((item) => item.key === 'floorAirMovers').points, 8);
+});
+
+test('disabled flood and shaft fans contribute no active or passive report credit', () => {
+  const report = thermalResilienceReport({
+    ...settings,
+    floodTunnels: false,
+    shaftFans: false
+  });
+  assert.equal(report.passive.find((item) => item.key === 'floodFlow').points, 0);
+  assert.equal(report.active.find((item) => item.key === 'shaftFans').points, 0);
 });
 
 test('ceiling flow and passive grooves have distinct directional responses', () => {

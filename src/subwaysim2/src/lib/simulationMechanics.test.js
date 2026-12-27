@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateDdfMobility, calculateMaxwellStressTensor, calculateMaxwellTensorGaussian, calculateTensorGaussianWeight, calculateZoomCoupledFieldExtent, evaluateGeneralRelativityPair, evaluateGpeResponse, evaluateLenseThirringAcceleration, evaluateMechanicsResponse, evaluateRadialGeneralRelativity, evaluateRotationalGravityPair, evaluateSpinAxisTensorResponse, evaluateSpinPhaseResponse, evaluateSqgGpeResponse, GRAVITY_MODEL_LIBRARY, SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL } from './simulationMechanics.js';
+import { calculateDdfMobility, calculateMaxwellStressTensor, calculateMaxwellTensorGaussian, calculateTensorGaussianWeight, calculateZoomCoupledFieldExtent, evaluateGeneralRelativityPair, evaluateGpeResponse, evaluateLenseThirringAcceleration, evaluateMechanicsResponse, evaluateRadialGeneralRelativity, evaluateRotationalGravityPair, evaluateSpinAxisTensorResponse, evaluateSpinPhaseResponse, evaluateSqgGpeResponse, normalizeTensorGaussian, GRAVITY_MODEL_LIBRARY, SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL } from './simulationMechanics.js';
 
 test('Maxwell tensor uses electric and magnetic energy and produces a normalized Gaussian weight', () => {
   const stress = calculateMaxwellStressTensor({ x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
@@ -165,4 +165,50 @@ test('1.5PN Lense-Thirring frame dragging is work-free, vanishes at a*=0, and de
   const work = v[0] * a1[0] + v[1] * a1[1] + v[2] * a1[2];
   assert.ok(Math.abs(work) < 1e-12, `Lense-Thirring must be work-free, got v·a=${work}`);
   assert.ok(Math.abs(mag1 / mag2 - 8.0) < 1e-12, `Expected exact r^-3 decay (8x), got ${mag1 / mag2}`);
+});
+
+test('shared mechanics helpers preserve finite fallbacks and zero-field limits', () => {
+  assert.equal(calculateDdfMobility({
+    radiusM: Number.NaN, speedMS: Number.POSITIVE_INFINITY, coreRadiusM: Number.NaN,
+    speedLimitMS: 0, dilatancy: -1, baseViscosity: -1
+  }), 1);
+  assert.equal(calculateTensorGaussianWeight(Number.NaN, Number.NaN), 1);
+  assert.equal(normalizeTensorGaussian(Number.NaN, -1), 0);
+  assert.equal(evaluateGpeResponse(Number.NaN, Number.POSITIVE_INFINITY, {
+    nonlinearCoupling: Number.NaN, dispersion: Number.POSITIVE_INFINITY
+  }), 0);
+  assert.ok(evaluateLenseThirringAcceleration({
+    position: [0, 0, 0], velocity: [0, 1, 0], spinAxis: [0, 0, 0], kerrSpin: 0.9,
+    speedOfLight: Number.NaN
+  }).every((component) => component === 0));
+  assert.equal(evaluateSpinAxisTensorResponse({ spinAxis: [0, 0, 0], radialDirection: [0, 0, 0] }), -0.5);
+  assert.equal(evaluateSpinPhaseResponse({
+    spinAxis: [0, 0, 0], phaseGradient: [0, 0, 0], phaseVorticity: [0, 0, 0], coupling: 4
+  }).response, 0);
+  assert.equal(evaluateMechanicsResponse({ regime: 'sqg-tensor-gaussian', gaussianWeight: 2 }).gaussianWeight, 1);
+  assert.equal(evaluateSqgGpeResponse({
+    amplitude: 10, tensorGaussianWeight: 1, responseScale: Number.NaN, maximumResponse: -1
+  }).correction, 0);
+});
+
+test('gravity pair helpers handle coincident bodies, disabled corrections, and stationary velocity', () => {
+  const coincident = evaluateRotationalGravityPair({
+    positionFirst: [1, 2, 3], positionSecond: [1, 2, 3]
+  });
+  assert.deepEqual(coincident, {
+    spinOrbit: [0, 0, 0], spinSpin: [0, 0, 0], j2: [0, 0, 0], total: [0, 0, 0]
+  });
+  const disabled = evaluateRotationalGravityPair({
+    positionFirst: [1, 0, 0], positionSecond: [0, 0, 0],
+    spinFirst: [0, 0, 1], spinSecond: [0, 1, 0],
+    massFirst: 0, massSecond: 0
+  }, { includeSpinOrbit: false, includeSpinSpin: false, includeJ2: false });
+  assert.deepEqual(disabled, {
+    spinOrbit: [0, 0, 0], spinSpin: [0, 0, 0], j2: [0, 0, 0], total: [0, 0, 0]
+  });
+  const stationary = evaluateGeneralRelativityPair({
+    positionFirst: [1, 0, 0], positionSecond: [0, 0, 0]
+  }, { mode: 'gr-normed-tensor-gaussian' });
+  assert.ok(stationary.generalRelativity.every(Number.isFinite));
+  assert.ok(stationary.tensorGaussian > 0 && stationary.tensorGaussian < 1);
 });

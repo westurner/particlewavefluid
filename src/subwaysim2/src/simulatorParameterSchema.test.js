@@ -235,3 +235,47 @@ test('metadata builder supports nullable controls and optional array-item proper
   assert.deepEqual(schema.properties.gates.items.required, ['type', 'target']);
   assert.equal(schema.properties.gates.items.additionalProperties, false);
 });
+
+test('metadata builder handles empty collections, nullable ranges, and schema annotations', () => {
+  const metadata = createParameterMetaFromDefaults({
+    samples: [],
+    nullableCount: null,
+    nested: { enabled: true }
+  }, {
+    nullable: ['nullableCount'],
+    integers: ['nullableCount'],
+    ranges: { nullableCount: [0, 8, 1] }
+  });
+  const defaults = createParameterDefaults(metadata);
+  assert.deepEqual(defaults, { samples: [], nullableCount: null, nested: { enabled: true } });
+  assert.equal(metadata.samples.items.type, 'string');
+  assert.equal(metadata.samples.maxItems, undefined);
+  assert.equal(metadata.nullableCount.type, 'integer');
+  assert.equal(metadata.nullableCount.minimum, 0);
+
+  const schema = generateJsonSchema({
+    settings: { type: 'object', properties: { enabled: { type: 'boolean', default: true } } },
+    optionalValues: { type: 'array', default: [], items: { type: 'string', default: '' }, nullable: true }
+  }, {
+    id: 'https://example.test/schema',
+    title: 'Example schema',
+    description: 'Schema annotations are preserved.'
+  });
+  assert.equal(schema.$id, 'https://example.test/schema');
+  assert.equal(schema.title, 'Example schema');
+  assert.equal(schema.description, 'Schema annotations are preserved.');
+  assert.deepEqual(schema.properties.settings.required, ['enabled']);
+  assert.equal(schema.properties.settings.additionalProperties, false);
+  assert.deepEqual(schema.properties.optionalValues.type, ['array', 'null']);
+});
+
+test('default cloning copies object and nested-array values inside array defaults', () => {
+  const original = [{ value: 1 }, ['nested']];
+  const defaults = createParameterDefaults({
+    entries: { type: 'array', default: original }
+  });
+  assert.deepEqual(defaults, { entries: [{ value: 1 }, ['nested']] });
+  assert.notEqual(defaults.entries, original);
+  assert.notEqual(defaults.entries[0], original[0]);
+  assert.notEqual(defaults.entries[1], original[1]);
+});

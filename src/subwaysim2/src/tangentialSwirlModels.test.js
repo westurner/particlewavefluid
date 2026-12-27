@@ -65,3 +65,9 @@ test('three-mode geometric swirl selector and Drori/QT-4/QT-7 checks pass', () =
   assert.equal(isSwirlModeAdmissibleForTurnerBranch('model18b', 'plucker-vortex'), true);
   assert.equal(isSwirlModeAdmissibleForTurnerBranch('model18b', 'dual-schubert-torque'), true);
 });
+
+test('swirl selectors safely reject unknown modes and branches', () => {
+  assert.equal(geometricSwirlModeIndex('unknown'), 0);
+  assert.equal(isSwirlModeAdmissibleForTurnerBranch('model18b', 'off'), true);
+  assert.equal(isSwirlModeAdmissibleForTurnerBranch('unknown', 'berry-gyro'), false);
+});

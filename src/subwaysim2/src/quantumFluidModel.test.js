@@ -78,3 +78,24 @@ test('Euler-Korteweg reference remains finite around a vortex vacuum core', () =
     field.forEach((value) => assert.ok(Number.isFinite(value)));
   }
 });
+
+test('quantum fluid rejects invalid grid sizes and falls back for non-finite vortex settings', () => {
+  assert.throws(() => createQuantumState({ size: 3 }), /power of two/);
+  const state = createQuantumState({
+    size: 8,
+    preset: 'vortex',
+    vortexCharge: Number.NaN,
+    vortexCoreRadius: Number.NaN,
+    vortexCenterX: Number.NaN,
+    vortexCenterY: Number.NaN
+  });
+  assert.ok([...state.real, ...state.imaginary].every(Number.isFinite));
+});
+
+test('counter-propagating packet initialization produces a finite collision field', () => {
+  const collision = createQuantumState({ size: 16, preset: 'collision' });
+  const packet = createQuantumState({ size: 16, preset: 'packet' });
+  assert.ok([...collision.real, ...collision.imaginary].every(Number.isFinite));
+  assert.notDeepEqual(collision.real, packet.real);
+  assert.notDeepEqual(collision.imaginary, packet.imaginary);
+});

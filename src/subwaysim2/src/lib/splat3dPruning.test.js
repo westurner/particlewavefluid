@@ -47,3 +47,15 @@ test('Mahalanobis pruning achieves >2x voxel reduction on a 3D cubic domain', ()
   assert.ok(pruned.activeIndices.length > 0);
   assert.ok(pruned.pruningFactor > 2.5, `expected >2.5x pruning, got ${pruned.pruningFactor.toFixed(2)}x`);
 });
+
+test('splat diffusion falls back safely for invalid physical inputs', () => {
+  assert.equal(splat3dViscousVariance(Number.NaN, Number.NaN, Number.NaN), 1);
+});
+
+test('Mahalanobis pruning reports zero active voxels without division by zero', () => {
+  assert.deepEqual(pruneVoxelsMahalanobis([], [], [], [0, 0, 0], 1), {
+    activeIndices: [],
+    totalCount: 0,
+    pruningFactor: 0
+  });
+});

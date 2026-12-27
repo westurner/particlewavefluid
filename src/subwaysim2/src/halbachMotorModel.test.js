@@ -44,3 +44,14 @@ test('Halbach parameter imports clamp to supported values', () => {
   assert.equal(settings.coilPhaseDegrees, 0);
   assert.equal(settings.coilGapM, 0.1);
 });
+
+test('Halbach parameter imports fall back for non-finite numeric inputs and unknown regimes', () => {
+  const settings = sanitizeHalbachMotorSettings({
+    magnetCount: Number.NaN,
+    coilCurrentA: Number.POSITIVE_INFINITY,
+    mechanicsRegime: 'unknown'
+  });
+  assert.equal(settings.magnetCount, DEFAULT_HALBACH_MOTOR_SETTINGS.magnetCount);
+  assert.equal(settings.coilCurrentA, DEFAULT_HALBACH_MOTOR_SETTINGS.coilCurrentA);
+  assert.equal(settings.mechanicsRegime, DEFAULT_HALBACH_MOTOR_SETTINGS.mechanicsRegime);
+});

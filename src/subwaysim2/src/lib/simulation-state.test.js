@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
-import { changedParameterPaths, changedPathsBetween, createHistoryState, diffParameterValues, getAtPath, historyReducer, parseNumericValue, resetStatePaths, setAtPath, useSimulationEditor } from './simulation-state.js';
+import { changedParameterPaths, changedPathsBetween, cloneState, createHistoryState, diffParameterValues, getAtPath, historyReducer, parseNumericValue, resetStatePaths, setAtPath, statesEqual, useSimulationEditor } from './simulation-state.js';
 
 test('simulation editor exposes an empty parameter log as valid YAML', () => {
   function LogProbe() {
@@ -51,6 +51,10 @@ test('preset change summary lists only changed leaf paths and groups resized arr
     { waves: [{ amplitude: 1 }, { amplitude: 0.4 }], cameraZoom: 2, mode: 'a' },
     { waves: [{ amplitude: 0.5 }], cameraZoom: 1, mode: 'a' }
   ), ['waves', 'cameraZoom']);
+  assert.deepEqual(changedParameterPaths(
+    { waves: [{ amplitude: 1 }] },
+    { waves: [{ amplitude: 0.5 }] }
+  ), ['waves[0].amplitude']);
 });
 
 test('undo and redo include old/new values in an enabled parameter log', () => {
@@ -106,6 +110,90 @@ test('numeric editing clamps and rounds to the declared step', () => {
   assert.equal(parseNumericValue('1.26', { min: 0, max: 2, step: 0.1 }), 1.3);
   assert.equal(parseNumericValue('-4', { min: 0, max: 2, step: 0.1 }), 0);
   assert.equal(parseNumericValue('nope', { min: 0, max: 2, step: 0.1 }), null);
+});
+
+test('state cloning and path updates handle fallback, empty paths, and deletions', () => {
+  const nativeClone = globalThis.structuredClone;
+  try {
+    globalThis.structuredClone = undefined;
+    const original = { nested: { value: 1 } };
+    const cloned = cloneState(original);
+    assert.deepEqual(cloned, original);
+    assert.notEqual(cloned.nested, original.nested);
+  } finally {
+    globalThis.structuredClone = nativeClone;
+  }
+  assert.equal(statesEqual({ value: 1 }, { value: 1 }), true);
+  assert.deepEqual(setAtPath({ value: 1 }, [], { replacement: true }), { replacement: true });
+  assert.deepEqual(setAtPath({ nested: null }, 'nested.value', 2), { nested: { value: 2 } });
+  assert.deepEqual(setAtPath({ nested: { value: 2 } }, 'nested.value', undefined), { nested: {} });
+});
+
+test('parameter diffs represent resized arrays and ignore root-only primitive replacement', () => {
+  assert.deepEqual(diffParameterValues({ values: [1, 2] }, { values: [1] }), [{
+    type: 'parameter-edit',
+    path: 'values',
+    oldValue: [1, 2],
+    newValue: [1],
+    value: [1],
+    oldExists: true,
+    newExists: true
+  }]);
+  assert.deepEqual(diffParameterValues(1, 2), []);
+  assert.deepEqual(diffParameterValues({ same: 1, changed: 1 }, { same: 1, changed: 2 }).map(({ path }) => path), ['changed']);
+});
+
+test('parameter diffs preserve explicit additions and removals', () => {
+  assert.deepEqual(diffParameterValues({}, { added: 2 }), [{
+    type: 'parameter-edit',
+    path: 'added',
+    oldValue: null,
+    newValue: 2,
+    value: 2,
+    oldExists: false,
+    newExists: true
+  }]);
+  assert.deepEqual(diffParameterValues({ removed: 2 }, {}), [{
+    type: 'parameter-edit',
+    path: 'removed',
+    oldValue: 2,
+    newValue: null,
+    value: null,
+    oldExists: true,
+    newExists: false
+  }]);
+});
+
+test('history reducer preserves no-op, empty undo/redo, and unrecognized actions', () => {
+  const state = createHistoryState({ value: 1 });
+  assert.equal(historyReducer(state, { type: 'commit', next: { value: 1 } }), state);
+  assert.equal(historyReducer(state, { type: 'load', next: { value: 1 } }), state);
+  assert.equal(historyReducer(state, { type: 'undo' }), state);
+  assert.equal(historyReducer(state, { type: 'redo' }), state);
+  assert.equal(historyReducer(state, { type: 'unknown' }), state);
+  assert.deepEqual(historyReducer(state, { type: 'record' }).log, []);
+});
+
+test('preset loads accept explicit baselines and replacements do not create undo history', () => {
+  const initial = createHistoryState({ value: 1 });
+  const loaded = historyReducer(initial, {
+    type: 'load',
+    next: { value: 10 },
+    baseline: { value: 5 },
+    recordParameterEdits: true,
+    event: { type: 'preset-load', offsetMs: 4 }
+  });
+  assert.deepEqual(loaded.present, { value: { value: 10 }, baseline: { value: 5 } });
+  assert.equal(loaded.log[0].type, 'preset-load');
+  const replaced = historyReducer(loaded, { type: 'replace', next: { value: 11 } });
+  assert.deepEqual(replaced.present, { value: { value: 11 }, baseline: { value: 5 } });
+  assert.equal(replaced.past, loaded.past);
+  assert.equal(replaced.log, loaded.log);
+});
+
+test('numeric editing accepts numeric values and rounds steps from a zero origin', () => {
+  assert.equal(parseNumericValue(1.25), 1.25);
+  assert.equal(parseNumericValue(1.25, { step: 0.5 }), 1.5);
 });
 
 

@@ -249,6 +249,16 @@ test('excitation architectures retain independent bounded parameters', () => {
   assert.deepEqual(excitationConfigurations.vortexGunRings, { driveAngleDegrees: 17, angleSpreadDegrees: 7 });
 });
 
+test('zero-launcher configurations retain a finite drive-angle reference', () => {
+  const model = calculateFrcModel({
+    excitationConfiguration: 'vortexGunRings',
+    excitationConfigurations: { vortexGunRings: { ringCount: 0, launchersPerRing: 0, driveAngleDegrees: 14 } }
+  });
+  assert.equal(model.excitation.launcherCount, 0);
+  assert.deepEqual(model.excitation.launcherAnglesDegrees, [14]);
+  assert.equal(model.excitation.coverage, 0);
+});
+
 test('plasma focus arrays calculate qV energy, beam power, pulse energy, and ion velocity', () => {
   const beam = calculatePlasmaFocusBeam({
     acceleratorVoltageKV: 30,
@@ -330,6 +340,18 @@ test('recovery configurations conserve allocated fusion energy and balance net e
     assert.equal(recovery.netElectricPowerMW, recovery.recoveredPowerMW - recovery.totalElectricLoadMW);
     assert.ok(recovery.directElectricPowerMW + recovery.thermalElectricPowerMW <= model.fusionPowerMW);
   }
+});
+
+test('unknown recovery and visualization selections fall back to baseline options', () => {
+  const recovery = calculateFrcModel({ recoveryConfiguration: 'missing-recovery' }).recovery;
+  assert.equal(recovery.configuration, 'inductiveDirect');
+
+  const visibility = getFrcVisualizationVisibility({
+    configuration: 'missing-configuration',
+    input: 'missing-input'
+  });
+  assert.equal(visibility.input.DT, true);
+  assert.equal(Object.values(visibility.input).filter(Boolean).length, 1);
 });
 
 test('recovery scenarios retain independent parameters and do not alter fusion Q', () => {

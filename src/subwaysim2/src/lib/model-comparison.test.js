@@ -52,3 +52,39 @@ test('model ranking sorts every sampled output by normalized residual from a ref
   assert.ok(ranking[1].scorePoints < ranking[2].scorePoints);
   assert.throws(() => rankModelOutputs({ classical: [1] }, 'missing'), RangeError);
 });
+
+test('model comparison handles empty samples and unsupported metric sets', () => {
+  assert.equal(rootMeanSquare([]), 0);
+  assert.equal(rootMeanSquare(null), 0);
+  assert.deepEqual(scoreWeightedNormalizedMetrics([
+    { value: Number.NaN, tolerance: 1, weight: 1 },
+    { value: 1, tolerance: Number.NaN, weight: 1 },
+    { value: 1, tolerance: 0, weight: 1 },
+    { value: 1, tolerance: 1, weight: Number.NaN },
+    { value: 1, tolerance: 1, weight: 0 }
+  ]), { scorePoints: 0, availableWeight: 0 });
+  assert.deepEqual(summarizeModelDifference([], []), {
+    sampleCount: 0,
+    meanDifference: 0,
+    meanAbsoluteDifference: 0,
+    rmsDifference: 0,
+    maximumAbsoluteDifference: 0,
+    referenceRms: 0,
+    candidateRms: 0,
+    scorePoints: 0
+  });
+});
+
+test('model ranking breaks score ties deterministically with the reference first', () => {
+  const ranking = rankModelOutputs({ zeta: [1], alpha: [1], reference: [1] }, 'reference');
+  assert.deepEqual(ranking.map(({ model }) => model), ['reference', 'alpha', 'zeta']);
+});
+
+test('zero reference vectors use the configured floor for relative residuals', () => {
+  assert.deepEqual(compareModelVectors([[0, 0]], [[0, 0]]), [{
+    absoluteDifference: 0,
+    relativeDifference: 0
+  }]);
+  assert.throws(() => compareModelVectors(null, []), RangeError);
+  assert.throws(() => compareModelVectors([], null), RangeError);
+});

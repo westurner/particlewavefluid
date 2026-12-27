@@ -22,3 +22,11 @@ test('simulation URLs respect a configured base path and reject unknown IDs', ()
   assert.deepEqual(getSimulationRoute('/sim/unknown', simulationIds), { type: 'not-found' });
   assert.deepEqual(getSimulationRoute('/sim/%E0%A4%A', simulationIds), { type: 'not-found' });
 });
+
+test('simulation routing rejects unrelated and nested routes while accepting empty paths', () => {
+  assert.deepEqual(getSimulationRoute('', simulationIds), { type: 'home' });
+  assert.deepEqual(getSimulationRoute('/about', simulationIds), { type: 'not-found' });
+  assert.deepEqual(getSimulationRoute('/sim/subwaysim2%2Fchild', simulationIds), { type: 'not-found' });
+  assert.equal(getSimulationUrl('subwaysim2', ''), '/#sim/subwaysim2');
+  assert.equal(getHomeUrl(''), '/');
+});

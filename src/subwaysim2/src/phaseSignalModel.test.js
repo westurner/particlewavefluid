@@ -33,3 +33,26 @@ test('event correlation reports matched analogical events', () => {
   assert.equal(result.matches.length, 1);
   assert.equal(result.fraction, 1);
 });
+
+test('phase and event helpers handle empty and unmatched input', () => {
+  assert.deepEqual(unwrapPhase([]), new Float64Array());
+  assert.deepEqual(correlateEvents([], [{ type: 'other', time: 1 }]), { matches: [], fraction: 0 });
+  assert.deepEqual(
+    correlateEvents([{ type: 'phase-slip', time: 1 }], []),
+    { matches: [], fraction: 0 }
+  );
+  assert.deepEqual(
+    correlateEvents([{ type: 'phase-slip', time: 1 }], [{ type: 'fracture', time: 2 }], 0.05),
+    { matches: [], fraction: 0 }
+  );
+});
+
+test('event correlation retains the nearest event when later candidates are farther away', () => {
+  const first = { type: 'phase-slip', time: 1 };
+  const farther = { type: 'fracture', time: 1.01 };
+  const nearer = { type: 'vortex-crossing', time: 1.001 };
+  assert.deepEqual(correlateEvents([first], [nearer, farther], 0.05), {
+    matches: [{ first, second: nearer, offset: nearer.time - first.time }],
+    fraction: 1
+  });
+});

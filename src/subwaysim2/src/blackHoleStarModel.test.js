@@ -107,3 +107,8 @@ test('moving a paused attractor still carries its star field without advancing t
     assert.ok(Math.abs(value - expectedPosition) < 1e-5);
   });
 });
+
+test('empty black-hole star fields remain unchanged when advanced', () => {
+  const field = { count: 0 };
+  assert.equal(advanceBlackHoleStarField(field, createAttractor(), configuration, 1 / 60), field);
+});

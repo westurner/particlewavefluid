@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateRailHarvestYield, calculateRailTieEconomics, estimateRailTieResponse, RAIL_TIE_FORMULATIONS } from './railTieModel.js';
+import { calculateRailHarvestYield, calculateRailTieEconomics, estimateRailTieResponse, getRailTieFormulation, RAIL_TIE_FORMULATIONS } from './railTieModel.js';
 
 test('formulation library exposes distinct reference and concept materials', () => {
   assert.equal(RAIL_TIE_FORMULATIONS.length, 10);
@@ -8,6 +8,7 @@ test('formulation library exposes distinct reference and concept materials', () 
   assert.ok(RAIL_TIE_FORMULATIONS.some((material) => material.value === 'd-vitrimer-cermet'));
   assert.ok(RAIL_TIE_FORMULATIONS.some((material) => material.value === 'fe16n2-magnet-tie'));
   assert.equal(RAIL_TIE_FORMULATIONS.find((material) => material.value === 'recycled-polyolefin').referenceCostPerTie, null);
+  assert.equal(getRailTieFormulation('missing'), RAIL_TIE_FORMULATIONS[5]);
 });
 
 test('beam screening response reduces deflection when modulus increases', () => {
@@ -64,6 +65,17 @@ test('battery storage and train-pass count follow entered density assumptions', 
   assert.ok(harvest.trainPassesToFillBattery > 1300);
 });
 
+test('disabled harvesters produce no stored energy or finite battery fill estimate', () => {
+  const harvest = calculateRailHarvestYield({
+    harvestingMode: 'none',
+    piezoJoulesPerAxleTie: 2,
+    tengJoulesPerAxleTie: 0.5
+  });
+  assert.equal(harvest.energyPerAxleTieJ, 0);
+  assert.equal(harvest.netKWhPerDayMile, 0);
+  assert.equal(harvest.trainPassesToFillBattery, null);
+});
+
 test('cash-flow scenarios respond to grants, eligible production credits, and VPP assumptions', () => {
   const base = calculateRailTieEconomics({ storageMWhPerMile: 16.25, gridValuePerMWhYear: 0 });
   const supported = calculateRailTieEconomics({
@@ -78,4 +90,18 @@ test('cash-flow scenarios respond to grants, eligible production credits, and VP
   assert.ok(supported.configuredPaybackYears < base.configuredPaybackYears);
   assert.equal(base.annualWoodRotationValue, 23562.5);
   assert.equal(base.status, 'illustrative cash-flow scenario; excludes tax, financing, degradation, and verified market contracts');
+});
+
+test('cash-flow payback remains unavailable when all modeled benefits are zero', () => {
+  const economics = calculateRailTieEconomics({
+    woodCostPerTie: 0,
+    woodInstallCostPerTie: 0,
+    woodDisposalCostPerTie: 0,
+    annualMaintenanceSavings: 0,
+    annualHarvestValue: 0,
+    gridValuePerMWhYear: 0
+  });
+  assert.equal(economics.annualBenefit, 0);
+  assert.equal(economics.configuredPaybackYears, null);
+  assert.equal(economics.referencePaybackYears, null);
 });
