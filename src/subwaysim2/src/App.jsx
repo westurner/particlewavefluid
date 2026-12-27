@@ -252,15 +252,16 @@ function SimulationLoader() {
   return (
     <main className="sqg-loader">
       <header className="sqg-loader-header">
-        <div className="sqg-loader-brand"><span className="sqg-loader-mark">PAS</span><span><b>PARTICLESWAVESFLUIDS</b><em>Particle system field experiments</em></span></div>
+        <div className="sqg-loader-brand"><span className="sqg-loader-mark">PAS</span><span><b>PARTICLEWAVEFLUID</b><em>Field simulation experiments</em></span></div>
         <span className="sqg-loader-meta">00 / SIM LOADER</span>
       </header>
       <section className="sqg-loader-intro">
         <span className="sqg-loader-kicker">SELECT A SIMULATION</span>
-        <h1>Particle, Wave, Gravity, Fluid, Plasma<br />simulation</h1>
+        <h1>particlewavefluid</h1>
         <h2>Simulators for all of the things.</h2>
-        <p>An R3F (React Three Fiber (ThreeJS)) and GPU shader based particle framework. Choose a field to simulate:</p>
+        <h3>Particle, Wave, Fluid, Superfluid, Plasma, Gravity, Heat, Laser, and Photonic and Electronic Circuit<br />simulation</h3>
       </section>
+        <h2><a id="simulators" href="#simulators">Simulators</a></h2>
       <section className="sqg-mode-grid" aria-label="Available simulations">
         {SIMULATION_MODES.map((mode) => (
           <button key={mode.id} type="button" className={`sqg-mode-card ${mode.accent}`} onClick={() => navigate(getSimulationUrl(mode.id, basePath))}>
@@ -272,7 +273,24 @@ function SimulationLoader() {
           </button>
         ))}
       </section>
-      <footer className="sqg-loader-footer"><span>THREE.JS / REACT / WEBGL</span><span>Choose a field to begin</span></footer>
+      <section className="sqg-about-text">
+        <h1><a href="#about" id="about">About</a></h1>
+        <h2>History</h2>
+        <p>particlewavefluid started as as quick rewrite of the Three.JS demo example particle sim.<br/>
+           Then waveinterferencesim through quantumcircuitsim in JS.<br/>
+           Then the soliton simulator in waveinterferencesim in JS was vibe-y and probably wrong due to prompt insufficiency at least;<br/>
+           so I started building the signals library in the sustainablefactory project
+           with Lean 4, Rust+O3, Python+NumPy, and Python+SymPy.<br/>
+           Then signals-simultr to build WASM (WebAssembly) to call into from <strong>particlewavefluid</strong>&nbsp;
+           and Tauri with WGPU and also WGSL (WebGL Shader Language).
+        </p>
+        <h2>Simulator Error</h2>
+        <p>All simulators are wrong. In particlewavefluid, the <span>signals</span> models are more likely to have lower error because they are grounded in Lean 4 and Rust to WASM with more of a model engineering workflow. The signals simulators are not yet selected by default, so you have to find the param to change to change the simulator model.</p>
+        <h2>Feedback</h2>
+        <p><a href="https://github.com/westurner/particlewavefluid/issues">Create a New Issue</a> on the <a href="https://github.com/westurner/particlewavefluid">westurner/particlewavefluid project on GitHub</a></p>
+
+      </section>
+      <footer className="sqg-loader-footer"><span>THREE.JS / REACT / WEBGL / WASM / <a href="https://github.com/westurner/sustainablefactory/tree/main/src/signals-simultr">SIMULTR</a></span><span>Choose a field to begin</span></footer>
     </main>
   );
 }
