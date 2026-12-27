@@ -1160,7 +1160,14 @@
                   "Transverse",
                   "Longitudinal",
                   "Electromagnetic",
-                  "EM-Tensor-Gaussian"
+                  "EM-Tensor-Gaussian",
+                  "EM-Riemann-Silberstein-Helical",
+                  "EM-Twistor-Gauss-Ez",
+                  "EM-ENZ-Hyperbolic",
+                  "EM-Proca-Longitudinal",
+                  "EM-Stratton-Chu-Bateman",
+                  "EM-Time-Reflection-PTC",
+                  "EM-Dual-Schubert-19ab"
                 ],
                 "title": "Waves Polarization",
                 "description": "The selected waves polarization option."
@@ -1987,7 +1994,16 @@
                 "oam-vortex",
                 "gardner-mkdv",
                 "sine-gordon",
-                "cfd-2d"
+                "cfd-2d",
+                "signals-kp2-plabic-kn",
+                "signals-kdv-hirota-n",
+                "signals-akns-bright-dark",
+                "signals-ns-bateman-if4",
+                "signals-nsk-compressible-1d",
+                "signals-cole-hopf-burgers",
+                "signals-bbm-boussinesq",
+                "signals-lhat-spiking-lif",
+                "signals-semi-dirac-tautochrone"
               ],
               "title": "Soliton Config Equation",
               "description": "The selected soliton config equation option."
@@ -3134,7 +3150,9 @@
                 "turner-16a",
                 "turner-16b",
                 "turner-17a",
-                "turner-17b"
+                "turner-17b",
+                "turner-18a",
+                "turner-18b"
               ],
               "title": "Field Mechanics Model",
               "description": "The selected field mechanics model option."
@@ -3169,7 +3187,9 @@
                 "turner-16a",
                 "turner-16b",
                 "turner-17a",
-                "turner-17b"
+                "turner-17b",
+                "turner-18a",
+                "turner-18b"
               ],
               "title": "Field Mechanics Comparison Model",
               "description": "The selected field mechanics comparison model option."
@@ -3302,6 +3322,48 @@
               "default": 0,
               "title": "Field Mechanics Turner Kappa IR",
               "description": "Dimensionless IR screening exponent r/L_IR for Turner 16a/16b/17a/17b. Defaults to 0 at planetary scale; raise to explore horizon-scale Yukawa screening."
+            },
+            "tangentialSwirlEnabled": {
+              "type": "boolean",
+              "default": true,
+              "title": "Field Mechanics Tangential Swirl Enabled",
+              "description": "Availability of field mechanics tangential swirl."
+            },
+            "tangentialSwirlScale": {
+              "type": "number",
+              "default": 1,
+              "title": "Field Mechanics Tangential Swirl Scale",
+              "description": "Multiplier on the legacy non-physical tangential swirl term (rotation * M / r). Set to 0 or disable tangentialSwirlEnabled for physically grounded radial gravity."
+            },
+            "lenseThirringEnabled": {
+              "type": "boolean",
+              "default": false,
+              "title": "Field Mechanics Lense Thirring Enabled",
+              "description": "Availability of field mechanics lense thirring."
+            },
+            "lenseThirringSpinParam": {
+              "type": "number",
+              "default": 0,
+              "title": "Field Mechanics Lense Thirring Spin Param",
+              "description": "Dimensionless Kerr spin parameter a_* = Jc/(GM²) for opt-in 1.5PN Lense-Thirring frame dragging (v·a_LT = 0, decays as r⁻³)."
+            },
+            "geometricSwirlMode": {
+              "type": "string",
+              "default": "off",
+              "title": "Field Mechanics Geometric Swirl Mode",
+              "description": "The text value associated with field mechanics geometric swirl mode."
+            },
+            "geometricSwirlScale": {
+              "type": "number",
+              "default": 0,
+              "title": "Field Mechanics Geometric Swirl Scale",
+              "description": "Strength of the selected Gr(2,4)/QFIM/iGPE geometric swirl mode (berry-gyro, plucker-vortex, or dual-schubert-torque)."
+            },
+            "pluckerVortexCoreRadius": {
+              "type": "number",
+              "default": 0.4,
+              "title": "Field Mechanics Plucker Vortex Core Radius",
+              "description": "Healing-length core radius ξ for the regularized plucker-vortex mode: (1 - exp(-r²/ξ²))."
             }
           },
           "required": [
@@ -3323,7 +3385,14 @@
             "spinPhaseCoupling",
             "geometrySpinCoupling",
             "turnerAlphaQg",
-            "turnerKappaIr"
+            "turnerKappaIr",
+            "tangentialSwirlEnabled",
+            "tangentialSwirlScale",
+            "lenseThirringEnabled",
+            "lenseThirringSpinParam",
+            "geometricSwirlMode",
+            "geometricSwirlScale",
+            "pluckerVortexCoreRadius"
           ],
           "additionalProperties": false,
           "title": "Field Mechanics",
@@ -4327,7 +4396,9 @@
                 "turner-16a",
                 "turner-16b",
                 "turner-17a",
-                "turner-17b"
+                "turner-17b",
+                "turner-18a",
+                "turner-18b"
               ],
               "title": "Field Mechanics Model",
               "description": "The selected field mechanics model option."
@@ -4362,7 +4433,9 @@
                 "turner-16a",
                 "turner-16b",
                 "turner-17a",
-                "turner-17b"
+                "turner-17b",
+                "turner-18a",
+                "turner-18b"
               ],
               "title": "Field Mechanics Comparison Model",
               "description": "The selected field mechanics comparison model option."
@@ -4495,6 +4568,48 @@
               "default": 0,
               "title": "Field Mechanics Turner Kappa IR",
               "description": "Dimensionless IR screening exponent r/L_IR for Turner 16a/16b/17a/17b. Defaults to 0 at planetary scale; raise to explore horizon-scale Yukawa screening."
+            },
+            "tangentialSwirlEnabled": {
+              "type": "boolean",
+              "default": true,
+              "title": "Field Mechanics Tangential Swirl Enabled",
+              "description": "Availability of field mechanics tangential swirl."
+            },
+            "tangentialSwirlScale": {
+              "type": "number",
+              "default": 1,
+              "title": "Field Mechanics Tangential Swirl Scale",
+              "description": "Multiplier on the legacy non-physical tangential swirl term (rotation * M / r). Set to 0 or disable tangentialSwirlEnabled for physically grounded radial gravity."
+            },
+            "lenseThirringEnabled": {
+              "type": "boolean",
+              "default": false,
+              "title": "Field Mechanics Lense Thirring Enabled",
+              "description": "Availability of field mechanics lense thirring."
+            },
+            "lenseThirringSpinParam": {
+              "type": "number",
+              "default": 0,
+              "title": "Field Mechanics Lense Thirring Spin Param",
+              "description": "Dimensionless Kerr spin parameter a_* = Jc/(GM²) for opt-in 1.5PN Lense-Thirring frame dragging (v·a_LT = 0, decays as r⁻³)."
+            },
+            "geometricSwirlMode": {
+              "type": "string",
+              "default": "off",
+              "title": "Field Mechanics Geometric Swirl Mode",
+              "description": "The text value associated with field mechanics geometric swirl mode."
+            },
+            "geometricSwirlScale": {
+              "type": "number",
+              "default": 0,
+              "title": "Field Mechanics Geometric Swirl Scale",
+              "description": "Strength of the selected Gr(2,4)/QFIM/iGPE geometric swirl mode (berry-gyro, plucker-vortex, or dual-schubert-torque)."
+            },
+            "pluckerVortexCoreRadius": {
+              "type": "number",
+              "default": 0.4,
+              "title": "Field Mechanics Plucker Vortex Core Radius",
+              "description": "Healing-length core radius ξ for the regularized plucker-vortex mode: (1 - exp(-r²/ξ²))."
             }
           },
           "required": [
@@ -4516,7 +4631,14 @@
             "spinPhaseCoupling",
             "geometrySpinCoupling",
             "turnerAlphaQg",
-            "turnerKappaIr"
+            "turnerKappaIr",
+            "tangentialSwirlEnabled",
+            "tangentialSwirlScale",
+            "lenseThirringEnabled",
+            "lenseThirringSpinParam",
+            "geometricSwirlMode",
+            "geometricSwirlScale",
+            "pluckerVortexCoreRadius"
           ],
           "additionalProperties": false,
           "title": "Field Mechanics",
@@ -5520,7 +5642,9 @@
                 "turner-16a",
                 "turner-16b",
                 "turner-17a",
-                "turner-17b"
+                "turner-17b",
+                "turner-18a",
+                "turner-18b"
               ],
               "title": "Field Mechanics Model",
               "description": "The selected field mechanics model option."
@@ -5555,7 +5679,9 @@
                 "turner-16a",
                 "turner-16b",
                 "turner-17a",
-                "turner-17b"
+                "turner-17b",
+                "turner-18a",
+                "turner-18b"
               ],
               "title": "Field Mechanics Comparison Model",
               "description": "The selected field mechanics comparison model option."
@@ -5688,6 +5814,48 @@
               "default": 0,
               "title": "Field Mechanics Turner Kappa IR",
               "description": "Dimensionless IR screening exponent r/L_IR for Turner 16a/16b/17a/17b. Defaults to 0 at planetary scale; raise to explore horizon-scale Yukawa screening."
+            },
+            "tangentialSwirlEnabled": {
+              "type": "boolean",
+              "default": true,
+              "title": "Field Mechanics Tangential Swirl Enabled",
+              "description": "Availability of field mechanics tangential swirl."
+            },
+            "tangentialSwirlScale": {
+              "type": "number",
+              "default": 1,
+              "title": "Field Mechanics Tangential Swirl Scale",
+              "description": "Multiplier on the legacy non-physical tangential swirl term (rotation * M / r). Set to 0 or disable tangentialSwirlEnabled for physically grounded radial gravity."
+            },
+            "lenseThirringEnabled": {
+              "type": "boolean",
+              "default": false,
+              "title": "Field Mechanics Lense Thirring Enabled",
+              "description": "Availability of field mechanics lense thirring."
+            },
+            "lenseThirringSpinParam": {
+              "type": "number",
+              "default": 0,
+              "title": "Field Mechanics Lense Thirring Spin Param",
+              "description": "Dimensionless Kerr spin parameter a_* = Jc/(GM²) for opt-in 1.5PN Lense-Thirring frame dragging (v·a_LT = 0, decays as r⁻³)."
+            },
+            "geometricSwirlMode": {
+              "type": "string",
+              "default": "off",
+              "title": "Field Mechanics Geometric Swirl Mode",
+              "description": "The text value associated with field mechanics geometric swirl mode."
+            },
+            "geometricSwirlScale": {
+              "type": "number",
+              "default": 0,
+              "title": "Field Mechanics Geometric Swirl Scale",
+              "description": "Strength of the selected Gr(2,4)/QFIM/iGPE geometric swirl mode (berry-gyro, plucker-vortex, or dual-schubert-torque)."
+            },
+            "pluckerVortexCoreRadius": {
+              "type": "number",
+              "default": 0.4,
+              "title": "Field Mechanics Plucker Vortex Core Radius",
+              "description": "Healing-length core radius ξ for the regularized plucker-vortex mode: (1 - exp(-r²/ξ²))."
             }
           },
           "required": [
@@ -5709,7 +5877,14 @@
             "spinPhaseCoupling",
             "geometrySpinCoupling",
             "turnerAlphaQg",
-            "turnerKappaIr"
+            "turnerKappaIr",
+            "tangentialSwirlEnabled",
+            "tangentialSwirlScale",
+            "lenseThirringEnabled",
+            "lenseThirringSpinParam",
+            "geometricSwirlMode",
+            "geometricSwirlScale",
+            "pluckerVortexCoreRadius"
           ],
           "additionalProperties": false,
           "title": "Field Mechanics",
@@ -8045,23 +8220,14 @@
             "default",
             "newtonian",
             "keplerian",
-            "general-relativity",
-            "gr-normed-tensor-gaussian",
-
-            "spin2-tree",
-
             "ns-compressible",
             "ns-incompressible",
-
             "sqg",
             "sqg-tensor-gaussian",
             "ddf",
             "ddf-tensor-gaussian",
-            "signals-ddf",
-
-            "gravituhedron",
             "grassmannian-amplituhedron",
-
+            "signals-ddf",
             "turner-3-6",
             "turner-12",
             "turner-13",
@@ -8072,10 +8238,22 @@
             "turner-16a",
             "turner-16b",
             "turner-17a",
-            "turner-17b"
+            "turner-17b",
+            "turner-18a",
+            "turner-18b",
+            "general-relativity",
+            "gr-normed-tensor-gaussian",
+            "spin2-tree",
+            "gravituhedron"
           ],
           "title": "Mode",
-          "description": "Model of gravity to simulate."
+          "description": "The selected mode option."
+        },
+        "integrator": {
+          "type": "string",
+          "default": "velocity-verlet",
+          "title": "Integrator",
+          "description": "The text value associated with integrator."
         },
         "cellGaps": {
           "type": "array",
@@ -8363,7 +8541,7 @@
         },
         "ephemerisDate": {
           "type": "string",
-          "default": "2026-12-22",
+          "default": "2026-12-27",
           "title": "Ephemeris Date",
           "description": "The text value associated with ephemeris date."
         },
@@ -8511,6 +8689,7 @@
         "replayCameraOrbitZ",
         "particleAppearance",
         "mode",
+        "integrator",
         "cellGaps",
         "fourthColumnWeight",
         "coupling",
@@ -9580,7 +9759,9 @@
                 "turner-16a",
                 "turner-16b",
                 "turner-17a",
-                "turner-17b"
+                "turner-17b",
+                "turner-18a",
+                "turner-18b"
               ],
               "title": "Field Mechanics Comparison Model",
               "description": "The selected field mechanics comparison model option."
@@ -9689,6 +9870,48 @@
               "default": 0,
               "title": "Field Mechanics Turner Kappa IR",
               "description": "Dimensionless IR screening exponent r/L_IR for Turner 16a/16b/17a/17b. Defaults to 0 at planetary scale; raise to explore horizon-scale Yukawa screening."
+            },
+            "tangentialSwirlEnabled": {
+              "type": "boolean",
+              "default": true,
+              "title": "Field Mechanics Tangential Swirl Enabled",
+              "description": "Availability of field mechanics tangential swirl."
+            },
+            "tangentialSwirlScale": {
+              "type": "number",
+              "default": 1,
+              "title": "Field Mechanics Tangential Swirl Scale",
+              "description": "Multiplier on the legacy non-physical tangential swirl term (rotation * M / r). Set to 0 or disable tangentialSwirlEnabled for physically grounded radial gravity."
+            },
+            "lenseThirringEnabled": {
+              "type": "boolean",
+              "default": false,
+              "title": "Field Mechanics Lense Thirring Enabled",
+              "description": "Availability of field mechanics lense thirring."
+            },
+            "lenseThirringSpinParam": {
+              "type": "number",
+              "default": 0,
+              "title": "Field Mechanics Lense Thirring Spin Param",
+              "description": "Dimensionless Kerr spin parameter a_* = Jc/(GM²) for opt-in 1.5PN Lense-Thirring frame dragging (v·a_LT = 0, decays as r⁻³)."
+            },
+            "geometricSwirlMode": {
+              "type": "string",
+              "default": "off",
+              "title": "Field Mechanics Geometric Swirl Mode",
+              "description": "The text value associated with field mechanics geometric swirl mode."
+            },
+            "geometricSwirlScale": {
+              "type": "number",
+              "default": 0,
+              "title": "Field Mechanics Geometric Swirl Scale",
+              "description": "Strength of the selected Gr(2,4)/QFIM/iGPE geometric swirl mode (berry-gyro, plucker-vortex, or dual-schubert-torque)."
+            },
+            "pluckerVortexCoreRadius": {
+              "type": "number",
+              "default": 0.4,
+              "title": "Field Mechanics Plucker Vortex Core Radius",
+              "description": "Healing-length core radius ξ for the regularized plucker-vortex mode: (1 - exp(-r²/ξ²))."
             }
           },
           "required": [
@@ -9710,7 +9933,14 @@
             "spinPhaseCoupling",
             "geometrySpinCoupling",
             "turnerAlphaQg",
-            "turnerKappaIr"
+            "turnerKappaIr",
+            "tangentialSwirlEnabled",
+            "tangentialSwirlScale",
+            "lenseThirringEnabled",
+            "lenseThirringSpinParam",
+            "geometricSwirlMode",
+            "geometricSwirlScale",
+            "pluckerVortexCoreRadius"
           ],
           "additionalProperties": false,
           "title": "Field Mechanics",

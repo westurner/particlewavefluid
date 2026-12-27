@@ -31,14 +31,7 @@ jobs:
 
       - name: Run tests with branch coverage
         working-directory: src/subwaysim2
-        run: |
-          rm -rf coverage
-          mkdir -p coverage
-          node --test \
-            --experimental-test-coverage \
-            --test-reporter=lcov \
-            --test-reporter-destination=coverage/lcov.info \
-            src/*.test.js
+        run: npm run coverage
 
       - name: Upload branch coverage artifact
         if: ${{ !cancelled() }}
