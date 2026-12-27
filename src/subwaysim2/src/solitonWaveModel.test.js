@@ -5,6 +5,7 @@ import {
   DEFAULT_SOLITON_CONFIG,
   deriveSolitonPhysicsParameters,
   evaluateBathymetryAt,
+  getBathymetryProfileDetails,
   evaluateOamSolitonTransverseProfile,
   evaluateSolitonCheckFigures,
   evaluateSolitonTelemetryDiagnostics,
@@ -18,6 +19,7 @@ import {
   SOLITON_EQUATION_OPTIONS,
   SOLITON_FLUIDS,
   SOLITON_VALIDATION_CHECK_FIGURES,
+  getWaterHdlLdlPathwayDetails,
   stepSolitonSolver,
   triggerSolitonLauncherImpulse,
   WATER_HDL_LDL_PATHWAY_OPTIONS
@@ -296,6 +298,48 @@ test('floor bathymetry shoaling and tubular wave curl tool compute reef depth, b
   assert.ok(state.telemetry.minLocalDepthM < state.telemetry.poolDepthM);
 });
 
+test('remaining bathymetry profiles and both launcher sides produce bounded physical state', () => {
+  for (const bathymetryProfile of ['double-sandbar', 'canyon-focus']) {
+    const nearshore = evaluateBathymetryAt(3, 0, {
+      poolDepthM: 4,
+      bathymetryProfile,
+      bathymetryRelief: 0.6,
+      bathymetryCenterX: 0
+    });
+    assert.ok(nearshore.elevationM >= 0 && nearshore.localDepthM > 0);
+    assert.ok(nearshore.depthRatio >= 0.22 && nearshore.depthRatio <= 1);
+  }
+  assert.equal(getSolitonEquationDetails('unknown').id, SOLITON_EQUATION_DETAILS.boussinesq.id);
+
+  const leftConfig = normalizeSolitonConfig({
+    ...DEFAULT_SOLITON_CONFIG,
+    enabled: true,
+    emissionSide: 'left',
+    solitonCount: 1,
+    equation: 'vector-coupled'
+  });
+  const leftState = createSolitonSolverState(leftConfig);
+  leftState.oamField = null;
+  triggerSolitonLauncherImpulse(leftState, leftConfig);
+  assert.equal(leftState.actuatorPulseTimerLeft, 0.65);
+  assert.equal(leftState.actuatorPulseTimerRight, 0);
+  assert.equal(leftState.oamField.length, leftState.size);
+
+  const bothConfig = normalizeSolitonConfig({
+    ...DEFAULT_SOLITON_CONFIG,
+    enabled: true,
+    emissionSide: 'both',
+    solitonCount: 2,
+    equation: 'oam-vortex',
+    fluidId: 'water-hdl-ldl'
+  });
+  const bothState = createSolitonSolverState(bothConfig);
+  triggerSolitonLauncherImpulse(bothState, bothConfig);
+  assert.equal(bothState.actuatorPulseTimerLeft, 0.65);
+  assert.equal(bothState.actuatorPulseTimerRight, 0.65);
+  assert.ok(bothState.ldlFraction.some((fraction) => fraction !== bothConfig.hdlLdlFraction));
+});
+
 test('OAM vortex soliton mode evolves helical topological charges, doughnut ring radius, and azimuthal petal count', () => {
   const coreSample = evaluateOamSolitonTransverseProfile(0, 0, 2, 2.2, 0);
   const peakRadius = 2.2 * Math.sqrt(2 / 2);
@@ -329,6 +373,38 @@ test('OAM vortex soliton mode evolves helical topological charges, doughnut ring
   const offAxisSample = sampleSolitonFieldAt(state, oamConfig, -2.5, 2.2);
   assert.ok(offAxisSample.oamRingEnvelope > 0.5);
   assert.ok(Number.isFinite(offAxisSample.oamPhase));
+});
+
+test('soliton helper fallbacks cover zero-charge vortices, unknown profiles, and unmagnetized plasma', () => {
+  const zeroCharge = evaluateOamSolitonTransverseProfile(0.5, 1, 0, Number.NaN, 0);
+  assert.equal(zeroCharge.oamCharge, 0);
+  assert.equal(zeroCharge.peakRadius, 0);
+  assert.equal(zeroCharge.azimuthalCurrent, 0);
+  assert.ok(zeroCharge.radialEnvelope > 0);
+  assert.equal(evaluateOamSolitonTransverseProfile(0, 0, 2).radialEnvelope, 0);
+
+  assert.equal(getBathymetryProfileDetails('unknown').value, SOLITON_BATHYMETRY_OPTIONS[0].value);
+  assert.equal(getWaterHdlLdlPathwayDetails('unknown').value, WATER_HDL_LDL_PATHWAY_OPTIONS[0].value);
+
+  const unmagnetized = deriveSolitonPhysicsParameters({
+    domain: 'plasma-wave',
+    magneticFieldT: 0
+  });
+  assert.equal(unmagnetized.alfvenSpeedMS, 0);
+  assert.equal(unmagnetized.ionSoundGyroradiusM, 0);
+});
+
+test('solver restores derived scratch arrays when resuming an incomplete state', () => {
+  const config = normalizeSolitonConfig({ equation: 'kdv', bathymetryProfile: 'linear-shoal' });
+  const state = createSolitonSolverState(config);
+  state.depthRatio = null;
+  state.oamField = null;
+  state._scratch = null;
+  stepSolitonSolver(state, config, Number.NaN);
+  assert.equal(state.depthRatio.length, state.size);
+  assert.equal(state.oamField.length, state.size);
+  assert.equal(state._scratch.nextU1.length, state.size);
+  assert.ok(Number.isFinite(state.telemetry.peakAmplitude));
 });
 
 test('researched validation check figures pass across Russell/KdV, Su-Mirie, Keulegan, Washimi-Taniuti, Green/McCowan, HDL+LDL, Chorin/Manakov, and OAM vortex benchmarks', () => {
@@ -386,4 +462,29 @@ test('standard telemetry diagnostics: inviscid Hamiltonian BBM-Boussinesq conser
     assert.equal(diag.boundedPeak, true, `${eq}: peak ${diag.maxPeak}`);
     assert.equal(diag.reflectiveWallZeroFlux, true, `${eq}: wall flux`);
   }
+});
+
+test('telemetry diagnostics report failed peak and energy limits without stepping', () => {
+  const config = {
+    ...DEFAULT_SOLITON_CONFIG,
+    enabled: true,
+    domain: 'wave-pool',
+    equation: 'boussinesq'
+  };
+  const unbounded = evaluateSolitonTelemetryDiagnostics(config, {
+    frames: 0,
+    clampCeiling: 0
+  });
+  assert.equal(unbounded.boundedPeak, false);
+  assert.equal(unbounded.passed, false);
+
+  const energyLimit = evaluateSolitonTelemetryDiagnostics(config, {
+    frames: 0,
+    clampCeiling: Number.POSITIVE_INFINITY,
+    energyDriftTol: -1,
+    massDriftTol: -1
+  });
+  assert.equal(energyLimit.energyNonIncreasing, false);
+  assert.equal(energyLimit.massConserved, false);
+  assert.equal(energyLimit.passed, false);
 });

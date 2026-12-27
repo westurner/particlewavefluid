@@ -164,3 +164,69 @@ test('3x3 symmetric eigendecomposition extracts exact principal stretches and co
   assert.ok(delta.maximumAbsoluteDifference > 0);
   assert.ok(stretched.deformation.constraintsSatisfied);
 });
+
+test('rail heat guards reject invalid geometry and sanitize non-finite tensor parameters', () => {
+  assert.throws(() => createRailHeatState({ nodes: 2 }), RangeError);
+  assert.throws(() => createRailHeatState({ length: 0 }), RangeError);
+  const zeroTensor = eigenDecomposeSymmetric3x3([]);
+  assert.deepEqual(zeroTensor.eigenvalues, [0, 0, 0]);
+
+  const nearYAligned = eigenDecomposeSymmetric3x3([
+    [1, 2e-8, 0],
+    [2e-8, 3, 0],
+    [0, 0, 2]
+  ]);
+  assert.ok(Math.abs(nearYAligned.eigenvectors[0][1]) > 0.9);
+  assert.equal(
+    calculateRailDdfMobility({
+      gradient: Number.NaN,
+      fourierFlux: Number.NaN,
+      ddfStrength: Number.NaN,
+      tensorGaussianWeight: Number.POSITIVE_INFINITY,
+      gradientScale: Number.NaN,
+      fluxLimit: Number.NaN
+    }),
+    1
+  );
+});
+
+test('deformation handles uninitialized edge fluxes, invalid scales, disabled splatters, and entropy-producing flux', () => {
+  const state = createRailHeatState({ nodes: 3, length: 2, ambientTemperature: 0 });
+  state.temperatures.set([0, 10, 20]);
+  state.heatFluxes = new Float64Array(0);
+  const deformation = evaluateRailSplatterDeformation(state, {
+    ambientTemperature: 0,
+    gaussianSplatters: false,
+    tensorGaussianWaist: Number.NaN,
+    gradientScale: Number.NaN,
+    fluxLimit: Number.NaN
+  });
+  assert.ok(deformation.nodes.every((node) => node.tensorGaussianWeight === 1));
+  assert.equal(deformation.clausiusDuhemSatisfied, true);
+
+  state.heatFluxes = new Float64Array([1, 1]);
+  const invalidFlux = evaluateRailSplatterDeformation(state, {});
+  assert.equal(invalidFlux.clausiusDuhemSatisfied, false);
+  assert.equal(invalidFlux.constraintsSatisfied, false);
+});
+
+test('rail heat stepping handles no-op frames, signal-coupled DDF relaxation, and mismatched comparisons', () => {
+  const state = createRailHeatState({ nodes: 3, length: 1, ambientTemperature: 0 });
+  state.temperatures.set([0, 20, 0]);
+  assert.equal(stepRailHeatState(state, 0, { model: 'fourier' }), state);
+
+  stepRailHeatState(state, 0.01, {
+    model: 'signals-cattaneo-gddf-tem',
+    ambientTemperature: 0,
+    heatPower: 0,
+    convection: 0,
+    gaussianSplatters: false,
+    tensorGaussianWaist: Number.NaN,
+    relaxationTime: 0
+  });
+  assert.ok(state.heatFluxes.some((flux) => flux !== 0));
+  assert.ok(state.deformation.nodes.every((node) => node.tensorGaussianWeight === 1));
+
+  const mismatched = createRailHeatState({ nodes: 4, length: 1 });
+  assert.throws(() => compareRailHeatStates(state, mismatched), RangeError);
+});

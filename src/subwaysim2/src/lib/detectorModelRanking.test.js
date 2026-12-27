@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import {
   DETECTOR_RANKING_MODEL_IDS,
   OPTICAL_REGIME_SWEEP_PRESETS,
+  attachRankingDiagnostics,
   complexGr24CrossingIntensity,
+  evaluateDetectorModelSample,
   formatRankingMarkdown,
   rankDetectorModelsSynthetic
 } from './detectorModelRanking.js';
@@ -121,4 +123,83 @@ test('non-circular Gr_C(2,4) crossing minor matches Fresnel-Kirchhoff independen
   const chiral = reports.find((r) => r.preset.includes('Chiral slip'));
   assert.ok(chiral.rankings.find((x) => x.model === 'turner-6-plucker-igpe').scorePoints > 1.0);
   assert.ok(chiral.rankings.find((x) => x.model === 'turner-3-superposition').scorePoints < 1e-11);
+});
+
+test('detector model sampling falls back to generic shader inputs when optical envelopes are absent', () => {
+  const sample = evaluateDetectorModelSample({
+    classicalValue: 0.2,
+    pilotWaveValue: 0.4,
+    wignerValue: 0.1,
+    fringeCos: 0.5,
+    phaseSlip: Math.PI / 2,
+    ddfBeta: 2
+  });
+  assert.equal(sample['fresnel-kirchhoff'], 0.4);
+  assert.equal(sample['rayleigh-sommerfeld-rs1'], 0.4);
+  assert.equal(sample['rayleigh-sommerfeld-rs2'], 0.4);
+  assert.equal(sample['turner-3-superposition'], 0.4);
+  assert.ok(Math.abs(sample['turner-6-plucker-igpe'] - 0.3) < 1e-12);
+  assert.ok(Number.isFinite(sample['signals-ddf']));
+
+  const optical = evaluateDetectorModelSample({
+    classicalValue: 0.2,
+    pilotWaveValue: 0.4,
+    wignerValue: 0.1,
+    envelopeValue: 0.8,
+    rs1EnvelopeValue: 0.6,
+    rs2EnvelopeValue: 0.7,
+    alpha: 0.3,
+    fringeCos: 0.5,
+    phaseSlip: 0.2
+  });
+  assert.ok(Math.abs(optical['rayleigh-sommerfeld-rs1'] - 0.45) < 1e-12);
+  assert.ok(Math.abs(optical['rayleigh-sommerfeld-rs2'] - 0.525) < 1e-12);
+  assert.ok(Number.isFinite(optical['turner-19b-superposition']));
+});
+
+test('ranking diagnostics remain finite for empty, zero-reference, and unilluminated samples', () => {
+  const rows = [
+    { model: 'reference', rank: 1 },
+    { model: 'missing', rank: 2 }
+  ];
+  const withoutEnvelope = attachRankingDiagnostics(rows, { reference: [], missing: [] }, 'reference');
+  assert.ok(withoutEnvelope.every((row) => row.visibility === 0 && row.meanDeltaPct === 0 && row.windowAliasPct === 0));
+  const withDarkEnvelope = attachRankingDiagnostics(
+    rows,
+    { reference: [0, 0], missing: [0, 0] },
+    'reference',
+    [0, 0],
+    [1, -1]
+  );
+  assert.ok(withDarkEnvelope.every((row) => Number.isFinite(row.envDeltaPct)));
+  const missingModels = attachRankingDiagnostics(rows, {}, 'missing-reference');
+  assert.ok(missingModels.every((row) => row.visibility === 0 && row.envDeltaPct === 0));
+
+  const fallbackReport = rankDetectorModelsSynthetic({
+    referenceModel: 'unsupported-reference',
+    candidateModel: 'unsupported-candidate',
+    grid: 1,
+    halfSpan: 0
+  });
+  assert.equal(fallbackReport.referenceModel, 'fresnel-kirchhoff');
+  assert.equal(fallbackReport.candidateModel, 'turner-18a-superposition');
+});
+
+test('markdown formatter handles missing regime metadata, labels, and non-finite visibility', () => {
+  const markdown = formatRankingMarkdown({
+    referenceModel: 'unknown-reference',
+    rankings: [{
+      rank: 1,
+      model: 'unknown-model',
+      scorePoints: 0,
+      rmsDifference: 0,
+      visibility: Number.NaN,
+      meanDeltaPct: Number.NaN,
+      envDeltaPct: Number.NaN,
+      windowAliasPct: Number.NaN
+    }]
+  });
+  assert.match(markdown, /unknown-reference/);
+  assert.match(markdown, /unknown-model/);
+  assert.match(markdown, /N\/A/);
 });

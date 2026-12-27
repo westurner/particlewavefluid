@@ -14,6 +14,8 @@ test('elliptic and hyperbolic Kepler solvers converge across their eccentricity 
   assert.ok(Math.abs(eccentricAnomaly - 0.95 * Math.sin(eccentricAnomaly) - ellipticMeanAnomaly) < 1e-12);
   const highEccentricityAnomaly = solveKeplerElliptic(0.7, 0.2);
   assert.ok(Math.abs(highEccentricityAnomaly - 0.2 * Math.sin(highEccentricityAnomaly) - 0.7) < 1e-12);
+  const wrappedNegativeAnomaly = solveKeplerElliptic(-0.3, 0.2);
+  assert.ok(wrappedNegativeAnomaly >= 0 && wrappedNegativeAnomaly < 2 * Math.PI);
 
   const hyperbolicMeanAnomaly = 1.4;
   const hyperbolicAnomaly = solveKeplerHyperbolic(hyperbolicMeanAnomaly, 1.7);

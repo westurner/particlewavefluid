@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { sampleApertureField } from './waveModel.js';
 import { Euler, Vector3 } from 'three';
 import { computeTransverseWignerGrid, DETECTOR_PHASE_VALUE_TOLERANCE, DETECTOR_TRANSVERSE_SPAN, DOUBLE_SLIT_SCREEN_THICKNESS, filterWavesByPhase, getApertureTotalAmplitude, getSlitScreenPlane, sampleApertureFieldCombined, sampleApertureFieldFast, samplePilotWaveCurrent, sampleTransverseWignerFunction, sampleWignerMechanics, slitScreenPlaneDepth, WIGNER_MECHANICS_QUANTITIES, WIGNER_TRANSVERSE_INTEGRATION_RANGE } from './waveModel.js';
-import { advanceDetectorResponse, calculateDoubleSlitField, calculateElectromagneticField, calculateOcclusionTransmission, calculatePinholeField, calculateWaveDerivative, calculateWaveDisplacement, calculateWaveDisplacementAndTensorGaussian, calculateWaveEnvelope, calculateWaveFrame, calculateWaveOrbitalPhase, calculateWaveSample, calculateWaveTensorGaussian, cloneWaveState, combineWaves, createApertureSamplePoints, DEFAULT_APERTURE_SETTINGS, DEFAULT_SIGNAL_DIRECTION, DEFAULT_SIGNAL_ORIGIN, DEFAULT_SIGNAL_ROTATION, DEFAULT_WAVE_COUNT, DEFAULT_WAVE_STATES, DEFAULT_WAVES, DOUBLE_SLIT_CENTERS, DOUBLE_SLIT_DETECTOR_X, detectorDistanceForSlitScreenPosition, GRATING_SLIT_CENTERS, GRATING_SLIT_SPACING, getSlitGeometry, HELICAL_TOPOLOGICAL_CHARGE, INTERFERENCE_MODES, MAX_WAVES, normalizeApertureSettings, OCCLUSION_PRESETS, PHASE_MODES, PINHOLE_RADIUS, POLARIZATION_MODES, prepareApertureField, SIGNAL_SOURCE_PRESETS, slitScreenLocalToWorld, slitScreenWorldToLocal } from './waveModel.js';
+import { advanceDetectorResponse, calculateDoubleSlitField, calculateElectromagneticField, calculateOcclusionTransmission, calculatePinholeField, calculateWaveDerivative, calculateWaveDisplacement, calculateWaveDisplacementAndTensorGaussian, calculateWaveEnvelope, calculateWaveFrame, calculateWaveOrbitalPhase, calculateWaveSample, calculateWaveTensorGaussian, cloneWaveState, combineWaves, createApertureSamplePoints, DEFAULT_APERTURE_SETTINGS, DEFAULT_SIGNAL_DIRECTION, DEFAULT_SIGNAL_ORIGIN, DEFAULT_SIGNAL_ROTATION, DEFAULT_WAVE_COUNT, DEFAULT_WAVE_STATES, DEFAULT_WAVES, DOUBLE_SLIT_CENTERS, DOUBLE_SLIT_DETECTOR_X, detectorDistanceForSlitScreenPosition, GRATING_SLIT_CENTERS, GRATING_SLIT_SPACING, getSlitGeometry, HELICAL_TOPOLOGICAL_CHARGE, INTERFERENCE_MODES, MAX_WAVES, normalizeApertureSettings, normalizeInterferenceModes, OCCLUSION_PRESETS, PHASE_MODES, PINHOLE_RADIUS, POLARIZATION_MODES, prepareApertureField, readSavedWaveStates, SIGNAL_SOURCE_PRESETS, slitScreenLocalToWorld, slitScreenWorldToLocal, writeSavedWaveStates } from './waveModel.js';
 
 test('wave configuration exposes eight phase modes and eight defaults', () => {
   assert.equal(MAX_WAVES, 8);
@@ -91,6 +91,23 @@ test('transverse Wigner function returns the finite-window plane-wave slice', ()
   assert.ok(Math.abs(value - (2 * WIGNER_TRANSVERSE_INTEGRATION_RANGE / Math.PI)) < 1e-10);
 });
 
+test('empty and zero-density wave fields return finite empty Wigner measurements', () => {
+  const silent = { wavelength: 4, amplitude: 0, phaseMode: 'Standard', phaseOffset: 0, phaseRate: 0 };
+  const noQuantities = sampleWignerMechanics([silent], 0, 0, 0, 0, null, []);
+  assert.equal(noQuantities.position, null);
+  assert.equal(noQuantities.momentum, null);
+  assert.equal(noQuantities.density, 0);
+
+  const zeroDensity = sampleWignerMechanics([silent], 0, 0, 0, 0, null, ['momentum']);
+  assert.equal(zeroDensity.momentum, null);
+  assert.equal(zeroDensity.density, 0);
+  assert.equal(sampleTransverseWignerFunction([], 0, 0, 0, 0), 0);
+  assert.equal(getApertureTotalAmplitude(null), 0);
+
+  const grid = computeTransverseWignerGrid([], null, 0, 2, 2, 0);
+  assert.ok([...grid].every((value) => Number.isFinite(value) && value === 0));
+});
+
 test('named wave states teach the modeled phase concepts and retain all slots', () => {
   assert.ok(DEFAULT_WAVE_STATES.length >= 8);
   assert.deepEqual(DEFAULT_WAVE_STATES.map((state) => state.name), [
@@ -157,6 +174,37 @@ test('wave states normalize origin and direction defaults', () => {
   assert.deepEqual(state.waves[0].rotation, DEFAULT_SIGNAL_ROTATION);
   assert.equal(state.waves[0].decayRate, 0);
   assert.equal(state.waves[0].polarization, 'Scalar');
+});
+
+test('legacy interference presets and browser wave-state storage normalize safely', () => {
+  assert.deepEqual(normalizeInterferenceModes('constructive'), { constructive: true, superposition: false });
+  assert.deepEqual(normalizeInterferenceModes({ constructive: 1 }), { constructive: true, superposition: false });
+
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const values = new Map();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, value)
+    }
+  });
+  try {
+    writeSavedWaveStates({ Example: DEFAULT_WAVE_STATES[0] });
+    const saved = readSavedWaveStates();
+    assert.equal(saved.Example.name, 'Example');
+    assert.equal(saved.Example.waves.length, MAX_WAVES);
+    values.set([...values.keys()][0], '{invalid');
+    assert.deepEqual(readSavedWaveStates(), {});
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
+    else delete globalThis.localStorage;
+  }
+});
+
+test('zero propagation direction falls back to the default wave frame', () => {
+  const frame = calculateWaveFrame({ direction: { x: 0, y: 0, z: 0 } });
+  assert.deepEqual(frame.direction, DEFAULT_SIGNAL_DIRECTION);
 });
 
 test('wave phase follows the configured origin and direction', () => {
@@ -488,6 +536,44 @@ test('computeTransverseWignerGrid matches sampleTransverseWignerFunction across 
   }
 });
 
+test('transverse Wigner grid reuses caller buffers and grows undersized scratch arrays', () => {
+  const undersizedScratch = {
+    colReal: new Float64Array(1),
+    colImag: new Float64Array(1)
+  };
+  const output = new Float64Array(4);
+  const first = computeTransverseWignerGrid(
+    [DEFAULT_WAVES[0]],
+    null,
+    0,
+    2,
+    2,
+    0,
+    output,
+    undersizedScratch
+  );
+  assert.equal(first, output);
+  assert.ok(undersizedScratch.colReal.length > 1);
+  assert.ok(undersizedScratch.colImag.length > 1);
+  assert.ok(undersizedScratch.offsetSteps instanceof Int32Array);
+  assert.ok(undersizedScratch.simpsonWeights instanceof Float64Array);
+
+  const retainedReal = undersizedScratch.colReal;
+  const retainedOutput = computeTransverseWignerGrid(
+    [DEFAULT_WAVES[0]],
+    null,
+    0,
+    2,
+    2,
+    0,
+    output,
+    undersizedScratch
+  );
+  assert.equal(retainedOutput, output);
+  assert.equal(undersizedScratch.colReal, retainedReal);
+  assert.ok([...output].every(Number.isFinite));
+});
+
 test('tensor Gaussian splatters are strongest on-axis and vanish toward the beam edge', () => {
   const wave = { wavelength: 4, amplitude: 1, phaseMode: 'Standard', phaseOffset: Math.PI / 2, phaseRate: 0, beamWaist: 2, polarization: 'EM-Tensor-Gaussian' };
   const center = calculateWaveTensorGaussian([wave], 0, 0, 0);
@@ -572,4 +658,6 @@ test('occlusion presets expose aperture, fractal, room, and obstacle masks', () 
   assert.equal(calculateOcclusionTransmission('unilluminable-room', 4, 6), 1);
   assert.equal(calculateOcclusionTransmission('boulder', 2.8, 0), 0);
   assert.equal(calculateOcclusionTransmission('boulder', 6, 3), 1);
+  assert.equal(calculateOcclusionTransmission('boulder', -1, 0), 1);
+  assert.deepEqual(getSlitGeometry('unsupported-mode'), { centers: [], widths: [] });
 });

@@ -12,7 +12,18 @@ import {
   evaluateQuadraticIrScreening,
   evaluateSignalsModelForSimulator,
   evaluateTurnerModel17Transfer,
+  evaluateTurnerGravityFactor,
   evaluateTurnerModel18AuditViaWasm,
+  evalCircuitPhase23AuditViaWasm,
+  evalERelZeroLadderViaWasm,
+  evalLhatSolitonBusAuditViaWasm,
+  evalSatoAknsSolitonsViaWasm,
+  evalSatoKp2KnViaWasm,
+  evalStrattonChuAuditViaWasm,
+  evalTurnerModel19AuditViaWasm,
+  solveSpiceDcViaWasm,
+  stepCompressibleNskViaWasm,
+  stepOrbitBatchViaWasm,
   getTurnerModel17BranchMetadata,
   isSwirlModeAdmissibleViaWasm
 } from './signalsSimultrWasmAdapter.js';
@@ -86,6 +97,56 @@ test('signalsSimultrWasmAdapter delegates to wasm module and compares via model-
   assert.equal(ranked[0].model, 'signals-simultr');
   assert.equal(ranked[0].rank, 1);
   assert.equal(PARTICLEWAVEFLUID_TO_SIGNALS_CLUSTER_MAP.frcfusionsim, 'B2');
+});
+
+test('Signals WASM wrappers delegate JSON diagnostics when exports are available', () => {
+  const wasm = {
+    simultr_ns_compressible_nsk_step_json: (...args) => JSON.stringify({ args }),
+    simultr_orbit_batch_step_json: (...args) => JSON.stringify({ args }),
+    simultr_sato_plabic_kn_kp2_json: (...args) => JSON.stringify({ args }),
+    simultr_sato_akns_solitons_json: (...args) => JSON.stringify({ args }),
+    simultr_lhat_soliton_bus_audit_json: () => JSON.stringify({ backend: 'wasm-lhat' }),
+    simultr_stratton_chu_fdtd_audit_json: () => JSON.stringify({ backend: 'wasm-stratton' }),
+    simultr_e_rel_zero_ladder_json: () => JSON.stringify({ backend: 'wasm-erel' }),
+    simultr_turner_model_19_audit_json: () => JSON.stringify({ backend: 'wasm-turner19' }),
+    simultr_circuit_sim_phase23_audit_json: () => JSON.stringify({ backend: 'wasm-circuit' }),
+    simultr_spice_solve_dc_json: (netlist) => JSON.stringify({ netlist })
+  };
+  assert.deepEqual(stepCompressibleNskViaWasm(wasm, { n: 16 }).args, [16, 1, 0.02, 0.01, 0.01, 0.01, 4]);
+  assert.deepEqual(stepOrbitBatchViaWasm(wasm, [{ id: 'body' }]).args[0], JSON.stringify([{ id: 'body' }]));
+  assert.deepEqual(evalSatoKp2KnViaWasm(wasm, 1, 2, 3).args, [1, 2, 3]);
+  assert.deepEqual(evalSatoAknsSolitonsViaWasm(wasm, 2, 3, 4).args, [2, 3, 4]);
+  assert.equal(evalLhatSolitonBusAuditViaWasm(wasm).backend, 'wasm-lhat');
+  assert.equal(evalStrattonChuAuditViaWasm(wasm).backend, 'wasm-stratton');
+  assert.equal(evalERelZeroLadderViaWasm(wasm).backend, 'wasm-erel');
+  assert.equal(evalTurnerModel19AuditViaWasm(wasm).backend, 'wasm-turner19');
+  assert.equal(evalCircuitPhase23AuditViaWasm(wasm).backend, 'wasm-circuit');
+  assert.deepEqual(solveSpiceDcViaWasm(wasm, '.op').netlist, '.op');
+});
+
+test('Signals WASM wrappers preserve their local fallback contracts when exports are absent', () => {
+  assert.equal(stepCompressibleNskViaWasm(null).backend, 'js-fallback');
+  assert.equal(stepOrbitBatchViaWasm(null).backend, 'js-fallback');
+  assert.equal(evalSatoKp2KnViaWasm(null).backend, 'js-fallback');
+  assert.equal(evalSatoAknsSolitonsViaWasm(null).backend, 'js-fallback');
+  assert.equal(evalLhatSolitonBusAuditViaWasm(null).backend, 'js-fallback');
+  assert.equal(evalStrattonChuAuditViaWasm(null).backend, 'js-fallback');
+  assert.equal(evalERelZeroLadderViaWasm(null).backend, 'js-fallback');
+  assert.equal(evalTurnerModel19AuditViaWasm(null).backend, 'js-fallback');
+  assert.equal(evalCircuitPhase23AuditViaWasm(null).backend, 'js-fallback');
+  assert.equal(solveSpiceDcViaWasm(null).backend, 'js-fallback');
+  assert.equal(isSwirlModeAdmissibleViaWasm(null, 'model18a', 'off'), true);
+
+  const sparseKp2 = evaluateSignalsModelForSimulator('waveinterferencesim', {
+    equation: 'signals-kp2-plabic-kn'
+  }, {
+    simultr_sato_plabic_kn_kp2_json: () => JSON.stringify({})
+  });
+  assert.equal(sparseKp2.metrics.kp2U, 0);
+  assert.equal(sparseKp2.metrics.kdvU, 0);
+  assert.equal(sparseKp2.metrics.laxB2Residual, 0);
+  assert.ok(Number.isFinite(evaluateTurnerModel17Transfer(Number.NaN, Number.NaN, Number.NaN, Number.NaN)));
+  assert.ok(Number.isFinite(evaluateTurnerGravityFactor('turner-17a', Number.NaN, Number.NaN, Number.NaN, Number.NaN)));
 });
 
 test('SIGNALS_MODEL_OPTIONS_BY_SIMULATOR covers all 19 simulators and includes Turner 17a/17b', async () => {
@@ -180,4 +241,32 @@ test('waveinterferencesim Signals model selector dispatches all 9 Signals solito
   assert.equal(lhat.metrics.concurrentLanes, 28800);
   const taut = adapter.runSimulatorModel('waveinterferencesim', { equation: 'signals-semi-dirac-tautochrone', omega: Math.PI / 2 });
   assert.ok(Math.abs(taut.metrics.tArrPs - 1.0) < 1e-12);
+});
+
+test('Signals simulator selector routes specialized WASM models and supplies sparse check-figure defaults', () => {
+  const wasm = {
+    simultr_sato_plabic_kn_kp2_json: () => JSON.stringify({ kp2_gr25: { u: 1.25 } }),
+    simultr_sato_akns_solitons_json: () => JSON.stringify({ amp: 2, bright_abs: 1.5 }),
+    simultr_lhat_soliton_bus_audit_json: () => JSON.stringify({}),
+    simultr_soliton_bus_json: () => JSON.stringify({ hud: {} }),
+    simultr_mna_divider_dc: () => 2.75,
+    simultr_mna_rtd_sa_node_json: () => JSON.stringify({ g_rtd_eff: -0.15 })
+  };
+  const kp2 = evaluateSignalsModelForSimulator('waveinterferencesim', { equation: 'signals-kp2-plabic-kn' }, wasm);
+  assert.equal(kp2.metrics.kp2U, 1.25);
+  assert.equal(kp2.metrics.kp2Residual, 0);
+
+  const akns = evaluateSignalsModelForSimulator('waveinterferencesim', { equation: 'signals-akns-bright-dark' }, wasm);
+  assert.equal(akns.metrics.brightAbs, 1.5);
+  const lhat = evaluateSignalsModelForSimulator('waveinterferencesim', { equation: 'signals-lhat-spiking-lif' }, wasm);
+  assert.equal(lhat.metrics.concurrentLanes, 28800);
+  assert.equal(lhat.metrics.spikingActiveFraction, 0.3085);
+  const taut = evaluateSignalsModelForSimulator('waveinterferencesim', { equation: 'signals-semi-dirac-tautochrone' }, wasm);
+  assert.equal(taut.metrics.kleinRectification, 101);
+  assert.equal(taut.metrics.cdgmMinigapPs, 32.91);
+  const ns = evaluateSignalsModelForSimulator('waveinterferencesim', { equation: 'signals-nsk-compressible-1d' }, wasm);
+  assert.equal(ns.metrics.unconditionallyStable, true);
+
+  assert.equal(evaluateSignalsModelForSimulator('quantumcircuitsim', {}, wasm).metrics.vDivider, 2.75);
+  assert.equal(evaluateSignalsModelForSimulator('oamsolitonsim', {}, wasm).metrics.g_rtd_eff, -0.15);
 });

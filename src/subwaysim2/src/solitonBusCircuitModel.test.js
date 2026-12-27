@@ -6,7 +6,8 @@ import {
   DEFAULT_SOLITON_BUS_PARAMS,
   evalOamAndNoisyOsidViaWasm,
   findNearestPoint,
-  simulateSolitonBusFallback
+  simulateSolitonBusFallback,
+  simulateSolitonBusViaWasm
 } from './solitonBusCircuitModel.js';
 
 function assertCloseTo(actual, expected, precision) {
@@ -49,5 +50,53 @@ describe('solitonBusCircuitModel', () => {
     assert.equal(buildCircuitMnaNodes(s).length, 5);
     assert.equal(buildStrattonChuLadderPoints().length, 5);
     assert.equal(evalOamAndNoisyOsidViaWasm(null).oam_holo_all_7_exact, true);
+  });
+
+  it('uses fallback defaults for zero-valued physical parameters and covers the integrating LIF path', () => {
+    const s = simulateSolitonBusFallback({
+      crow_ng: 0,
+      rf_clk_ghz: 0,
+      klein_alpha: 0,
+      chi3_mult: 0,
+      pwm_duty: 0,
+      tautochrone_omega_trad_s: 0,
+      oam_charge: 0,
+      lhat_bragg_layers: 0,
+      opa_gain: 0,
+      eod_gain: 0,
+      noise_sigma: 0,
+      spiking_sparsity: 0,
+      node_current_ma: 0,
+      node_count: 0,
+      i_pulse: 0,
+      cryo_budget_mw: 1
+    });
+
+    assert.equal(s.params.crow_ng, 300);
+    assert.equal(s.hud.decode_latency_ns, 24);
+    assert.equal(s.params.klein_alpha, 0);
+    assert.equal(s.hud.cphase_length_scale, 0.2);
+    assert.equal(s.params.pwm_duty, 0.375);
+    assert.equal(s.hud.osid_tie_gain_hint, 1);
+    assert.equal(s.hud.osid_igpe_gain_hint, 1);
+    assert.equal(s.hud.lif_fired, false);
+    assert.equal(s.hud.lif_v_next, 0.4);
+    assert.equal(s.nodes.find((node) => node.id === 'rtd_lif').phase_rad, 0.3);
+    assert.equal(s.links.find((link) => link.from === 'rtd_lif').label, 'leak');
+    assert.equal(s.links.find((link) => link.from === 'rtd_lif').active, false);
+    const circuitNodes = buildCircuitMnaNodes(s);
+    assert.equal(circuitNodes.find((node) => node.id === 'n2').phase_rad, 0.4);
+    assert.match(circuitNodes.find((node) => node.id === 'sa_tap').tap_metric, /INTEGRATE/);
+    assert.equal(findNearestPoint([], 0, 0, 100, 100), null);
+  });
+
+  it('dispatches to available WebAssembly JSON exports', () => {
+    const wasm = {
+      simultr_soliton_bus_json: (input) => JSON.stringify({ backend: 'wasm', input: JSON.parse(input) }),
+      simultr_oam_and_noisy_osid_audit_json: () => JSON.stringify({ backend: 'wasm-audit' })
+    };
+    assert.equal(simulateSolitonBusViaWasm(wasm).backend, 'wasm');
+    assert.equal(simulateSolitonBusViaWasm(null).backend, 'js-fallback');
+    assert.equal(evalOamAndNoisyOsidViaWasm(wasm).backend, 'wasm-audit');
   });
 });

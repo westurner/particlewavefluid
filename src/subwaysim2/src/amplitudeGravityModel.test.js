@@ -202,6 +202,7 @@ test('attractor path segments stay chronological when the history buffer wraps',
     AMPLITUDE_GRAVITY_PATH_HISTORY_CAPACITY, 0, 0,
     AMPLITUDE_GRAVITY_PATH_HISTORY_CAPACITY + 1, 0, 0
   ]);
+  assert.equal(writeAmplitudeGravityPathSegments(target, history, nextIndex, 1, 1, 1), 0);
 });
 
 test('positive cell has positive minors and satisfies the Plucker relation', () => {
@@ -262,6 +263,29 @@ test('Newtonian mode matches the spin-2 reference kernel', () => {
   );
   assert.equal(channels.selectedKernel, channels.spin2Tree);
   assert.ok(channels.photonExchange < 0);
+});
+
+test('gravity calculations handle coincident bodies, missing spin data, and empty comparison references', () => {
+  const coincident = [
+    { mass: 1, position: [0, 0, 0] },
+    { mass: 2, position: [0, 0, 0] }
+  ];
+  const coincidentResult = evaluateNBodyAmplitudeGravity(coincident, { mode: 'newtonian' });
+  assert.deepEqual(coincidentResult.accelerations, [[0, 0, 0], [0, 0, 0]]);
+  const emptyScore = scoreGravityModelsAgainstGr15Pn(coincident, ['newtonian']);
+  assert.equal(emptyScore.length, 1);
+  assert.equal(emptyScore[0].rmsRelativeError, 0);
+  assert.equal(emptyScore[0].worstBody, null);
+
+  const sparseSpinPair = [
+    { mass: 1, position: [0, 0, 0], velocity: [undefined, 0, 0], spinAxis: [0, 1, 0], spinAngularVelocity: [0, 0, 0] },
+    { mass: 1, position: [1, 0, 0], velocity: [0, 1, 0], spinAxis: [0, -1, 0] }
+  ];
+  const spinResult = evaluateNBodyAmplitudeGravity(sparseSpinPair, {
+    mode: 'newtonian',
+    includeRotationalEffects: false
+  });
+  assert.ok(spinResult.accelerations.flat().every(Number.isFinite));
 });
 
 test('AmplitudeGravitySim evaluates every SimpleAttractorSim field model as a pair force', () => {
