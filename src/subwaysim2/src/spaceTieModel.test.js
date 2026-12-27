@@ -152,12 +152,15 @@ test('operator variants reuse bounded DDF, tensor-Gaussian, and positive Grassma
   const classical = evaluateSpaceTieOperator({ operator: 'classical', radiusM: 0, settings });
   const ddf = evaluateSpaceTieOperator({ operator: 'ddf', radiusM: 2, speedMS: 1200, settings });
   const grassmannian = evaluateSpaceTieOperator({ operator: 'grassmannian', radiusM: 2, settings });
+  const wakefield = evaluateSpaceTieOperator({ operator: 'wakefield-3d-qfim', radiusM: 2, settings });
   assert.equal(classical.accelerationScale, 1);
   assert.ok(ddf.accelerationScale > 0 && ddf.accelerationScale <= 1);
   assert.ok(ddf.splatWeight >= 0 && ddf.splatWeight <= 1);
   assert.equal(grassmannian.cell.positive, true);
   assert.ok(Math.abs(grassmannian.cell.pluckerResidual) < 1e-9);
   assert.equal(grassmannian.accelerationScale, 1);
+  assert.equal(wakefield.tripleSchubertChannels, 9);
+  assert.ok(wakefield.omegaP > 0);
   assert.equal(evaluateSpaceTieOperator({ operator: 'grassmannian', radiusM: 2, settings: { ...settings, geometryAccelerationCoupling: 0.2 } }).accelerationScale > 1, true);
 });
 
