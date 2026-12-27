@@ -6,6 +6,13 @@ import { PNG } from 'pngjs';
 
 const baseUrl = process.env.BASE_URL ?? 'http://localhost:5173/';
 
+function getE2eUrl(hash = '') {
+  const url = new URL(baseUrl);
+  url.searchParams.set('e2e', '1');
+  url.hash = hash;
+  return url.toString();
+}
+
 test('SIM LOADER scrolls its content inside the viewport', async (t) => {
   const browser = await chromium.launch({ headless: true });
   t.after(() => browser.close());
@@ -37,14 +44,14 @@ test('simulator URLs load directly and follow browser history', async (t) => {
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1 });
 
-  await page.goto(`${baseUrl}sim/phasesignalsim?e2e=1`, { waitUntil: 'domcontentloaded' });
+  await page.goto(getE2eUrl('sim/phasesignalsim'), { waitUntil: 'domcontentloaded' });
   await page.locator('.signal-panel').waitFor();
-  assert.equal(new URL(page.url()).pathname, '/sim/phasesignalsim');
+  assert.equal(new URL(page.url()).hash, '#sim/phasesignalsim');
 
-  await page.goto(`${baseUrl}?e2e=1`, { waitUntil: 'domcontentloaded' });
+  await page.goto(getE2eUrl(), { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /11 \/ LOAD FIELD/ }).click();
   await page.locator('.signal-panel').waitFor();
-  assert.equal(new URL(page.url()).pathname, '/sim/phasesignalsim');
+  assert.equal(new URL(page.url()).hash, '#sim/phasesignalsim');
   assert.equal(new URL(page.url()).search, '?e2e=1');
 
   await page.goBack();
@@ -60,7 +67,7 @@ test('SubwaySim sliders expose metadata-backed defaults and ranges', async (t) =
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
 
-  await page.goto(`${baseUrl}sim/subwaysim2?e2e=1`, { waitUntil: 'domcontentloaded' });
+  await page.goto(getE2eUrl('sim/subwaysim2'), { waitUntil: 'domcontentloaded' });
   await page.locator('.telemetry-panel').waitFor();
 
   const surfaceTemperature = page.getByRole('slider', { name: 'Surface temperature', exact: true });
@@ -89,7 +96,7 @@ test('ParamSelect supports ArrowUp and ArrowDown option navigation and selection
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1 });
 
-  await page.goto(`${baseUrl}?e2e=1`, { waitUntil: 'domcontentloaded' });
+  await page.goto(getE2eUrl(), { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /11 \/ LOAD FIELD/ }).evaluate((button) => button.click());
   await page.locator('.signal-panel').waitFor();
 
@@ -130,7 +137,7 @@ test('rail heat lab documents and compares its three transport models', async (t
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
 
-  await page.goto(`${baseUrl}?e2e=1`, { waitUntil: 'domcontentloaded' });
+  await page.goto(getE2eUrl(), { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /15 \/ LOAD FIELD/ }).evaluate((button) => button.click());
   await page.locator('.rail-heat-panel').waitFor();
   const definitions = page.locator('.rail-heat-model-details');
@@ -186,7 +193,7 @@ test('attractor defaults to its baseline model and separates field from display 
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1 });
 
-  await page.goto(`${baseUrl}?e2e=1`, { waitUntil: 'domcontentloaded' });
+  await page.goto(getE2eUrl(), { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /02 \/ LOAD FIELD/ }).evaluate((button) => button.click());
   await page.locator('.attractor-panel').waitFor();
 
@@ -222,7 +229,7 @@ test('DDF loads as a distinct hypothesis model with comparison controls', async 
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
 
-  await page.goto(`${baseUrl}?e2e=1`, { waitUntil: 'domcontentloaded' });
+  await page.goto(getE2eUrl(), { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /05 \/ LOAD FIELD/ }).click();
   await page.locator('.attractor-panel').waitFor();
   assert.match(await page.locator('.attractor-status').innerText(), /2,048 particles/);
@@ -270,7 +277,7 @@ test('amplitude gravity lab exposes positive-cell and model-difference diagnosti
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
 
-  await page.goto(`${baseUrl}?e2e=1`, { waitUntil: 'domcontentloaded' });
+  await page.goto(getE2eUrl(), { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /07 \/ LOAD FIELD/ }).click();
   await page.locator('.amplitude-panel').waitFor();
   await page.locator('canvas').waitFor();
@@ -388,7 +395,7 @@ test('amplitude gravity validation scores all models, shows JPL tracks, and repo
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
 
-  await page.goto(`${baseUrl}?e2e=1`, { waitUntil: 'domcontentloaded' });
+  await page.goto(getE2eUrl(), { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /07 \/ LOAD FIELD/ }).click();
   await page.locator('.amplitude-panel').waitFor();
   await page.getByRole('combobox', { name: 'Study mode' }).click();
@@ -452,7 +459,7 @@ test('FTLE lab switches time direction and reports deformation telemetry', async
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
 
-  await page.goto(`${baseUrl}?e2e=1`, { waitUntil: 'domcontentloaded' });
+  await page.goto(getE2eUrl(), { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /08 \/ LOAD FIELD/ }).evaluate((button) => button.click());
   await page.locator('.ftle-panel').waitFor();
   await page.locator('canvas').waitFor();
@@ -477,7 +484,7 @@ test('quantum fluid lab evolves synchronized models and exposes conservation tel
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
 
-  await page.goto(`${baseUrl}?e2e=1`, { waitUntil: 'domcontentloaded' });
+  await page.goto(getE2eUrl(), { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /09 \/ LOAD FIELD/ }).evaluate((button) => button.click());
   await page.locator('.quantum-panel').waitFor();
   await page.locator('canvas').waitFor();
@@ -630,7 +637,7 @@ test('thermal loop lab closes energy balance and labels hypothetical fluid data'
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
 
-  await page.goto(`${baseUrl}?e2e=1`, { waitUntil: 'domcontentloaded' });
+  await page.goto(getE2eUrl(), { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /10 \/ LOAD FIELD/ }).evaluate((button) => button.click());
   await page.locator('.thermal-panel').waitFor();
   assert.match(await page.getByText('Energy residual').locator('..').locator('strong').textContent(), /0\.00e\+0 W/);
@@ -649,7 +656,7 @@ test('phase signal lab detects events and labels vortex correlation as analogy',
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
 
-  await page.goto(`${baseUrl}?e2e=1`, { waitUntil: 'domcontentloaded' });
+  await page.goto(getE2eUrl(), { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /11 \/ LOAD FIELD/ }).evaluate((button) => button.click());
   await page.locator('.signal-panel').waitFor();
   assert.equal(await page.locator('.signal-trace').count(), 4);

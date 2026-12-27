@@ -213,17 +213,23 @@ function LoadingScreen() {
 
 function SimulationLoader() {
   const basePath = import.meta.env.BASE_URL;
-  const [pathname, setPathname] = useState(() => window.location.pathname);
+  const [routeHash, setRouteHash] = useState(() => window.location.hash);
   useEffect(() => {
-    const syncPathname = () => setPathname(window.location.pathname);
-    window.addEventListener('popstate', syncPathname);
-    return () => window.removeEventListener('popstate', syncPathname);
+    const syncRouteHash = () => setRouteHash(window.location.hash);
+    window.addEventListener('hashchange', syncRouteHash);
+    window.addEventListener('popstate', syncRouteHash);
+    return () => {
+      window.removeEventListener('hashchange', syncRouteHash);
+      window.removeEventListener('popstate', syncRouteHash);
+    };
   }, []);
-  const route = getSimulationRoute(pathname, SIMULATION_MODES.map(({ id }) => id), basePath);
+  const route = getSimulationRoute(window.location.pathname, SIMULATION_MODES.map(({ id }) => id), basePath, routeHash);
   const selectedSimulation = route.type === 'simulation' ? route.id : null;
   const navigate = (path) => {
-    window.history.pushState(null, '', `${path}${window.location.search}${window.location.hash}`);
-    setPathname(window.location.pathname);
+    const target = new URL(path, window.location.href);
+    target.search = window.location.search;
+    window.history.pushState(null, '', target);
+    setRouteHash(target.hash);
   };
   const onBack = () => navigate(getHomeUrl(basePath));
   let simulation = null;

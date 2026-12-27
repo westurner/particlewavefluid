@@ -8,19 +8,22 @@ function normalizePath(pathname) {
   return path === '/' ? path : path.replace(/\/$/, '');
 }
 
-export function getSimulationRoute(pathname, simulationIds, basePath = '/') {
+export function getSimulationRoute(pathname, simulationIds, basePath = '/', hash = '') {
   const base = normalizeBasePath(basePath);
   const path = normalizePath(pathname);
   const homePath = base || '/';
+  const fragment = String(hash).replace(/^#/, '').replace(/^\/+/, '');
+  const isSimulationHash = fragment.startsWith('sim/');
+  const routePath = isSimulationHash ? normalizePath(fragment) : path;
 
-  if (path === homePath || path === `${base}/index.html`) return { type: 'home' };
+  if (!isSimulationHash && (path === homePath || path === `${base}/index.html`)) return { type: 'home' };
 
-  const routePrefix = `${base}/sim/`;
-  if (!path.startsWith(routePrefix)) return { type: 'not-found' };
+  const routePrefix = isSimulationHash ? '/sim/' : `${base}/sim/`;
+  if (!routePath.startsWith(routePrefix)) return { type: 'not-found' };
 
   let id;
   try {
-    id = decodeURIComponent(path.slice(routePrefix.length));
+    id = decodeURIComponent(routePath.slice(routePrefix.length));
   } catch {
     return { type: 'not-found' };
   }
@@ -30,7 +33,7 @@ export function getSimulationRoute(pathname, simulationIds, basePath = '/') {
 
 export function getSimulationUrl(id, basePath = '/') {
   const base = normalizeBasePath(basePath);
-  return `${base}/sim/${encodeURIComponent(id)}`;
+  return `${base || ''}/#sim/${encodeURIComponent(id)}`;
 }
 
 export function getHomeUrl(basePath = '/') {
