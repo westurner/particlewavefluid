@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { NumericParamControl, ParamSelect, SimulatorParameterControls } from './lib/ParamControls.jsx';
 import { CameraPerspectiveToolbar, SimulatorBase, SimulatorPresetControls, SimulatorViewParameters } from './lib/SimulatorBase.jsx';
 import OamSolitonScene from './OamSolitonScene.jsx';
-import { applyOamOperator, createOamInputState, getActiveOamModes, getOamOperatorMatrix, getQuantumOperatorMatrix, measureOamState, OAM_MODES, OAM_OPERATOR_OPTIONS, QUDIT_DIMENSIONS, QUANTUM_OPERATOR_SCHEMA } from './oamSolitonModel.js';
+import { getActiveOamModes, getOamOperatorMatrix, getQuantumOperatorMatrix, measureOamState, OAM_MODES, OAM_OPERATOR_OPTIONS, QUDIT_DIMENSIONS, QUANTUM_OPERATOR_SCHEMA } from './oamSolitonModel.js';
+import { createOamCircuitDocument, simulateCircuitDocument } from './quantumSolitonIntegrationModel.js';
 import { createCameraViews, DEFAULT_PARTICLE_APPEARANCE_CONFIGURATION, DEFAULT_SIMULATOR_3D_PARAMETERS, readPresetLibrary, writePresetLibrary } from './lib/simulator-base.js';
 import PaletteParamControl from './lib/PaletteParamControl.jsx';
 import { sampleColorPalette } from './lib/color-palettes.js';
@@ -350,12 +351,13 @@ function SpectrumDiagram({ output, modeColors }) {
   </svg>;
 }
 
-export default function OamSolitonSim({ onBack }) {
+export default function OamSolitonSim({ onBack, onCircuitSnapshotChange, initialCircuitSnapshot }) {
   const [presetLibrary, setPresetLibrary] = useState(() => readPresetLibrary(typeof window === 'undefined' ? null : window.localStorage, OAM_PRESET_STORAGE_KEY, { Default: DEFAULT_OAM_PRESET }));
   const [currentPreset, setCurrentPreset] = useState('Default');
   const [presetName, setPresetName] = useState('');
   const initialPreset = normalizeOamPreset(presetLibrary.Default ?? DEFAULT_OAM_PRESET);
-  const [settings, setSettings] = useState(() => initialPreset.simulation);
+  const initialOamSettings = initialCircuitSnapshot?.domain === 'oam-hybrid' ? initialCircuitSnapshot.inputState?.settings : null;
+  const [settings, setSettings] = useState(() => ({ ...initialPreset.simulation, ...initialOamSettings }));
   const [viewSettings, setViewSettings] = useState(() => initialPreset.viewSettings);
   const [panelVisible, setPanelVisible] = useState(true);
   const [running, setRunning] = useState(true);
@@ -376,16 +378,13 @@ export default function OamSolitonSim({ onBack }) {
     ortho2Offset: compactViewport ? [-24, 18, -34] : [-12, 8, -18]
   }), [compactViewport]);
   const angleRadians = settings.angleDegrees * Math.PI / 180;
-  const input = useMemo(() => createOamInputState({
-    amplitudeA: settings.amplitudeA,
-    amplitudeB: settings.amplitudeB,
-    phaseA: settings.phaseA * Math.PI / 180,
-    phaseB: settings.phaseB * Math.PI / 180,
-    modeA: settings.modeA,
-    modeB: settings.modeB
-  }), [settings.amplitudeA, settings.amplitudeB, settings.modeA, settings.modeB, settings.phaseA, settings.phaseB]);
-  const output = useMemo(() => applyOamOperator(input, { operator: settings.operator, angleRadians, quditDimension: settings.quditDimension }), [angleRadians, input, settings.operator, settings.quditDimension]);
-  const measurement = useMemo(() => measureOamState(output), [output]);
+  const circuitResult = useMemo(() => simulateCircuitDocument(createOamCircuitDocument({ settings })), [settings]);
+  const input = circuitResult.inputState.amplitudes;
+  const output = circuitResult.outputState.amplitudes;
+  const measurement = circuitResult.measurements;
+  useEffect(() => {
+    onCircuitSnapshotChange?.(circuitResult);
+  }, [circuitResult, onCircuitSnapshotChange]);
   const modeColors = useMemo(() => getOamModeColors(viewSettings.modePalette), [viewSettings.modePalette]);
   const matrix = useMemo(() => getOamOperatorMatrix(settings.operator, angleRadians), [angleRadians, settings.operator]);
   const operatorMetadata = OAM_OPERATOR_OPTIONS.find(({ value }) => value === settings.operator);

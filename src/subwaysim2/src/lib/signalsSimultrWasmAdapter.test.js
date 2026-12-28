@@ -45,9 +45,9 @@ test('Signals WASM asset paths follow the Vite deployment base', () => {
   assert.deepEqual(getSignalsWasmAssetPaths('/particlewavefluid'), getSignalsWasmAssetPaths('/particlewavefluid/'));
 });
 
-test('all 19 particlewavefluid simulators map to verified Signals Rust/Lean modules', () => {
+test('all 20 particlewavefluid simulators map to verified Signals Rust/Lean modules', () => {
   const schemaKeys = Object.keys(SIMULATORS_DEFAULTS);
-  assert.equal(schemaKeys.length, 19);
+  assert.equal(schemaKeys.length, 20);
   for (const key of schemaKeys) {
     assert.ok(key in PARTICLEWAVEFLUID_TO_SIGNALS_SPEC, `missing Signals mapping for ${key}`);
     const out = evaluateSignalsModelForSimulator(key, SIMULATORS_DEFAULTS[key]);
@@ -164,7 +164,7 @@ test('Signals WASM wrappers preserve their local fallback contracts when exports
   assert.equal(evaluateTurnerGravityFactor('unsupported-model'), 1);
 });
 
-test('SIGNALS_MODEL_OPTIONS_BY_SIMULATOR covers all 19 simulators and includes Turner 17a/17b', async () => {
+test('SIGNALS_MODEL_OPTIONS_BY_SIMULATOR covers all 20 simulators and includes Turner 17a/17b', async () => {
   const { SIGNALS_MODEL_OPTIONS_BY_SIMULATOR, TURNER_GRAVITY_MODEL_OPTIONS, evaluateTurnerModel17UvTransfer } = await import('./signalsSimultrWasmAdapter.js');
   for (const key of Object.keys(SIMULATORS_DEFAULTS)) {
     const opts = SIGNALS_MODEL_OPTIONS_BY_SIMULATOR[key];
@@ -172,6 +172,7 @@ test('SIGNALS_MODEL_OPTIONS_BY_SIMULATOR covers all 19 simulators and includes T
   }
   assert.equal(TURNER_GRAVITY_MODEL_OPTIONS.length, 13);
   assert.equal(SIGNALS_MODEL_OPTIONS_BY_SIMULATOR.amplitudegravitysim.length, 15);
+  assert.equal(SIGNALS_MODEL_OPTIONS_BY_SIMULATOR.solitonbuscircuitsim[0].value, 'signals-soliton-bus-a3');
   assert.ok(Math.abs(evaluateTurnerModel17UvTransfer(0.0, 1.0) - 1.0) < 1e-12);
   assert.ok(evaluateTurnerModel17UvTransfer(0.5, 1.0) > 1.0);
 });

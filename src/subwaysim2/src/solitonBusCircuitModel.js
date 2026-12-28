@@ -3,6 +3,17 @@
  * Integrated Soliton Bus & Hybrid Circuit Simulator (`solitonbuscircuitsim`).
  * Mirrors `src/signals/numerical_adapter/src/soliton_bus_arch.rs` (Cluster A3).
  */
+import {
+  applyOamOperator,
+  createOamInputState,
+  getQuantumOperatorMatrix,
+  measureOamState,
+  OAM_MODES,
+  OAM_OPERATOR_OPTIONS,
+  QUDIT_DIMENSIONS
+} from './oamSolitonModel.js';
+
+export { OAM_MODES, OAM_OPERATOR_OPTIONS, QUDIT_DIMENSIONS };
 
 export const DEFAULT_SOLITON_BUS_PARAMS = Object.freeze({
   qnic_total_bits: 128,
@@ -56,9 +67,57 @@ export const SOLITON_BUS_PRESETS = Object.freeze([
 export const WORKBENCH_MODES = Object.freeze([
   Object.freeze({ id: 'soliton-bus', label: 'Soliton Bus (A3)' }),
   Object.freeze({ id: 'circuit-mna', label: 'Circuit MNA / RTD-NDR' }),
+  Object.freeze({ id: 'operator-circuit', label: 'Quantum Operators (21)' }),
   Object.freeze({ id: 'oam-phase', label: 'OAM & Phase / OSID' }),
   Object.freeze({ id: 'stratton-chu', label: 'Stratton–Chu / E_rel' })
 ]);
+
+export const DEFAULT_OAM_OPERATOR_SETTINGS = Object.freeze({
+  operator: 'beam-splitter',
+  angleDegrees: 45,
+  quditDimension: OAM_MODES.length,
+  amplitudeA: 1,
+  amplitudeB: 0.7,
+  phaseA: 0,
+  phaseB: 90,
+  modeA: 1,
+  modeB: -1
+});
+
+export function simulateOamOperatorCircuit(settings = {}) {
+  const configuration = { ...DEFAULT_OAM_OPERATOR_SETTINGS, ...settings };
+  const metadata = OAM_OPERATOR_OPTIONS.find(({ value }) => value === configuration.operator);
+  if (!metadata) throw new RangeError(`Unknown OAM operator: ${configuration.operator}`);
+  if (!Number.isFinite(Number(configuration.angleDegrees))) throw new TypeError('Operator angle must be finite.');
+  const angleRadians = Number(configuration.angleDegrees) * Math.PI / 180;
+  const input = createOamInputState({
+    amplitudeA: configuration.amplitudeA,
+    amplitudeB: configuration.amplitudeB,
+    phaseA: Number(configuration.phaseA) * Math.PI / 180,
+    phaseB: Number(configuration.phaseB) * Math.PI / 180,
+    modeA: configuration.modeA,
+    modeB: configuration.modeB
+  });
+  const matrix = getQuantumOperatorMatrix(configuration.operator, {
+    angleRadians,
+    quditDimension: configuration.quditDimension,
+    orbitalMode: configuration.modeA
+  });
+  const output = applyOamOperator(input, {
+    operator: configuration.operator,
+    angleRadians,
+    quditDimension: configuration.quditDimension
+  });
+  return {
+    configuration,
+    metadata,
+    angleRadians,
+    matrix,
+    input,
+    output,
+    measurement: measureOamState(output)
+  };
+}
 
 export function simulateSolitonBusFallback(rawParams = {}) {
   const p = { ...DEFAULT_SOLITON_BUS_PARAMS, ...rawParams };

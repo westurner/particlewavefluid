@@ -17,6 +17,7 @@ import { SPACE_TIE_DEFAULTS, SPACE_TIE_OPERATOR_OPTIONS, SPACE_TIE_WIDGETS } fro
 import { RAIL_HEAT_MODELS } from './railHeatModel.js';
 import { RAIL_HARVEST_MODES, RAIL_TIE_FORMULATIONS, RAIL_TIE_SCREENING_LIMITS } from './railTieModel.js';
 import { OAM_MODES, OAM_OPERATOR_OPTIONS, QUDIT_DIMENSIONS } from './oamSolitonModel.js';
+import { DEFAULT_OAM_OPERATOR_SETTINGS, DEFAULT_SOLITON_BUS_PARAMS, WORKBENCH_MODES } from './solitonBusCircuitModel.js';
 import { DEFAULT_AMPLITUDE_GRAVITY, AMPLITUDE_GRAVITY_MODES } from './amplitudeGravityModel.js';
 import { FRC_CONFIGURATIONS, FRC_EXCITATION_CONFIGURATIONS, FRC_INPUTS, FRC_RECOVERY_CONFIGURATIONS, FRC_SHAPES } from './frcModel.js';
 import { ATTRACTOR_PATH_HISTORY_SECONDS, DEFAULT_ATTRACTOR_PATH_SETTINGS } from './attractorPathModel.js';
@@ -817,6 +818,44 @@ export const SIMULATOR_PARAMETER_PROFILES = Object.freeze({
         additionalProperties: false
       }
     }
+  }),
+  solitonbuscircuitsim: profile({
+    workbenchMode: WORKBENCH_MODES[0].id,
+    params: { ...DEFAULT_SOLITON_BUS_PARAMS },
+    operatorSettings: { ...DEFAULT_OAM_OPERATOR_SETTINGS }
+  }, {
+    ranges: {
+      'params.crow_ng': [1.5, 600, 1.5],
+      'params.oam_charge': [-4, 4, 1],
+      'params.chi3_mult': [1, 10, 0.5],
+      'params.pwm_duty': [0.1, 1, 0.025],
+      'params.lhat_bragg_layers': [30, 480, 30],
+      'params.opa_gain': [1, 32, 1],
+      'params.eod_gain': [1, 32, 1],
+      'params.v_supply': [0.4, 3.3, 0.1],
+      'params.r_series': [1, 100, 1],
+      'params.i_pulse': [0.05, 2.5, 0.05],
+      'params.noise_sigma': [0, 0.08, 0.005],
+      'params.tautochrone_omega_trad_s': [1, 10, 0.1],
+      'operatorSettings.angleDegrees': [-180, 180, 1],
+      'operatorSettings.amplitudeA': [0, 1, 0.05],
+      'operatorSettings.amplitudeB': [0, 1, 0.05],
+      'operatorSettings.phaseA': [-180, 180, 5],
+      'operatorSettings.phaseB': [-180, 180, 5]
+    },
+    integers: [
+      'params.qnic_total_bits', 'params.qnic_header_bits', 'params.cordic_cycles', 'params.node_count',
+      'params.lhat_bragg_layers', 'params.oam_charge', 'operatorSettings.angleDegrees',
+      'operatorSettings.quditDimension', 'operatorSettings.modeA', 'operatorSettings.modeB'
+    ],
+    enums: {
+      workbenchMode: WORKBENCH_MODES.map(({ id }) => id),
+      'operatorSettings.operator': OAM_OPERATOR_OPTIONS.map(({ value }) => value),
+      'operatorSettings.quditDimension': QUDIT_DIMENSIONS,
+      'operatorSettings.modeA': OAM_MODES,
+      'operatorSettings.modeB': OAM_MODES
+    },
+    arrayBounds: {}
   }),
   twistorspinortrainer: profile({
     lesson: 'twistors',

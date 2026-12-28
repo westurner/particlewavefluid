@@ -1,4 +1,5 @@
 import { rankModelOutputs, summarizeModelDifference } from './model-comparison.js';
+import { simulateSolitonBusFallback } from '../solitonBusCircuitModel.js';
 
 export const DONOGHUE_ONE_LOOP_COEFF = 41 / (10 * Math.PI);
 
@@ -336,7 +337,7 @@ export function evaluateTurnerGravityFactor(mode, alphaQg = 0.05, c2 = 1.0, kapp
 }
 
 /**
- * Domain-specific `Signals` model-selector options across all 19 simulators.
+ * Domain-specific `Signals` model-selector options across all 20 simulators.
  */
 const DDF_AND_TURNER_SIGNALS_OPTIONS = Object.freeze([
   Object.freeze({ value: 'normed-tensor-splat-3d', label: 'NormedTensorGaussianSplat3D (Signals.DDF)' }),
@@ -372,6 +373,9 @@ export const SIGNALS_MODEL_OPTIONS_BY_SIMULATOR = Object.freeze({
   quantumcircuitsim: Object.freeze([
     { value: 'rust-fast-circuit', label: 'RustFastCircuit (Sparse Plücker + QFIM QNG)' },
     { value: 'mna-ngspice-oracle', label: 'Apache-2.0 MNA + ngspice-42 Oracle' }
+  ]),
+  solitonbuscircuitsim: Object.freeze([
+    { value: 'signals-soliton-bus-a3', label: 'Signals: Integrated Soliton Bus (A3)' }
   ]),
   quantumfluidsim: Object.freeze([
     { value: 'plucker-3ch-qfim', label: '3-Ch Plücker-Madelung-QFIM (F = 4 g_FS)' },
@@ -417,7 +421,7 @@ export const SIGNALS_MODEL_OPTIONS_BY_SIMULATOR = Object.freeze({
 });
 
 /**
- * Complete mapping of all 19 `particlewavefluid` simulator keys to their
+ * Complete mapping of all 20 `particlewavefluid` simulator keys to their
  * authoritative `Signals` Lean 4 and `signals-numerical-adapter` Rust engines.
  */
 export const PARTICLEWAVEFLUID_TO_SIGNALS_SPEC = Object.freeze({
@@ -493,6 +497,12 @@ export const PARTICLEWAVEFLUID_TO_SIGNALS_SPEC = Object.freeze({
     leanModule: 'Signals.GrassmannianCircuitSim',
     engine: 'RustFastCircuit'
   }),
+  solitonbuscircuitsim: Object.freeze({
+    clusterId: 'A3',
+    rustModule: 'soliton_bus_arch.rs',
+    leanModule: 'Signals.SolitonBus',
+    engine: 'simulate_soliton_bus'
+  }),
   twistorspinortrainer: Object.freeze({
     clusterId: 'C2',
     rustModule: 'superradiance.rs',
@@ -549,7 +559,7 @@ function num(value, fallback) {
 
 /**
  * Evaluate the Lean-verified `Signals` model check figures & live metrics for any
- * of the 19 `particlewavefluid` simulators (delegating to WASM where exported).
+ * of the 20 `particlewavefluid` simulators (delegating to WASM where exported).
  */
 export function evaluateSignalsModelForSimulator(simulatorId, params = {}, wasmModule = null) {
   const spec = PARTICLEWAVEFLUID_TO_SIGNALS_SPEC[simulatorId];
@@ -726,6 +736,20 @@ export function evaluateSignalsModelForSimulator(simulatorId, params = {}, wasmM
           ? wasmModule.simultr_mna_divider_dc(vIn, r1, r2)
           : (vIn * r2) / (r1 + r2);
       metrics = { vDivider, qfimOverGfs: 4.0, ckwGhz: 1.0, ckwW: 0.0 };
+      break;
+    }
+    case 'solitonbuscircuitsim': {
+      const busParams = params?.params ?? params;
+      const busSnapshot = wasmModule && typeof wasmModule.simultr_soliton_bus_json === 'function'
+        ? JSON.parse(wasmModule.simultr_soliton_bus_json(JSON.stringify(busParams)))
+        : simulateSolitonBusFallback(busParams);
+      metrics = {
+        payloadBits: busSnapshot.hud.payload_bits,
+        crowLengthMm: busSnapshot.hud.crow_length_mm,
+        cryoPwmPowerMw: busSnapshot.hud.cryo_pwm_power_mw,
+        oamQfim: busSnapshot.hud.oam_qfim_4l2,
+        lhatNetGain: busSnapshot.hud.lhat_net_readout_gain
+      };
       break;
     }
     case 'twistorspinortrainer': {

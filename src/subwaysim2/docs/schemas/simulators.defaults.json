@@ -1690,6 +1690,45 @@
       "screenSamples": 128
     }
   },
+  "solitonbuscircuitsim": {
+    "workbenchMode": "soliton-bus",
+    "params": {
+      "qnic_total_bits": 128,
+      "qnic_header_bits": 64,
+      "cordic_cycles": 12,
+      "rf_clk_ghz": 0.5,
+      "crow_ng": 300,
+      "klein_alpha": 10,
+      "chi3_mult": 5,
+      "node_count": 250,
+      "node_current_ma": 1.5,
+      "node_resistance_ohm": 500,
+      "pwm_duty": 0.375,
+      "cryo_budget_mw": 110,
+      "tautochrone_omega_trad_s": 3.696,
+      "oam_charge": 2,
+      "lhat_bragg_layers": 240,
+      "opa_gain": 16,
+      "eod_gain": 4,
+      "v_supply": 1.2,
+      "r_series": 10,
+      "i_pulse": 0.8,
+      "i_sat": 0.5,
+      "noise_sigma": 0.02,
+      "spiking_sparsity": 0.6915
+    },
+    "operatorSettings": {
+      "operator": "beam-splitter",
+      "angleDegrees": 45,
+      "quditDimension": 7,
+      "amplitudeA": 1,
+      "amplitudeB": 0.7,
+      "phaseA": 0,
+      "phaseB": 90,
+      "modeA": 1,
+      "modeB": -1
+    }
+  },
   "twistorspinortrainer": {
     "lesson": "twistors",
     "view": "expression",

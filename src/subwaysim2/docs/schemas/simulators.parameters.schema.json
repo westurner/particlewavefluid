@@ -10634,6 +10634,376 @@
       ],
       "additionalProperties": false
     },
+    "solitonbuscircuitsim": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "solitonbuscircuitsim parameters",
+      "type": "object",
+      "properties": {
+        "workbenchMode": {
+          "type": "string",
+          "default": "soliton-bus",
+          "enum": [
+            "soliton-bus",
+            "circuit-mna",
+            "operator-circuit",
+            "oam-phase",
+            "stratton-chu"
+          ],
+          "title": "Workbench Mode",
+          "description": "The selected workbench mode option."
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "qnic_total_bits": {
+              "type": "integer",
+              "default": 128,
+              "title": "Params Qnic Total Bits",
+              "description": "Numeric value for params qnic total bits."
+            },
+            "qnic_header_bits": {
+              "type": "integer",
+              "default": 64,
+              "title": "Params Qnic Header Bits",
+              "description": "Numeric value for params qnic header bits."
+            },
+            "cordic_cycles": {
+              "type": "integer",
+              "default": 12,
+              "title": "Params Cordic Cycles",
+              "description": "Numeric value for params cordic cycles."
+            },
+            "rf_clk_ghz": {
+              "type": "number",
+              "default": 0.5,
+              "title": "Params RF Clk Ghz",
+              "description": "Numeric value for params rf clk ghz."
+            },
+            "crow_ng": {
+              "type": "number",
+              "default": 300,
+              "minimum": 1.5,
+              "maximum": 600,
+              "x-step": 1.5,
+              "title": "Params Crow NG",
+              "description": "Numeric value for params crow ng."
+            },
+            "klein_alpha": {
+              "type": "number",
+              "default": 10,
+              "title": "Params Klein Alpha",
+              "description": "Numeric value for params klein alpha."
+            },
+            "chi3_mult": {
+              "type": "number",
+              "default": 5,
+              "minimum": 1,
+              "maximum": 10,
+              "x-step": 0.5,
+              "title": "Params Chi3 Mult",
+              "description": "Numeric value for params chi3 mult."
+            },
+            "node_count": {
+              "type": "integer",
+              "default": 250,
+              "title": "Params Node Count",
+              "description": "Numeric value for params node count."
+            },
+            "node_current_ma": {
+              "type": "number",
+              "default": 1.5,
+              "title": "Params Node Current MA",
+              "description": "Numeric value for params node current ma."
+            },
+            "node_resistance_ohm": {
+              "type": "number",
+              "default": 500,
+              "title": "Params Node Resistance Ohm",
+              "description": "Numeric value for params node resistance ohm."
+            },
+            "pwm_duty": {
+              "type": "number",
+              "default": 0.375,
+              "minimum": 0.1,
+              "maximum": 1,
+              "x-step": 0.025,
+              "title": "Params Pwm Duty",
+              "description": "Numeric value for params pwm duty."
+            },
+            "cryo_budget_mw": {
+              "type": "number",
+              "default": 110,
+              "title": "Params Cryo Budget MW",
+              "description": "Numeric value for params cryo budget mw."
+            },
+            "tautochrone_omega_trad_s": {
+              "type": "number",
+              "default": 3.696,
+              "minimum": 1,
+              "maximum": 10,
+              "x-step": 0.1,
+              "title": "Params Tautochrone Omega Trad S",
+              "description": "Numeric value for params tautochrone omega trad s."
+            },
+            "oam_charge": {
+              "type": "integer",
+              "default": 2,
+              "minimum": -4,
+              "maximum": 4,
+              "x-step": 1,
+              "title": "Params Oam Charge",
+              "description": "Numeric value for params oam charge."
+            },
+            "lhat_bragg_layers": {
+              "type": "integer",
+              "default": 240,
+              "minimum": 30,
+              "maximum": 480,
+              "x-step": 30,
+              "title": "Params Lhat Bragg Layers",
+              "description": "Numeric value for params lhat bragg layers."
+            },
+            "opa_gain": {
+              "type": "number",
+              "default": 16,
+              "minimum": 1,
+              "maximum": 32,
+              "x-step": 1,
+              "title": "Params Opa Gain",
+              "description": "Numeric value for params opa gain."
+            },
+            "eod_gain": {
+              "type": "number",
+              "default": 4,
+              "minimum": 1,
+              "maximum": 32,
+              "x-step": 1,
+              "title": "Params Eod Gain",
+              "description": "Numeric value for params eod gain."
+            },
+            "v_supply": {
+              "type": "number",
+              "default": 1.2,
+              "minimum": 0.4,
+              "maximum": 3.3,
+              "x-step": 0.1,
+              "title": "Params V Supply",
+              "description": "Numeric value for params v supply."
+            },
+            "r_series": {
+              "type": "number",
+              "default": 10,
+              "minimum": 1,
+              "maximum": 100,
+              "x-step": 1,
+              "title": "Params R Series",
+              "description": "Numeric value for params r series."
+            },
+            "i_pulse": {
+              "type": "number",
+              "default": 0.8,
+              "minimum": 0.05,
+              "maximum": 2.5,
+              "x-step": 0.05,
+              "title": "Params I Pulse",
+              "description": "Numeric value for params i pulse."
+            },
+            "i_sat": {
+              "type": "number",
+              "default": 0.5,
+              "title": "Params I Sat",
+              "description": "Numeric value for params i sat."
+            },
+            "noise_sigma": {
+              "type": "number",
+              "default": 0.02,
+              "minimum": 0,
+              "maximum": 0.08,
+              "x-step": 0.005,
+              "title": "Params Noise Sigma",
+              "description": "Numeric value for params noise sigma."
+            },
+            "spiking_sparsity": {
+              "type": "number",
+              "default": 0.6915,
+              "title": "Params Spiking Sparsity",
+              "description": "Numeric value for params spiking sparsity."
+            }
+          },
+          "required": [
+            "qnic_total_bits",
+            "qnic_header_bits",
+            "cordic_cycles",
+            "rf_clk_ghz",
+            "crow_ng",
+            "klein_alpha",
+            "chi3_mult",
+            "node_count",
+            "node_current_ma",
+            "node_resistance_ohm",
+            "pwm_duty",
+            "cryo_budget_mw",
+            "tautochrone_omega_trad_s",
+            "oam_charge",
+            "lhat_bragg_layers",
+            "opa_gain",
+            "eod_gain",
+            "v_supply",
+            "r_series",
+            "i_pulse",
+            "i_sat",
+            "noise_sigma",
+            "spiking_sparsity"
+          ],
+          "additionalProperties": false,
+          "title": "Params",
+          "description": "A group of related params settings."
+        },
+        "operatorSettings": {
+          "type": "object",
+          "properties": {
+            "operator": {
+              "type": "string",
+              "default": "beam-splitter",
+              "enum": [
+                "beam-splitter",
+                "phase-shift",
+                "hadamard",
+                "swap",
+                "pauli-x",
+                "pauli-y",
+                "pauli-z",
+                "rotation-x",
+                "rotation-y",
+                "rotation-z",
+                "phase-s",
+                "phase-t",
+                "oam-rotation",
+                "identity",
+                "controlled-oam-sum",
+                "controlled-oam-phase",
+                "cnot",
+                "cz",
+                "toffoli",
+                "fredkin-cswap",
+                "all-optical-lif"
+              ],
+              "title": "Operator Settings Operator",
+              "description": "The selected operator settings operator option."
+            },
+            "angleDegrees": {
+              "type": "integer",
+              "default": 45,
+              "minimum": -180,
+              "maximum": 180,
+              "x-step": 1,
+              "title": "Operator Settings Angle Degrees",
+              "description": "Numeric value for operator settings angle degrees."
+            },
+            "quditDimension": {
+              "type": "integer",
+              "default": 7,
+              "enum": [
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "title": "Operator Settings Qudit Dimension",
+              "description": "The selected operator settings qudit dimension option."
+            },
+            "amplitudeA": {
+              "type": "number",
+              "default": 1,
+              "minimum": 0,
+              "maximum": 1,
+              "x-step": 0.05,
+              "title": "Operator Settings Amplitude A",
+              "description": "Numeric value for operator settings amplitude a."
+            },
+            "amplitudeB": {
+              "type": "number",
+              "default": 0.7,
+              "minimum": 0,
+              "maximum": 1,
+              "x-step": 0.05,
+              "title": "Operator Settings Amplitude B",
+              "description": "Numeric value for operator settings amplitude b."
+            },
+            "phaseA": {
+              "type": "number",
+              "default": 0,
+              "minimum": -180,
+              "maximum": 180,
+              "x-step": 5,
+              "title": "Operator Settings Phase A",
+              "description": "Numeric value for operator settings phase a."
+            },
+            "phaseB": {
+              "type": "number",
+              "default": 90,
+              "minimum": -180,
+              "maximum": 180,
+              "x-step": 5,
+              "title": "Operator Settings Phase B",
+              "description": "Numeric value for operator settings phase b."
+            },
+            "modeA": {
+              "type": "integer",
+              "default": 1,
+              "enum": [
+                -3,
+                -2,
+                -1,
+                0,
+                1,
+                2,
+                3
+              ],
+              "title": "Operator Settings Mode A",
+              "description": "The selected operator settings mode a option."
+            },
+            "modeB": {
+              "type": "integer",
+              "default": -1,
+              "enum": [
+                -3,
+                -2,
+                -1,
+                0,
+                1,
+                2,
+                3
+              ],
+              "title": "Operator Settings Mode B",
+              "description": "The selected operator settings mode b option."
+            }
+          },
+          "required": [
+            "operator",
+            "angleDegrees",
+            "quditDimension",
+            "amplitudeA",
+            "amplitudeB",
+            "phaseA",
+            "phaseB",
+            "modeA",
+            "modeB"
+          ],
+          "additionalProperties": false,
+          "title": "Operator Settings",
+          "description": "A group of related operator settings settings."
+        }
+      },
+      "required": [
+        "workbenchMode",
+        "params",
+        "operatorSettings"
+      ],
+      "additionalProperties": false
+    },
     "twistorspinortrainer": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "twistorspinortrainer parameters",
@@ -13727,6 +14097,22 @@
         },
         "parameters": {
           "$ref": "#/$defs/quantumcircuitsim"
+        }
+      },
+      "required": [
+        "simulationId",
+        "parameters"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "simulationId": {
+          "const": "solitonbuscircuitsim"
+        },
+        "parameters": {
+          "$ref": "#/$defs/solitonbuscircuitsim"
         }
       },
       "required": [

@@ -93,7 +93,7 @@ test('parameter registry covers every simulator route and preserves special sche
     'waveinterferencesim', 'simpleattractorsim', 'sqgblackholesim', 'frcfusionsim', 'ddfblackholesim',
     'subwaysim2', 'amplitudegravitysim', 'ftlelabsim', 'quantumfluidsim', 'thermalloopsim',
     'phasesignalsim', 'longitudinallasersim', 'oamsolitonsim', 'railtiesim', 'railheatsim',
-    'spacetieaccelerator', 'halbachlinearmotor', 'quantumcircuitsim', 'twistorspinortrainer'
+    'spacetieaccelerator', 'halbachlinearmotor', 'quantumcircuitsim', 'twistorspinortrainer', 'solitonbuscircuitsim'
   ];
   const registry = generateSimulatorParameterSchemaRegistry();
   assert.deepEqual(Object.keys(SIMULATOR_PARAMETER_PROFILES).sort(), expectedIds.sort());

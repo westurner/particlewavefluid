@@ -3,13 +3,19 @@ import { TelemetryHud } from './lib/TelemetryHud.jsx';
 import {
   buildCircuitMnaNodes,
   buildStrattonChuLadderPoints,
+  DEFAULT_OAM_OPERATOR_SETTINGS,
   DEFAULT_SOLITON_BUS_PARAMS,
   evalOamAndNoisyOsidViaWasm,
   findNearestPoint,
+  OAM_MODES,
+  OAM_OPERATOR_OPTIONS,
+  QUDIT_DIMENSIONS,
+  simulateOamOperatorCircuit,
   simulateSolitonBusViaWasm,
   SOLITON_BUS_PRESETS,
   WORKBENCH_MODES
 } from './solitonBusCircuitModel.js';
+import { createSolitonBusReadoutHandoff } from './quantumSolitonIntegrationModel.js';
 
 const PARAM_SLIDERS = [
   { key: 'crow_ng', label: 'CROW group index n_g', min: 1.5, max: 600, step: 1.5 },
@@ -26,9 +32,67 @@ const PARAM_SLIDERS = [
   { key: 'tautochrone_omega_trad_s', label: 'Tautochrone ω (Trad/s)', min: 1.0, max: 10.0, step: 0.1 }
 ];
 
-export default function SolitonBusCircuitSim({ onBack }) {
+function drawOperatorCircuit(ctx, width, height, circuit) {
+  const { metadata, input, output } = circuit;
+  const rowHeight = Math.max(12, (height - 104) / (OAM_MODES.length * 2));
+  const maxAmplitude = Math.max(0.01, ...input.flat().map(({ re, im }) => Math.hypot(re, im)), ...output.flat().map(({ re, im }) => Math.hypot(re, im)));
+  const inputX = width * 0.24;
+  const outputX = width * 0.68;
+  const barWidth = Math.max(24, width * 0.14);
+  const firstY = (height - rowHeight * OAM_MODES.length * 2) / 2 + 46;
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '600 14px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillText('INPUT', inputX + barWidth / 2, 28);
+  ctx.fillText(`${metadata.arity}R OPERATOR`, width / 2, 28);
+  ctx.fillText('OUTPUT', outputX + barWidth / 2, 28);
+  ctx.textAlign = 'start';
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = '700 13px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillText(metadata.shortName, width / 2, 48);
+  ctx.textAlign = 'start';
+
+  for (let modeIndex = 0; modeIndex < OAM_MODES.length; modeIndex += 1) {
+    for (let rail = 0; rail < 2; rail += 1) {
+      const y = firstY + (modeIndex * 2 + rail) * rowHeight;
+      const incoming = input[modeIndex][rail];
+      const outgoing = output[modeIndex][rail];
+      const inputMagnitude = Math.hypot(incoming.re, incoming.im);
+      const outputMagnitude = Math.hypot(outgoing.re, outgoing.im);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '10px system-ui';
+      ctx.fillText(`ℓ ${OAM_MODES[modeIndex]} · ${rail === 0 ? 'A' : 'B'}`, 8, y + 10);
+      ctx.fillStyle = 'rgba(56,189,248,0.78)';
+      ctx.fillRect(inputX, y, barWidth * inputMagnitude / maxAmplitude, Math.max(3, rowHeight * 0.52));
+      ctx.fillStyle = 'rgba(52,211,153,0.82)';
+      ctx.fillRect(outputX, y, barWidth * outputMagnitude / maxAmplitude, Math.max(3, rowHeight * 0.52));
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '9px system-ui';
+      ctx.fillText(`${outputMagnitude.toFixed(2)} · ${Math.atan2(outgoing.im, outgoing.re).toFixed(2)} rad`, outputX, y + Math.max(12, rowHeight * 0.9));
+    }
+  }
+
+  const gateWidth = Math.min(120, width * 0.22);
+  const gateHeight = Math.min(58, rowHeight * 2.4);
+  const gateX = width / 2 - gateWidth / 2;
+  const gateY = height / 2 - gateHeight / 2;
+  ctx.fillStyle = 'rgba(56,189,248,0.14)';
+  ctx.fillRect(gateX, gateY, gateWidth, gateHeight);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(gateX, gateY, gateWidth, gateHeight);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '600 11px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillText(metadata.shortName, width / 2, gateY + gateHeight / 2 + 4);
+  ctx.textAlign = 'start';
+}
+
+export default function SolitonBusCircuitSim({ onBack, circuitSnapshot }) {
   const [mode, setMode] = useState('soliton-bus');
   const [params, setParams] = useState({ ...DEFAULT_SOLITON_BUS_PARAMS });
+  const [operatorSettings, setOperatorSettings] = useState({ ...DEFAULT_OAM_OPERATOR_SETTINGS });
   const [wasmMod, setWasmMod] = useState(null);
   const [wasmStatus, setWasmStatus] = useState('loading');
   const [hovered, setHovered] = useState(null);
@@ -64,6 +128,9 @@ export default function SolitonBusCircuitSim({ onBack }) {
 
   const snapshot = useMemo(() => simulateSolitonBusViaWasm(wasmMod, params), [wasmMod, params]);
   const oamAudit = useMemo(() => evalOamAndNoisyOsidViaWasm(wasmMod), [wasmMod]);
+  const circuitHandoff = useMemo(() => createSolitonBusReadoutHandoff(circuitSnapshot, snapshot), [circuitSnapshot, snapshot]);
+  const operatorCircuit = useMemo(() => simulateOamOperatorCircuit(operatorSettings), [operatorSettings]);
+  const operatorMetadata = operatorCircuit.metadata;
 
   const points = useMemo(() => {
     if (mode === 'circuit-mna') return buildCircuitMnaNodes(snapshot);
@@ -111,7 +178,9 @@ export default function SolitonBusCircuitSim({ onBack }) {
         ctx.scale(zoom, zoom);
         ctx.translate(-W / 2, -H / 2);
 
-        if (mode === 'oam-phase') {
+        if (mode === 'operator-circuit') {
+          drawOperatorCircuit(ctx, W, H, operatorCircuit);
+        } else if (mode === 'oam-phase') {
           const l = snapshot.params.oam_charge;
           const size = Math.min(W, H) * 0.68;
           const ox = (W - size) / 2;
@@ -194,11 +263,11 @@ export default function SolitonBusCircuitSim({ onBack }) {
     };
     rafId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(rafId);
-  }, [mode, points, snapshot, pinnedId, hovered, running, zoom]);
+  }, [mode, points, snapshot, operatorCircuit, pinnedId, hovered, running, zoom]);
 
   const handleMouseMove = (event) => {
     const rect = canvasWrapRef.current?.getBoundingClientRect();
-    if (!rect || mode === 'oam-phase') { setHovered(null); return; }
+    if (!rect || mode === 'oam-phase' || mode === 'operator-circuit') { setHovered(null); return; }
     const sx = event.clientX - rect.left;
     const sy = event.clientY - rect.top;
     const wx = rect.width / 2 + (sx - rect.width / 2) / zoom;
@@ -257,6 +326,55 @@ export default function SolitonBusCircuitSim({ onBack }) {
               <input type="range" min={s.min} max={s.max} step={s.step} value={params[s.key]} onChange={(e) => setParams((prev) => ({ ...prev, [s.key]: Number(e.target.value) }))} style={{ width: '100%', accentColor: '#38bdf8' }} />
             </label>
           ))}
+          {mode === 'operator-circuit' && (
+            <fieldset style={{ border: '1px solid #263552', borderRadius: 6, padding: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.4rem', margin: 0 }}>
+              <legend style={{ fontSize: '0.68rem', textTransform: 'uppercase', color: '#94a3b8', padding: '0 4px' }}>Quantum operator (21)</legend>
+              <label style={{ fontSize: '0.72rem' }}>Apply operator
+                <select value={operatorSettings.operator} onChange={(event) => {
+                  const operator = OAM_OPERATOR_OPTIONS.find(({ value }) => value === event.target.value);
+                  if (operator) setOperatorSettings((current) => ({ ...current, operator: operator.value, quditDimension: Math.max(current.quditDimension, operator.minimumQuditDimension) }));
+                }} style={{ width: '100%', marginTop: 3, background: '#162238', color: '#e2e8f0', border: '1px solid #263552', borderRadius: 6, padding: '0.35rem' }}>
+                  {OAM_OPERATOR_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              {operatorMetadata.type !== 'unary' && <>
+                <label style={{ fontSize: '0.72rem' }}>OAM qudit dimension
+                  <select value={operatorSettings.quditDimension} onChange={(event) => setOperatorSettings((current) => ({ ...current, quditDimension: Number(event.target.value) }))} style={{ width: '100%', marginTop: 3, background: '#162238', color: '#e2e8f0', border: '1px solid #263552', borderRadius: 6, padding: '0.35rem' }}>
+                    {QUDIT_DIMENSIONS.filter((dimension) => dimension >= operatorMetadata.minimumQuditDimension).map((dimension) => <option key={dimension} value={dimension}>{dimension} levels</option>)}
+                  </select>
+                </label>
+                <span style={{ fontSize: '0.68rem', color: '#94a3b8' }}>{operatorMetadata.arity}-register operation · {operatorMetadata.registers.join(' × ')}</span>
+              </>}
+              {operatorMetadata.parameter && <label style={{ fontSize: '0.72rem' }}>{operatorMetadata.parameter.name} ({operatorMetadata.parameter.symbol})
+                <input type="range" min={operatorMetadata.parameter.min} max={operatorMetadata.parameter.max} step={1} value={operatorSettings.angleDegrees} onChange={(event) => setOperatorSettings((current) => ({ ...current, angleDegrees: Number(event.target.value) }))} style={{ width: '100%', accentColor: '#38bdf8' }} />
+                <span style={{ color: '#38bdf8' }}>{operatorSettings.angleDegrees}°</span>
+              </label>}
+              <label style={{ fontSize: '0.72rem' }}>Input mode A
+                <select value={operatorSettings.modeA} onChange={(event) => setOperatorSettings((current) => ({ ...current, modeA: Number(event.target.value) }))} style={{ width: '100%', marginTop: 3, background: '#162238', color: '#e2e8f0', border: '1px solid #263552', borderRadius: 6, padding: '0.35rem' }}>
+                  {OAM_MODES.map((orbitalMode) => <option key={orbitalMode} value={orbitalMode}>ℓ = {orbitalMode}</option>)}
+                </select>
+              </label>
+              <label style={{ fontSize: '0.72rem' }}>Input mode B
+                <select value={operatorSettings.modeB} onChange={(event) => setOperatorSettings((current) => ({ ...current, modeB: Number(event.target.value) }))} style={{ width: '100%', marginTop: 3, background: '#162238', color: '#e2e8f0', border: '1px solid #263552', borderRadius: 6, padding: '0.35rem' }}>
+                  {OAM_MODES.map((orbitalMode) => <option key={orbitalMode} value={orbitalMode}>ℓ = {orbitalMode}</option>)}
+                </select>
+              </label>
+              <label style={{ fontSize: '0.72rem' }}>Input amplitudes A / B
+                <div style={{ display: 'flex', gap: 6 }}>
+                  {[['amplitudeA', 'A'], ['amplitudeB', 'B']].map(([key, rail]) => <label key={key} style={{ flex: 1, color: '#94a3b8' }}>{rail}: {operatorSettings[key].toFixed(2)}
+                    <input aria-label={`Input amplitude ${rail}`} type="range" min={0} max={1} step={0.05} value={operatorSettings[key]} onChange={(event) => setOperatorSettings((current) => ({ ...current, [key]: Number(event.target.value) }))} style={{ width: '100%', accentColor: '#38bdf8' }} />
+                  </label>)}
+                </div>
+              </label>
+              <label style={{ fontSize: '0.72rem' }}>Input phases A / B (degrees)
+                <div style={{ display: 'flex', gap: 6 }}>
+                  {[['phaseA', 'A'], ['phaseB', 'B']].map(([key, rail]) => <label key={key} style={{ flex: 1, color: '#94a3b8' }}>{rail}: {operatorSettings[key]}°
+                    <input aria-label={`Input phase ${rail}`} type="range" min={-180} max={180} step={5} value={operatorSettings[key]} onChange={(event) => setOperatorSettings((current) => ({ ...current, [key]: Number(event.target.value) }))} style={{ width: '100%', accentColor: '#38bdf8' }} />
+                  </label>)}
+                </div>
+              </label>
+            </fieldset>
+          )}
           <button type="button" onClick={() => setRunning((r) => !r)} style={{ background: '#162238', color: '#e2e8f0', border: '1px solid #263552', borderRadius: 6, padding: '0.4rem', cursor: 'pointer' }}>
             {running ? 'Pause Pulses' : 'Resume Pulses'}
           </button>
@@ -302,6 +420,48 @@ export default function SolitonBusCircuitSim({ onBack }) {
         </div>
 
         <aside style={{ background: '#0f172a', borderLeft: '1px solid #263552', padding: '0.75rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+          {circuitHandoff && <section aria-label="Circuit readout handoff" style={{ background: '#162238', border: '1px solid #38bdf8', borderRadius: 8, padding: '0.65rem', fontSize: '0.72rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <strong style={{ color: '#38bdf8' }}>Circuit payload → Stage 6 readout</strong>
+            <span>{circuitHandoff.sourceDomain} · {circuitHandoff.instructionCount} instruction(s) · ΣI {circuitHandoff.measurements.totalIntensity.toFixed(4)}</span>
+            <span>Bus backend: {circuitHandoff.busBackend}</span>
+            <small style={{ color: '#94a3b8', lineHeight: 1.35 }}>Readout handoff only. Circuit data is displayed beside bus telemetry; no unsupported physical coupling is inferred.</small>
+          </section>}
+          {mode === 'operator-circuit' ? <>
+            <h3 style={{ margin: 0, fontSize: '0.74rem', textTransform: 'uppercase', color: '#94a3b8' }}>Operator Output</h3>
+            <div style={{ background: '#162238', border: '1px solid #263552', borderRadius: 8, padding: '0.65rem', fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <strong style={{ color: '#38bdf8' }}>{operatorMetadata.label}</strong>
+              <span>{operatorMetadata.arity}-register · {operatorMetadata.matrixDimension} · {operatorMetadata.matrixKind}</span>
+              <span>Total intensity: <b>{operatorCircuit.measurement.totalIntensity.toFixed(4)}</b></span>
+              <span>Rail probabilities: <b>{operatorCircuit.measurement.railProbabilities.map((probability) => `${(probability * 100).toFixed(1)}%`).join(' / ')}</b></span>
+              <span>Matrix size: <b>{operatorCircuit.matrix.length} × {operatorCircuit.matrix.length}</b></span>
+            </div>
+            <h3 style={{ margin: '0.25rem 0 0', fontSize: '0.74rem', textTransform: 'uppercase', color: '#94a3b8' }}>Output OAM Distribution</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: '0.68rem' }}>
+              {OAM_MODES.map((orbitalMode, modeIndex) => <div key={orbitalMode} style={{ display: 'grid', gridTemplateColumns: '42px 1fr 1fr', gap: 4, padding: '0.2rem 0.35rem', background: '#162238', border: '1px solid #263552', borderRadius: 5 }}>
+                <b>ℓ {orbitalMode}</b>
+                {[0, 1].map((rail) => {
+                  const amplitude = operatorCircuit.output[modeIndex][rail];
+                  return <span key={rail} style={{ color: rail === 0 ? '#38bdf8' : '#34d399' }}>{rail === 0 ? 'A' : 'B'}: {(amplitude.re ** 2 + amplitude.im ** 2).toFixed(3)}</span>;
+                })}
+              </div>)}
+            </div>
+            <details style={{ fontSize: '0.7rem' }}>
+              <summary>Operator table ({OAM_OPERATOR_OPTIONS.length})</summary>
+              <div style={{ overflowX: 'auto', marginTop: 5 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.64rem' }}>
+                  <thead><tr>{['Operator', 'Registers', 'Arity', 'Controls', 'Targets', 'Matrix'].map((heading) => <th key={heading} style={{ textAlign: 'left', padding: '3px', color: '#94a3b8', borderBottom: '1px solid #263552' }}>{heading}</th>)}</tr></thead>
+                  <tbody>{OAM_OPERATOR_OPTIONS.map((operator) => <tr key={operator.value} style={{ background: operator.value === operatorSettings.operator ? 'rgba(56,189,248,0.12)' : 'transparent' }}>
+                    <td title={operator.label} style={{ padding: '3px', borderBottom: '1px solid #1e293b' }}>{operator.value}</td>
+                    <td style={{ padding: '3px', borderBottom: '1px solid #1e293b' }}>{operator.registers.join(' × ')}</td>
+                    <td style={{ padding: '3px', borderBottom: '1px solid #1e293b' }}>{operator.arity}</td>
+                    <td style={{ padding: '3px', borderBottom: '1px solid #1e293b' }}>{operator.controls.join('; ') || '—'}</td>
+                    <td style={{ padding: '3px', borderBottom: '1px solid #1e293b' }}>{operator.targets.join('; ')}</td>
+                    <td style={{ padding: '3px', borderBottom: '1px solid #1e293b' }}>{operator.matrixDimension}</td>
+                  </tr>)}</tbody>
+                </table>
+              </div>
+            </details>
+          </> : <>
           <h3 style={{ margin: 0, fontSize: '0.74rem', textTransform: 'uppercase', color: '#94a3b8' }}>Pinned Point Inspector</h3>
           {pinnedNode && (
             <div style={{ background: '#162238', border: '1px solid #263552', borderRadius: 8, padding: '0.65rem', fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -329,6 +489,7 @@ export default function SolitonBusCircuitSim({ onBack }) {
               </div>
             ))}
           </div>
+          </>}
         </aside>
       </section>
     </main>

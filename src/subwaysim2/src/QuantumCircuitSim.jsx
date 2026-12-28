@@ -1,6 +1,7 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { NumericParamControl, ParamSelect } from './lib/ParamControls.jsx';
 import { SimulatorBase } from './lib/SimulatorBase.jsx';
+import { createQubitCircuitDocument, createQubitCircuitSnapshot, simulateCircuitDocument } from './quantumSolitonIntegrationModel.js';
 import {
   compareQuantumCircuitModels,
   DEFAULT_CLASSICAL_INTENSITY_SETTINGS,
@@ -11,7 +12,6 @@ import {
   QUANTUM_CIRCUIT_MODELS,
   sampleIntensityMeasurement,
   simulateClassicalIntensityDetector,
-  simulateIntensityCircuit
 } from './quantumCircuitModel.js';
 
 const BELL_GATES = [{ type: 'H', target: 0 }, { type: 'CNOT', control: 0, target: 1 }];
@@ -89,26 +89,47 @@ function IntensityReadout({ circuit, shotCounts, modelLabel, showFieldMode = fal
   </section>;
 }
 
-export default function QuantumCircuitSim({ onBack }) {
-  const [qubitCount, setQubitCount] = useState(2);
-  const [initialState, setInitialState] = useState('00');
-  const [gates, setGates] = useState(BELL_GATES);
+export default function QuantumCircuitSim({ onBack, onCircuitSnapshotChange, initialCircuitSnapshot }) {
+  const initialQubitSnapshot = initialCircuitSnapshot?.domain === 'qubit' ? initialCircuitSnapshot : null;
+  const initialQubitCount = initialQubitSnapshot?.registers.find(({ kind }) => kind === 'qubit')?.count ?? 2;
+  const [qubitCount, setQubitCount] = useState(initialQubitCount);
+  const [initialState, setInitialState] = useState(initialQubitSnapshot?.inputState ?? '00');
+  const [gates, setGates] = useState(() => initialQubitSnapshot
+    ? initialQubitSnapshot.instructions.map(({ legacyType, operator, controls, targets }) => ({
+      type: legacyType ?? Object.entries({ H: 'hadamard', X: 'pauli-x', Z: 'pauli-z', S: 'phase-s', CNOT: 'cnot' }).find(([, operatorId]) => operatorId === operator)?.[0],
+      target: targets[0],
+      ...(operator === 'cnot' ? { control: controls[0] } : {})
+    }))
+    : BELL_GATES);
   const [gateType, setGateType] = useState('H');
   const [targetQubit, setTargetQubit] = useState(0);
   const [controlQubit, setControlQubit] = useState(0);
   const [shotCounts, setShotCounts] = useState({});
   const [lastMeasurement, setLastMeasurement] = useState(null);
   const [panelVisible, setPanelVisible] = useState(true);
-  const [simulationModel, setSimulationModel] = useState('ideal');
+  const [simulationModel, setSimulationModel] = useState(initialQubitSnapshot?.metadata.model ?? 'ideal');
   const [comparisonEnabled, setComparisonEnabled] = useState(false);
   const [comparisonReference, setComparisonReference] = useState('ideal');
-  const [detectorSettings, setDetectorSettings] = useState(() => ({ ...DEFAULT_CLASSICAL_INTENSITY_SETTINGS }));
+  const [detectorSettings, setDetectorSettings] = useState(() => ({
+    ...DEFAULT_CLASSICAL_INTENSITY_SETTINGS,
+    ...(initialQubitSnapshot?.metadata.detectorSettings ?? {})
+  }));
   const [optimizationResult, setOptimizationResult] = useState(null);
   const [optimizationProgress, setOptimizationProgress] = useState(null);
   const [optimizationError, setOptimizationError] = useState('');
-  const idealCircuit = useMemo(() => simulateIntensityCircuit({ qubitCount, initialState, gates }), [gates, initialState, qubitCount]);
+  const idealCircuit = useMemo(() => simulateCircuitDocument(createQubitCircuitDocument({ qubitCount, initialState, gates })), [gates, initialState, qubitCount]);
   const detectorCircuit = useMemo(() => simulateClassicalIntensityDetector(idealCircuit, detectorSettings), [detectorSettings, idealCircuit]);
   const circuit = simulationModel === 'classical-detector' ? detectorCircuit : idealCircuit;
+  useEffect(() => {
+    onCircuitSnapshotChange?.(createQubitCircuitSnapshot({
+      qubitCount,
+      initialState,
+      gates,
+      circuit,
+      model: simulationModel,
+      detectorSettings
+    }));
+  }, [circuit, detectorSettings, gates, initialState, onCircuitSnapshotChange, qubitCount, simulationModel]);
   const modelOutputs = { ideal: idealCircuit, 'classical-detector': detectorCircuit };
   const comparisonCandidate = comparisonReference === 'ideal' ? 'classical-detector' : 'ideal';
   const comparisonSummary = useMemo(() => comparisonEnabled

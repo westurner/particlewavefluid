@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  createCircuitSnapshot,
+  createOamCircuitDocument,
+  createQubitCircuitDocument,
+  createSolitonBusReadoutHandoff,
+  INTEGRATED_OPERATOR_CATALOG,
+  LEGACY_GATE_OPERATOR_IDS,
+  simulateCircuitDocument
+} from './quantumSolitonIntegrationModel.js';
+import { OAM_OPERATOR_OPTIONS } from './oamSolitonModel.js';
+import { DEFAULT_OAM_OPERATOR_SETTINGS, simulateSolitonBusFallback } from './solitonBusCircuitModel.js';
+
+test('integrated catalog exposes every OAM operator and maps legacy quantum gates', () => {
+  assert.equal(INTEGRATED_OPERATOR_CATALOG.length, 21);
+  assert.deepEqual(INTEGRATED_OPERATOR_CATALOG.map(({ value }) => value), OAM_OPERATOR_OPTIONS.map(({ value }) => value));
+  assert.deepEqual(LEGACY_GATE_OPERATOR_IDS, {
+    H: 'hadamard',
+    X: 'pauli-x',
+    Z: 'pauli-z',
+    S: 'phase-s',
+    CNOT: 'cnot'
+  });
+});
+
+test('canonical qubit documents execute through the existing quantum model', () => {
+  const document = createQubitCircuitDocument({
+    qubitCount: 2,
+    initialState: '00',
+    gates: [{ type: 'H', target: 0 }, { type: 'CNOT', control: 0, target: 1 }]
+  });
+  const result = simulateCircuitDocument(document);
+  assert.equal(result.domain, 'qubit');
+  assert.equal(result.instructions.length, 2);
+  assert.ok(Math.abs(result.outcomes[0].intensity - 0.5) < 1e-12);
+  assert.ok(Math.abs(result.outcomes[3].intensity - 0.5) < 1e-12);
+});
+
+test('canonical OAM documents execute ordered operators and preserve measurements', () => {
+  const document = createOamCircuitDocument({ settings: DEFAULT_OAM_OPERATOR_SETTINGS });
+  const result = simulateCircuitDocument({
+    ...document,
+    instructions: [
+      { operator: 'hadamard', controls: [], targets: ['dual-rail qubit'], parameters: {} },
+      { operator: 'pauli-z', controls: [], targets: ['dual-rail qubit'], parameters: {} }
+    ]
+  });
+  assert.equal(result.domain, 'oam-hybrid');
+  assert.equal(result.instructions.length, 2);
+  assert.ok(result.measurements.totalIntensity > 0);
+  assert.ok(result.outputState.amplitudes.flat().every(({ re, im }) => Number.isFinite(re) && Number.isFinite(im)));
+});
+
+test('bus readout accepts circuit results as an explicit telemetry-only handoff', () => {
+  const document = createQubitCircuitDocument({ qubitCount: 1, initialState: '0', gates: [{ type: 'H', target: 0 }] });
+  const circuit = simulateCircuitDocument(document);
+  const bus = simulateSolitonBusFallback();
+  const handoff = createSolitonBusReadoutHandoff(circuit, bus);
+  assert.equal(handoff.stageId, 'readout');
+  assert.equal(handoff.sourceDomain, 'qubit');
+  assert.equal(handoff.physicalCouplingApplied, false);
+});
+
+test('circuit document validation rejects unsupported versions and domains', () => {
+  assert.throws(() => simulateCircuitDocument({ version: 99, domain: 'qubit', registers: [], instructions: [] }), TypeError);
+  assert.throws(() => createCircuitSnapshot({
+    domain: 'unsupported',
+    registers: [{ id: 'q', kind: 'qubit' }],
+    instructions: [],
+    inputState: '0',
+    outputState: [],
+    measurements: {}
+  }), RangeError);
+  assert.throws(() => createSolitonBusReadoutHandoff({ version: 99 }, { backend: 'js-fallback' }), TypeError);
+});

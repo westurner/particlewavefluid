@@ -33,10 +33,10 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const defaultsPath = path.resolve(__dirname, '../docs/schemas/simulators.defaults.json');
 
-test('all 19 simulator schema keys match PARTICLEWAVEFLUID_TO_SIGNALS_SPEC and have unique options', () => {
+test('all 20 simulator schema keys match PARTICLEWAVEFLUID_TO_SIGNALS_SPEC and have unique options', () => {
   const defaults = JSON.parse(fs.readFileSync(defaultsPath, 'utf8'));
   const schemaKeys = Object.keys(defaults).sort();
-  assert.equal(schemaKeys.length, 19);
+  assert.equal(schemaKeys.length, 20);
   assert.deepEqual(Object.keys(PARTICLEWAVEFLUID_TO_SIGNALS_SPEC).sort(), schemaKeys);
   assert.deepEqual(Object.keys(SIGNALS_MODEL_OPTIONS_BY_SIMULATOR).sort(), schemaKeys);
 

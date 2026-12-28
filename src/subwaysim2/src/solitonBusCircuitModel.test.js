@@ -3,9 +3,12 @@ import { describe, it } from 'node:test';
 import {
   buildCircuitMnaNodes,
   buildStrattonChuLadderPoints,
+  DEFAULT_OAM_OPERATOR_SETTINGS,
   DEFAULT_SOLITON_BUS_PARAMS,
   evalOamAndNoisyOsidViaWasm,
   findNearestPoint,
+  OAM_OPERATOR_OPTIONS,
+  simulateOamOperatorCircuit,
   simulateSolitonBusFallback,
   simulateSolitonBusViaWasm
 } from './solitonBusCircuitModel.js';
@@ -98,5 +101,25 @@ describe('solitonBusCircuitModel', () => {
     assert.equal(simulateSolitonBusViaWasm(wasm).backend, 'wasm');
     assert.equal(simulateSolitonBusViaWasm(null).backend, 'js-fallback');
     assert.equal(evalOamAndNoisyOsidViaWasm(wasm).backend, 'wasm-audit');
+  });
+
+  it('exposes and simulates every OAM operator in the soliton-bus workbench', () => {
+    assert.equal(OAM_OPERATOR_OPTIONS.length, 21);
+    for (const operator of OAM_OPERATOR_OPTIONS) {
+      const result = simulateOamOperatorCircuit({
+        ...DEFAULT_OAM_OPERATOR_SETTINGS,
+        operator: operator.value,
+        quditDimension: Math.max(4, operator.minimumQuditDimension)
+      });
+      assert.equal(result.metadata.value, operator.value);
+      assert.equal(result.matrix.length, operator.type === 'unary' ? 2 : 2 * Math.max(4, operator.minimumQuditDimension));
+      assert.ok(result.measurement.totalIntensity > 0, `${operator.value} produced no output`);
+      assert.ok(result.output.flat().every(({ re, im }) => Number.isFinite(re) && Number.isFinite(im)), `${operator.value} produced non-finite amplitudes`);
+    }
+  });
+
+  it('rejects unknown operators and dimensions below the selected operator minimum', () => {
+    assert.throws(() => simulateOamOperatorCircuit({ operator: 'unknown' }), RangeError);
+    assert.throws(() => simulateOamOperatorCircuit({ operator: 'toffoli', quditDimension: 3 }), RangeError);
   });
 });

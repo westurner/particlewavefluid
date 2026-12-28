@@ -13,9 +13,7 @@ const FtleLabSim = lazy(() => import('./FtleLabSim.jsx'));
 const QuantumFluidSim = lazy(() => import('./QuantumFluidSim.jsx'));
 const ThermalLoopSim = lazy(() => import('./ThermalLoopSim.jsx'));
 const PhaseSignalSim = lazy(() => import('./PhaseSignalSim.jsx'));
-const OamSolitonSim = lazy(() => import('./OamSolitonSim.jsx'));
-const QuantumCircuitSim = lazy(() => import('./QuantumCircuitSim.jsx'));
-const SolitonBusCircuitSim = lazy(() => import('./SolitonBusCircuitSim.jsx'));
+const QuantumSolitonWorkbench = lazy(() => import('./QuantumSolitonWorkbench.jsx'));
 const TwistorSpinorTrainer = lazy(() => import('./TwistorSpinorTrainer.jsx'));
 const FrcFusionSim = lazy(() => import('./FrcFusionSim.jsx'));
 const SubwaySim = lazy(() => import('./SubwaySim.jsx').then(({ SubwaySim: component }) => ({ default: component })));
@@ -23,6 +21,8 @@ const RailTieMaterialSim = lazy(() => import('./RailTieMaterialSim.jsx'));
 const RailHeatSim = lazy(() => import('./RailHeatSim.jsx'));
 const SpaceTieAcceleratorSim = lazy(() => import('./SpaceTieAcceleratorSim.jsx'));
 const HalbachLinearMotorSim = lazy(() => import('./HalbachLinearMotorSim.jsx'));
+
+const QUANTUM_SOLITON_SIMULATOR_IDS = new Set(['quantumcircuitsim', 'oamsolitonsim', 'solitonbuscircuitsim']);
 
 const SIMULATION_MODES = [
   {
@@ -245,14 +245,14 @@ function SimulationLoader() {
   if (selectedSimulation === 'quantumfluidsim') simulation = <QuantumFluidSim onBack={onBack} />;
   if (selectedSimulation === 'thermalloopsim') simulation = <ThermalLoopSim onBack={onBack} />;
   if (selectedSimulation === 'phasesignalsim') simulation = <PhaseSignalSim onBack={onBack} />;
-  if (selectedSimulation === 'oamsolitonsim') simulation = <OamSolitonSim onBack={onBack} />;
   if (selectedSimulation === 'railtiesim') simulation = <RailTieMaterialSim onBack={onBack} />;
   if (selectedSimulation === 'railheatsim') simulation = <RailHeatSim onBack={onBack} />;
   if (selectedSimulation === 'spacetieaccelerator') simulation = <SpaceTieAcceleratorSim onBack={onBack} />;
   if (selectedSimulation === 'halbachlinearmotor') simulation = <HalbachLinearMotorSim onBack={onBack} />;
-  if (selectedSimulation === 'quantumcircuitsim') simulation = <QuantumCircuitSim onBack={onBack} />;
-  if (selectedSimulation === 'solitonbuscircuitsim') simulation = <SolitonBusCircuitSim onBack={onBack} />;
   if (selectedSimulation === 'twistorspinortrainer') simulation = <TwistorSpinorTrainer onBack={onBack} />;
+  if (QUANTUM_SOLITON_SIMULATOR_IDS.has(selectedSimulation)) {
+    return <Suspense fallback={<LoadingScreen />}><QuantumSolitonWorkbench initialView={selectedSimulation} onBack={onBack} /></Suspense>;
+  }
   if (simulation) return <ParameterDescriptionsProvider simulationId={selectedSimulation}><SignalsSimulatorProvider simulatorId={selectedSimulation}><Suspense fallback={<LoadingScreen />}>{simulation}</Suspense></SignalsSimulatorProvider></ParameterDescriptionsProvider>;
 
   return (
