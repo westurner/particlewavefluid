@@ -1754,7 +1754,7 @@ function BlackHoleEffects({ configuration, starStateRef, attractorMotionRef, sim
   return <>{configuration.attractors.map((attractor, index) => attractor.type === 'blackhole' && <BlackHoleEffect key={`${index}:${attractor.name}`} attractor={attractor} configuration={configuration} showStreamlines={configuration.blackHoleStreamlines} starStateRef={starStateRef} attractorMotionRef={attractorMotionRef} attractorIndex={index} simulationPlaying={simulationPlaying} />)}</>;
 }
 
-function AttractorPaths({ configuration, attractorMotionRef, simulationPlaying }) {
+function AttractorPaths({ configuration, attractorMotionRef, simulationPlaying, attractorResetVersion }) {
   const geometry = useMemo(() => {
     const nextGeometry = new BufferGeometry();
     const maximumSegments = MAX_ATTRACTORS * (ATTRACTOR_PATH_HISTORY_CAPACITY - 1);
@@ -1778,7 +1778,9 @@ function AttractorPaths({ configuration, attractorMotionRef, simulationPlaying }
     sampleTimerRef.current = 0;
     needsUpdateRef.current = true;
     positionNeedsSampleRef.current = true;
-  }, [attractorIdentity, configuration.attractorPathsVisible]);
+    geometry.setDrawRange(0, 0);
+    geometry.attributes.position.needsUpdate = true;
+  }, [attractorIdentity, attractorResetVersion, configuration.attractorPathsVisible, geometry]);
 
   useEffect(() => {
     needsUpdateRef.current = true;
@@ -1830,13 +1832,16 @@ function AttractorPaths({ configuration, attractorMotionRef, simulationPlaying }
   );
 }
 
-function AttractorWorld({ configuration, onAttractorChange, onGpuError, playing, simulationPlaying, particleResetVersion, onCameraChange, paramsVisible, viewMode, orbitalPlaying, onManualChange, variant }) {
+function AttractorWorld({ configuration, onAttractorChange, onGpuError, playing, simulationPlaying, particleResetVersion, attractorResetVersion, onCameraChange, paramsVisible, viewMode, orbitalPlaying, onManualChange, variant }) {
   const blackHoleStarStateRef = useRef(null);
   if (!blackHoleStarStateRef.current) blackHoleStarStateRef.current = createBlackHoleStarRuntimeState();
   const attractorMotionRef = useRef({ key: '', items: [] });
   const axesRef = useRef(null);
   const particleCount = TEST_PARTICLE_COUNT ?? configuration.particleCount;
   const fieldHalfExtent = calculateZoomCoupledFieldExtent(configuration.boundHalfExtent, configuration.cameraZoom, configuration.cameraZoomAffectsField);
+  useEffect(() => {
+    attractorMotionRef.current = { key: '', items: [] };
+  }, [attractorResetVersion]);
   useEffect(() => {
     axesRef.current?.setColors(configuration.axesColorX, configuration.axesColorY, configuration.axesColorZ);
   }, [configuration.axesColorX, configuration.axesColorY, configuration.axesColorZ]);
@@ -1851,7 +1856,7 @@ function AttractorWorld({ configuration, onAttractorChange, onGpuError, playing,
       <axesHelper ref={axesRef} args={[3]} visible={configuration.axesVisible} />
       <AttractorParticles key={`${particleCount}:${configuration.particleFieldOrientation}:${particleResetVersion}`} configuration={configuration} onGpuError={onGpuError} variant={variant} particleCount={particleCount} blackHoleStarStateRef={blackHoleStarStateRef} attractorMotionRef={attractorMotionRef} simulationPlaying={simulationPlaying} />
       <BlackHoleEffects configuration={configuration} starStateRef={blackHoleStarStateRef} attractorMotionRef={attractorMotionRef} simulationPlaying={simulationPlaying} />
-      <AttractorPaths configuration={configuration} attractorMotionRef={attractorMotionRef} simulationPlaying={simulationPlaying} />
+      <AttractorPaths configuration={configuration} attractorMotionRef={attractorMotionRef} simulationPlaying={simulationPlaying} attractorResetVersion={attractorResetVersion} />
       {configuration.attractors.map((attractor, index) => (
         <AttractorHandle key={`${index}:${attractor.name}`} attractor={attractor} index={index} configuration={configuration} attractorMotionRef={attractorMotionRef} onChange={onAttractorChange} />
       ))}
@@ -1882,7 +1887,7 @@ function SelectControl({ label, value, options, onChange }) {
   return <ParamSelect className="attractor-select" label={label} value={value} options={options} onChange={onChange} />;
 }
 
-function AttractorPanel({ variant, particleCount, configuration, presets, currentPreset, presetName, onPresetName, jsonText, setJsonText, showParamEditLog, onShowParamEditLog, paramEditLogYaml, onChange, onApplyPreset, onSavePreset, onReset, onResetParticles, onExport, onLoad, onDeletePresets, onReplayLog, replayMessage, replaying, journal, playing, playbackTime, onPlaybackTime, onTogglePlayback, onStop, recording, onRecording, onAddAttractor, onRemoveAttractor, onSetOrigin, onResetOrigin, paramsVisible, editing = false, onEditing = () => {}, canUndo = false, canRedo = false, onUndo = () => {}, onRedo = () => {} }) {
+function AttractorPanel({ variant, particleCount, configuration, presets, currentPreset, presetName, onPresetName, jsonText, setJsonText, showParamEditLog, onShowParamEditLog, paramEditLogYaml, onChange, onApplyPreset, onSavePreset, onReset, onResetParticles, onResetAttractors, onExport, onLoad, onDeletePresets, onReplayLog, replayMessage, replaying, journal, playing, playbackTime, onPlaybackTime, onTogglePlayback, onStop, recording, onRecording, onAddAttractor, onRemoveAttractor, onSetOrigin, onResetOrigin, paramsVisible, editing = false, onEditing = () => {}, canUndo = false, canRedo = false, onUndo = () => {}, onRedo = () => {} }) {
   const signalsCtx = useSignalsSimulator();
   const fieldModelOptions = useMemo(
     () => (signalsCtx
@@ -1912,6 +1917,7 @@ function AttractorPanel({ variant, particleCount, configuration, presets, curren
       <details className="attractor-details" open>
         <summary>Particle field</summary>
         <button type="button" className="attractor-reset-particles" onClick={onResetParticles}>Reset particles</button>
+        <button type="button" className="attractor-reset-attractors" onClick={onResetAttractors}>Reset attractors</button>
         <SelectControl label="Particle orientation" value={configuration.particleFieldOrientation} options={[{ value: 'xz', label: 'XZ plane' }, { value: 'xy', label: 'XY plane' }, { value: 'yz', label: 'YZ plane' }]} onChange={(value) => onChange({ particleFieldOrientation: value }, 'particleFieldOrientation')} />
         <p className="attractor-model-note">Sets the initial particle position and velocity plane. Changing it reseeds the field; it does not rotate particle sprites.</p>
         <RangeControl label="Attractor mass exponent" value={configuration.attractorMassExponent} min={1} max={10} step={1} onChange={(value) => onChange({ attractorMassExponent: value }, 'attractorMassExponent')} />
@@ -2085,7 +2091,7 @@ function AttractorEditor({ attractor, index, onChange, onSetOrigin }) {
 
 function SimpleAttractorSim({ variant = 'simple', onBack }) {
   const editor = useSimulationEditor(createConfiguration(variant), { recordParameterEdits: true });
-  const { value: configuration, commit, load, record, log, replace, canUndo, canRedo, undo, redo } = editor;
+  const { value: configuration, baseline, commit, load, record, log, replace, canUndo, canRedo, undo, redo } = editor;
   const particleCount = TEST_PARTICLE_COUNT ?? configuration.particleCount;
   const configurationRef = useRef(configuration);
   const [editing, setEditing] = useState(false);
@@ -2102,6 +2108,7 @@ function SimpleAttractorSim({ variant = 'simple', onBack }) {
   const [paramsVisible, setParamsVisible] = useState(true);
   const [simulationPlaying, setSimulationPlaying] = useState(true);
   const [particleResetVersion, setParticleResetVersion] = useState(0);
+  const [attractorResetVersion, setAttractorResetVersion] = useState(0);
   const [viewMode, setViewMode] = useState('ortho1');
   const [orbitalPlaying, setOrbitalPlaying] = useState(true);
   const initialSnapshot = useMemo(() => clone(configuration), []);
@@ -2246,6 +2253,11 @@ function SimpleAttractorSim({ variant = 'simple', onBack }) {
     journal.reset(next);
   };
 
+  const onResetAttractors = () => {
+    onChange({ attractors: clone(baseline.attractors) }, 'sys:resetAttractors');
+    setAttractorResetVersion((version) => version + 1);
+  };
+
   const onLoad = () => {
     try {
       applyConfiguration(parseSimulatorJson(jsonText), 'io:load');
@@ -2286,9 +2298,9 @@ function SimpleAttractorSim({ variant = 'simple', onBack }) {
   const reportTitle = variant === 'ddf' ? 'DDF particles' : variant === 'blackhole' ? 'SQG particles' : 'Attractor particles';
   return (
     <SimulatorBase className={`attractor-app ${isHypothesisVariant ? 'blackhole-app' : ''}`} headerClassName="attractor-topbar" brandClassName="attractor-base-brand" markClassName="sqg-mark" title={variant === 'ddf' ? 'DILATANT DARK FLUID SANDBOX' : variant === 'blackhole' ? 'SQG BLACK-HOLE SANDBOX' : 'PARTICLE DYNAMICS LAB'} subtitle="N-body / presets / journal" meta={reportTitle.toUpperCase()} metaClassName="attractor-top-actions" metaContentClassName="attractor-top-meta" homeUrl="/" onHome={onBack} homeClassName="attractor-back" parameterValue={configuration} presetValue={editor.baseline} onParameterChange={(next) => onChange(next, 'parameter-group-reset')} actions={<><button type="button" className="attractor-sim-play-toggle" aria-label={simulationPlaying ? 'Pause simulation' : 'Play simulation'} aria-pressed={simulationPlaying} onClick={() => setSimulationPlaying((playing) => !playing)}>{simulationPlaying ? 'Pause' : 'Play'}</button><button type="button" className="attractor-params-toggle" aria-pressed={paramsVisible} onClick={() => setParamsVisible((value) => !value)}>{paramsVisible ? 'Hide params' : 'Show params'}</button></>}>
-      <div className="attractor-scene"><Canvas frameloop={E2E_MODE ? 'demand' : 'always'} camera={{ position: [3, 5, 8], fov: 25, near: 0.1, far: 100 }} dpr={[1, 2]} gl={{ antialias: true, powerPreference: 'high-performance' }}><AttractorWorld configuration={configuration} onAttractorChange={onAttractorChange} onGpuError={setGpuError} playing={journal.playing} simulationPlaying={simulationPlaying} particleResetVersion={particleResetVersion} onCameraChange={onCameraChange} paramsVisible={paramsVisible} viewMode={viewMode} orbitalPlaying={orbitalPlaying} onManualChange={() => setViewMode(null)} variant={variant} /></Canvas></div>
+      <div className="attractor-scene"><Canvas frameloop={E2E_MODE ? 'demand' : 'always'} camera={{ position: [3, 5, 8], fov: 25, near: 0.1, far: 100 }} dpr={[1, 2]} gl={{ antialias: true, powerPreference: 'high-performance' }}><AttractorWorld configuration={configuration} onAttractorChange={onAttractorChange} onGpuError={setGpuError} playing={journal.playing} simulationPlaying={simulationPlaying} particleResetVersion={particleResetVersion} attractorResetVersion={attractorResetVersion} onCameraChange={onCameraChange} paramsVisible={paramsVisible} viewMode={viewMode} orbitalPlaying={orbitalPlaying} onManualChange={() => setViewMode(null)} variant={variant} /></Canvas></div>
       <CameraPerspectiveToolbar className="attractor-view-toolbar" modesClassName="attractor-view-modes" views={ATTRACTOR_CAMERA_VIEWS} viewMode={viewMode} onViewChange={setViewMode} orbitPlaying={orbitalPlaying} onToggleOrbit={() => setOrbitalPlaying((value) => !value)} />
-      <AttractorPanel variant={variant} particleCount={particleCount} configuration={configuration} presets={presets} currentPreset={currentPreset} presetName={presetName} onPresetName={setPresetName} jsonText={jsonText} setJsonText={setJsonText} showParamEditLog={showParamEditLog} onShowParamEditLog={setShowParamEditLog} paramEditLogYaml={paramEditLogYaml} onChange={onChange} onApplyPreset={onApplyPreset} onSavePreset={onSavePreset} onReset={onReset} onResetParticles={() => setParticleResetVersion((version) => version + 1)} onExport={(type, value) => setModal({ title: type === 'all' ? 'All presets' : type === 'saved' ? 'Saved presets' : 'Current parameters', value: type === 'current' ? configuration : value })} onLoad={onLoad} onDeletePresets={onDeletePresets} onReplayLog={onReplayParameterLog} replayMessage={replayMessage} replaying={journal.playing} journal={journal.journal} playing={journal.playing} playbackTime={journal.playbackTime} onPlaybackTime={journal.seek} onTogglePlayback={() => journal.setPlaying((value) => !value)} onStop={journal.stop} recording={journal.recording} onRecording={journal.setRecording} onAddAttractor={onAddAttractor} onRemoveAttractor={onRemoveAttractor} onSetOrigin={onSetOrigin} onResetOrigin={onResetOrigin} paramsVisible={paramsVisible} editing={editing} onEditing={setEditing} canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo} />
+      <AttractorPanel variant={variant} particleCount={particleCount} configuration={configuration} presets={presets} currentPreset={currentPreset} presetName={presetName} onPresetName={setPresetName} jsonText={jsonText} setJsonText={setJsonText} showParamEditLog={showParamEditLog} onShowParamEditLog={setShowParamEditLog} paramEditLogYaml={paramEditLogYaml} onChange={onChange} onApplyPreset={onApplyPreset} onSavePreset={onSavePreset} onReset={onReset} onResetParticles={() => setParticleResetVersion((version) => version + 1)} onResetAttractors={onResetAttractors} onExport={(type, value) => setModal({ title: type === 'all' ? 'All presets' : type === 'saved' ? 'Saved presets' : 'Current parameters', value: type === 'current' ? configuration : value })} onLoad={onLoad} onDeletePresets={onDeletePresets} onReplayLog={onReplayParameterLog} replayMessage={replayMessage} replaying={journal.playing} journal={journal.journal} playing={journal.playing} playbackTime={journal.playbackTime} onPlaybackTime={journal.seek} onTogglePlayback={() => journal.setPlaying((value) => !value)} onStop={journal.stop} recording={journal.recording} onRecording={journal.setRecording} onAddAttractor={onAddAttractor} onRemoveAttractor={onRemoveAttractor} onSetOrigin={onSetOrigin} onResetOrigin={onResetOrigin} paramsVisible={paramsVisible} editing={editing} onEditing={setEditing} canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo} />
       <div className="attractor-title"><span>ACTIVE FIELD / {variant === 'ddf' ? 'DDFSIM' : variant === 'blackhole' ? 'SQGBLACKHOLESIM' : 'SIMPLEATTRACTORSIM'}</span><h1>{variant === 'ddf' ? 'Dilatant Dark Fluid System' : variant === 'blackhole' ? 'Superfluid Quantum Gravity System' : 'Simple Particle Attractor System'}</h1><p>{variant === 'ddf' ? 'Phenomenological compressible sink flow with speed-limited shear thickening.' : variant === 'blackhole' ? 'Phenomenological SQG sink flow with a finite quantum-pressure core.' : 'Tune attractor mass, spin, and geometry within a field of particles.'}</p>{gpuError && <strong className="attractor-error">GPU offline: {gpuError}</strong>}</div>
       {modal && <SimulatorExportModal title={modal.title} value={modal.value} onClose={() => setModal(null)} />}
     </SimulatorBase>

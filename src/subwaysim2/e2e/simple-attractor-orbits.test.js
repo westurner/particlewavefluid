@@ -29,6 +29,11 @@ test('SimpleAttractorSim Solar System presets load orbital parameters and path h
   const sunSpinAxis = await Promise.all([0, 1, 2].map((axis) => sunEditor.getByRole('spinbutton', { name: `Sun spinAxis ${axis}` }).inputValue()));
   assert.notDeepEqual(sunSpinAxis.map(Number), [0, 1, 0]);
   assert.ok(Math.abs(Math.hypot(...sunSpinAxis.map(Number)) - 1) < 0.02);
+  const sunX = sunEditor.getByRole('spinbutton', { name: 'Sun position 0' });
+  const initialSunX = await sunX.inputValue();
+  await sunX.fill('123');
+  await page.getByRole('button', { name: 'Reset attractors' }).click();
+  assert.equal(await sunX.inputValue(), initialSunX);
 
   await page.getByRole('combobox', { name: 'Saved snapshot' }).click();
   await page.getByRole('option', { name: 'Solar System (Newtonian)', exact: true }).click();
