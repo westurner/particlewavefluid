@@ -787,6 +787,14 @@ export function evaluateSignalsModelForSimulator(simulatorId, params = {}, wasmM
   return { simulatorId, ...spec, backend, metrics, summaryVector };
 }
 
+export function getSignalsWasmAssetPaths(baseUrl = '/') {
+  const base = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+  return {
+    jsUrl: `${base}wasm/signals-simultr/signals_simultr.js`,
+    wasmUrl: `${base}wasm/signals-simultr/signals_simultr_bg.wasm`
+  };
+}
+
 /**
  * Load a local `wasm-bindgen --target web` build of `signals-simultr`.
  * Default paths serve from Vite's `public/wasm/signals-simultr/` directory.

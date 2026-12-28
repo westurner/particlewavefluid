@@ -6,7 +6,11 @@ import { pathToFileURL } from 'node:url';
 const WASM_JS_PATH = new URL('../../public/wasm/signals-simultr/signals_simultr.js', import.meta.url);
 const WASM_BIN_PATH = new URL('../../public/wasm/signals-simultr/signals_simultr_bg.wasm', import.meta.url);
 
-test('wasm-bindgen synchronous initialization accepts both module argument forms', async () => {
+test('wasm-bindgen synchronous initialization accepts both module argument forms', async (t) => {
+  if (!fs.existsSync(WASM_JS_PATH) || !fs.existsSync(WASM_BIN_PATH)) {
+    if (process.env.SIGNALS_WASM_REQUIRED === '1') assert.fail('Signals WASM bundle is missing; run npm run wasm:build');
+    return t.skip('public/wasm/signals-simultr bundle not built');
+  }
   const nativeTextEncoder = globalThis.TextEncoder;
   globalThis.TextEncoder = class {
     constructor() {

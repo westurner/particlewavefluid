@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "vite build --config vite.config.js",
+    "build": "npm run wasm:build && vite build --config vite.config.js",
+    "wasm:build": "node scripts/build-signals-wasm.js",
     "test": "node --test src/*.test.js src/lib/*.test.js",
     "coverage": "mkdir -p .tmp/coverage && node --test --experimental-test-coverage --test-coverage-exclude='**/*.test.js' --test-reporter=spec --test-reporter=lcov --test-reporter-destination=stdout --test-reporter-destination=.tmp/coverage/lcov.info src/*.test.js src/lib/*.test.js",
     "schema:subwaysim2": "node scripts/export-subway-schema.js",

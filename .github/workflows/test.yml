@@ -13,10 +13,29 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      SIGNALS_WASM_REQUIRED: '1'
 
     steps:
       - name: Check out source
         uses: actions/checkout@v5
+
+      - name: Check out Signals WASM source
+        uses: actions/checkout@v5
+        with:
+          repository: westurner/sustainablefactory
+          ref: main
+          path: src/
+          clean: false
+          sparse-checkout: |
+            src/signals-simultr
+            src/signals/numerical_adapter
+
+      - name: Link Signals source into src/
+        run: |
+          mkdir -p src/signals
+          ln -s src/signals-simultr src/signals-simultr
+          ln -s ../src/signals/numerical_adapter src/signals/numerical_adapter
 
       - name: Set up Node.js
         uses: actions/setup-node@v5
@@ -25,9 +44,35 @@ jobs:
           cache: npm
           cache-dependency-path: src/subwaysim2/package-lock.json
 
+      - name: Set up Rust for WebAssembly
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache wasm-pack
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/wasm-pack
+          key: ${{ runner.os }}-wasm-pack-0.14.0
+
+      - name: Install wasm-pack
+        run: |
+          if [ ! -x "$HOME/.cargo/bin/wasm-pack" ]; then
+            cargo install wasm-pack --version 0.14.0 --locked
+          fi
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src/signals-simultr
+
       - name: Install dependencies
         working-directory: src/subwaysim2
         run: npm ci
+
+      - name: Build Signals WASM bundle
+        working-directory: src/subwaysim2
+        run: npm run wasm:build
 
       - name: Run tests with branch coverage
         working-directory: src/subwaysim2

@@ -57,6 +57,7 @@ test('signals simulator lookup rejects inherited object-property names', () => {
 
 async function loadRealWasmModule() {
   if (!fs.existsSync(WASM_JS_PATH) || !fs.existsSync(WASM_BIN_PATH)) {
+    if (process.env.SIGNALS_WASM_REQUIRED === '1') assert.fail('Signals WASM bundle is missing; run npm run wasm:build');
     return null;
   }
   const nativeTextEncoder = globalThis.TextEncoder;

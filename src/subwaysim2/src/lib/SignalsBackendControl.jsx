@@ -4,13 +4,14 @@ import {
   SIGNALS_MODEL_OPTIONS_BY_SIMULATOR,
   createSignalsSimultrAdapter,
   fetchSimultrAudit,
+  getSignalsWasmAssetPaths,
   loadSignalsSimultrWasm
 } from './signalsSimultrWasmAdapter.js';
 
 const SignalsSimulatorContext = createContext(null);
 const DEFAULT_SERVER_URL = 'http://127.0.0.1:8787';
-const DEFAULT_WASM_JS_URL = '/wasm/signals-simultr/signals_simultr.js';
-const DEFAULT_WASM_BIN_URL = '/wasm/signals-simultr/signals_simultr_bg.wasm';
+const WASM_BASE_URL = import.meta.env.BASE_URL || '/';
+const { jsUrl: DEFAULT_WASM_JS_URL, wasmUrl: DEFAULT_WASM_BIN_URL } = getSignalsWasmAssetPaths(WASM_BASE_URL);
 
 let sharedWasmLoadPromise = null;
 let sharedWasmLoadKey = '';
@@ -48,8 +49,17 @@ export function formatModelOptionLabel(option, backendState = {}) {
 function readStored(key, fallback) {
   try {
     const val = typeof localStorage !== 'undefined' ? localStorage.getItem(key) || fallback : fallback;
-    // Migrate previously saved relative `./wasm/...` paths to Vite's public root `/wasm/...`
-    return typeof val === 'string' && val.startsWith('./wasm/') ? val.slice(1) : val;
+    if (typeof val !== 'string') return val;
+    if (key === 'signals.wasmJsUrl' || key === 'signals.wasmBinUrl') {
+      const asset = key === 'signals.wasmJsUrl' ? 'jsUrl' : 'wasmUrl';
+      const rootDefault = getSignalsWasmAssetPaths('/')[asset];
+      if (val === rootDefault || val === `.${rootDefault}`) return fallback;
+    }
+    if (val.startsWith('./wasm/')) {
+      const base = WASM_BASE_URL.endsWith('/') ? WASM_BASE_URL : `${WASM_BASE_URL}/`;
+      return `${base}${val.slice(2)}`;
+    }
+    return val;
   } catch {
     return fallback;
   }

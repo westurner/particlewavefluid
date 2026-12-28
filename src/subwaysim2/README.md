@@ -103,6 +103,7 @@ The Node test suite checks the CPU-side model without requiring a browser or Web
 ## Requirements
 
 - Node.js with npm
+- Rust, the `wasm32-unknown-unknown` target, and `wasm-pack` 0.14.0 for production builds and live WASM tests
 - A modern browser with WebGL support
 
 ## Install
@@ -114,12 +115,37 @@ cd /var/home/wturner/-wrk/-ve311/particleswaves/src/src/src/subwaysim2
 npm install
 ```
 
+The WASM source is in the separate `westurner/sustainablefactory` repository.
+From the `particlewavefluid` repository root, check it out under `src/vendored/simultr/`:
+
+```bash
+git clone --sparse https://github.com/westurner/sustainablefactory.git src/vendored/simultr
+git -C src/vendored/simultr sparse-checkout set src/signals-simultr src/signals/numerical_adapter
+rustup target add wasm32-unknown-unknown
+cargo install wasm-pack --version 0.14.0 --locked
+```
+
+If this repository is nested in a full `sustainablefactory` checkout, the build
+also finds the sibling `src/signals-simultr/` automatically. To use another
+location, set `SIGNALS_SIMULTR_SOURCE` to the crate directory containing `Cargo.toml`.
+CI checks out the sparse parent source under `src/` without cleaning the
+application checkout, then links the crate and its dependency to `src/signals-simultr/`
+and `src/signals/numerical_adapter/`.
+
 ## Run The Tests
 
 The test suite uses Node's built-in `node:test` runner and covers the shared route, airflow, and thermal resilience model:
 
 ```bash
 npm test
+```
+
+The live Rust/WASM tests skip when the generated bundle is absent. To build it
+and require those tests to pass (as CI does), run:
+
+```bash
+npm run wasm:build
+SIGNALS_WASM_REQUIRED=1 npm test
 ```
 
 To run the tests directly:
@@ -142,7 +168,8 @@ Open [http://localhost:5173/](http://localhost:5173/) in a browser. The developm
 npm run build
 ```
 
-The compiled application is written to `dist/`.
+This first builds the Signals WASM bundle into `public/wasm/signals-simultr/`,
+then writes the compiled application (including the WASM assets) to `dist/`.
 
 ## Preview The Production Build
 
@@ -158,7 +185,8 @@ Then open [http://localhost:4173/](http://localhost:4173/) unless Vite reports a
 | --- | --- |
 | `npm run dev` | Start the Vite development server. |
 | `npm test` | Run the Node test suite. |
-| `npm run build` | Create a production build in `dist/`. |
+| `npm run wasm:build` | Build the Rust WASM bundle into `public/wasm/signals-simultr/`. |
+| `npm run build` | Build WASM and create a production build in `dist/`. |
 | `npm run preview` | Serve the production build locally. |
 
 ## Running From The Parent Directory

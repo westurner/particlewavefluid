@@ -14,6 +14,7 @@ import {
   evaluateTurnerModel17Transfer,
   evaluateTurnerGravityFactor,
   evaluateTurnerModel18AuditViaWasm,
+  getSignalsWasmAssetPaths,
   evalCircuitPhase23AuditViaWasm,
   evalERelZeroLadderViaWasm,
   evalLhatSolitonBusAuditViaWasm,
@@ -31,6 +32,18 @@ import {
 const SIMULATORS_DEFAULTS = JSON.parse(
   fs.readFileSync(new URL('../../docs/schemas/simulators.defaults.json', import.meta.url), 'utf8')
 );
+
+test('Signals WASM asset paths follow the Vite deployment base', () => {
+  assert.deepEqual(getSignalsWasmAssetPaths(), {
+    jsUrl: '/wasm/signals-simultr/signals_simultr.js',
+    wasmUrl: '/wasm/signals-simultr/signals_simultr_bg.wasm'
+  });
+  assert.deepEqual(getSignalsWasmAssetPaths('/particlewavefluid/'), {
+    jsUrl: '/particlewavefluid/wasm/signals-simultr/signals_simultr.js',
+    wasmUrl: '/particlewavefluid/wasm/signals-simultr/signals_simultr_bg.wasm'
+  });
+  assert.deepEqual(getSignalsWasmAssetPaths('/particlewavefluid'), getSignalsWasmAssetPaths('/particlewavefluid/'));
+});
 
 test('all 19 particlewavefluid simulators map to verified Signals Rust/Lean modules', () => {
   const schemaKeys = Object.keys(SIMULATORS_DEFAULTS);
