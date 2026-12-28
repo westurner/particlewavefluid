@@ -100,15 +100,18 @@ test('quantum circuit simulator builds gates and reports intensity measurements'
 
   await page.setViewportSize({ width: 1365, height: 900 });
   const circuitModel = page.getByRole('combobox', { name: 'Circuit model' });
-  await circuitModel.selectOption('rust-fast-circuit');
+  await circuitModel.click();
+  await page.getByRole('option', { name: /RustFastCircuit/ }).click();
   assert.equal(await page.getByRole('checkbox', { name: 'Compare circuit models' }).isChecked(), true);
-  await comparisonReference.selectOption('rust-fast-circuit');
+  await comparisonReference.click();
+  await page.getByRole('option', { name: /RustFastCircuit/ }).click();
   await comparisonTable.waitFor();
   assert.match(await page.locator('.qc-model-comparison').textContent(), /RustFastCircuit/);
   assert.equal(await page.locator('.qc-model-comparison').count(), 1);
 
-  await qubitCount.selectOption('28');
-  assert.equal(await qubitCount.inputValue(), '28');
+  await qubitCount.click();
+  await page.getByRole('option', { name: '28 qubits' }).click();
+  assert.match(await qubitCount.textContent(), /28 qubits/);
   assert.equal(await page.locator('.qc-circuit-error').count(), 0);
   await page.getByRole('button', { name: 'Append H' }).click();
   assert.match(await page.locator('.qc-sparse-summary').textContent(), /Sparse support: 2 states/);
