@@ -112,6 +112,37 @@ test('signalsSimultrWasmAdapter delegates to wasm module and compares via model-
   assert.equal(PARTICLEWAVEFLUID_TO_SIGNALS_CLUSTER_MAP.frcfusionsim, 'B2');
 });
 
+test('RustFastCircuit adapter calls the sparse WASM export and surfaces model errors', () => {
+  let received;
+  const wasm = {
+    simultr_rust_fast_circuit_sparse_json: (json) => {
+      received = JSON.parse(json);
+      return JSON.stringify({
+        backend: 'signals-simultr-wasm',
+        engine: 'RustFastCircuit',
+        outcomes: [],
+        support_size: 0,
+        total_intensity: 0
+      });
+    }
+  };
+  const adapter = createSignalsSimultrAdapter(wasm);
+  const result = adapter.runRustFastCircuitCircuit({
+    qubitCount: 28,
+    initialState: '0'.repeat(28),
+    gates: [{ type: 'H', target: 0 }],
+    maxSupport: 16_384
+  });
+  assert.equal(result.engine, 'RustFastCircuit');
+  assert.equal(received.qubit_count, 28);
+  assert.equal(received.max_support, 16_384);
+  assert.deepEqual(adapter.runRustFastCircuitCircuit({ qubitCount: 1, initialState: '0', gates: [] }), result);
+  assert.equal(createSignalsSimultrAdapter(null).runRustFastCircuitCircuit({ qubitCount: 1, initialState: '0', gates: [] }), null);
+  assert.throws(() => createSignalsSimultrAdapter({
+    simultr_rust_fast_circuit_sparse_json: () => JSON.stringify({ error: 'support exceeded' })
+  }).runRustFastCircuitCircuit({ qubitCount: 1, initialState: '0', gates: [] }), /support exceeded/);
+});
+
 test('Signals WASM wrappers delegate JSON diagnostics when exports are available', () => {
   const wasm = {
     simultr_ns_compressible_nsk_step_json: (...args) => JSON.stringify({ args }),

@@ -105,6 +105,7 @@ test('quantum circuit simulator builds gates and reports intensity measurements'
   const circuitModel = page.getByRole('combobox', { name: 'Circuit model' });
   await circuitModel.click();
   await page.getByRole('option', { name: /RustFastCircuit/ }).click();
+  await page.getByText('RUST-FAST CIRCUIT (SIGNALS WASM)', { exact: true }).waitFor({ timeout: 15000 });
   assert.equal(await page.getByRole('checkbox', { name: 'Compare circuit models' }).isChecked(), true);
   await comparisonReference.click();
   await page.getByRole('option', { name: /RustFastCircuit/ }).click();

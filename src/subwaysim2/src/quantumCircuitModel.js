@@ -274,6 +274,7 @@ export function simulateSparseIntensityCircuit({
     measurementOutcomes: sparseOutcomes,
     supportSize: sparseOutcomes.length,
     sparse: true,
+    backend: 'js-sparse-fallback',
     totalIntensity
   };
 }

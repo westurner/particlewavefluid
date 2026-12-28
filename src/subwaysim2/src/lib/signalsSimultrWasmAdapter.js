@@ -922,6 +922,24 @@ export function createSignalsSimultrAdapter(wasmModule = null) {
     return evaluateSignalsModelForSimulator(simulatorId, params, wasmModule);
   }
 
+  function runRustFastCircuitCircuit({ qubitCount, initialState, gates, maxSupport = 16_384 } = {}) {
+    if (!wasmModule || typeof wasmModule.simultr_rust_fast_circuit_sparse_json !== 'function') return null;
+    if (!Number.isInteger(qubitCount) || typeof initialState !== 'string' || !Array.isArray(gates)) {
+      throw new TypeError('RustFastCircuit requires a qubit count, basis-state string, and gate list.');
+    }
+    const response = JSON.parse(wasmModule.simultr_rust_fast_circuit_sparse_json(JSON.stringify({
+      qubit_count: qubitCount,
+      initial_state: initialState,
+      max_support: maxSupport,
+      gates
+    })));
+    if (typeof response.error === 'string') throw new RangeError(response.error);
+    if (response.backend !== 'signals-simultr-wasm' || response.engine !== 'RustFastCircuit' || !Array.isArray(response.outcomes)) {
+      throw new TypeError('RustFastCircuit WASM returned an invalid sparse-circuit response.');
+    }
+    return response;
+  }
+
   function compareAgainstLegacyJs(legacyValues, signalsValues) {
     return summarizeModelDifference(signalsValues, legacyValues);
   }
@@ -936,6 +954,7 @@ export function createSignalsSimultrAdapter(wasmModule = null) {
     mnaRtdSaNode,
     cncRepeaterPlan,
     runSimulatorModel,
+    runRustFastCircuitCircuit,
     compareAgainstLegacyJs,
     rankModels
   };

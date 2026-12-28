@@ -94,7 +94,13 @@ export function createQubitCircuitSnapshot({ qubitCount, initialState, gates, ci
       totalIntensity: circuit.totalIntensity,
       supportSize: circuit.supportSize ?? circuit.outcomes.length
     },
-    metadata: { legacySimulatorId: 'quantumcircuitsim', model, detectorSettings, sparse: Boolean(circuit.sparse) }
+    metadata: {
+      legacySimulatorId: 'quantumcircuitsim',
+      model,
+      detectorSettings,
+      sparse: Boolean(circuit.sparse),
+      backend: circuit.backend ?? (circuit.sparse ? 'js-sparse-fallback' : 'js-statevector')
+    }
   });
 }
 
@@ -153,7 +159,50 @@ export function createOamCircuitSnapshot({ settings, input, output, measurement,
   });
 }
 
-export function simulateCircuitDocument(document) {
+function normalizeRustFastCircuitResult(response, { qubitCount, initialState }) {
+  if (!response || response.backend !== 'signals-simultr-wasm' || response.engine !== 'RustFastCircuit' || !Array.isArray(response.outcomes)) {
+    throw new TypeError('RustFastCircuit WASM returned an invalid circuit result.');
+  }
+  if (!Number.isInteger(response.support_size) || response.support_size !== response.outcomes.length) {
+    throw new TypeError('RustFastCircuit WASM returned an inconsistent sparse support size.');
+  }
+  if (!Number.isFinite(response.total_intensity) || response.total_intensity <= 0) {
+    throw new RangeError('RustFastCircuit WASM returned non-positive or non-finite total intensity.');
+  }
+  const sparseOutcomes = response.outcomes.map(({ state, amplitude, intensity }) => {
+    if (typeof state !== 'string' || !new RegExp(`^[01]{${qubitCount}}$`).test(state)) {
+      throw new TypeError('RustFastCircuit WASM returned an invalid basis-state label.');
+    }
+    const normalizedAmplitude = { real: Number(amplitude?.real), imaginary: Number(amplitude?.imaginary) };
+    if (!Number.isFinite(normalizedAmplitude.real) || !Number.isFinite(normalizedAmplitude.imaginary) || !Number.isFinite(intensity) || intensity < 0) {
+      throw new TypeError('RustFastCircuit WASM returned a non-finite amplitude or intensity.');
+    }
+    return { state, amplitude: normalizedAmplitude, intensity };
+  });
+  const outcomes = qubitCount <= 2
+    ? Array.from({ length: 1 << qubitCount }, (_, index) => {
+      const state = index.toString(2).padStart(qubitCount, '0');
+      return sparseOutcomes.find((outcome) => outcome.state === state) ?? {
+        state,
+        amplitude: { real: 0, imaginary: 0 },
+        intensity: 0
+      };
+    })
+    : [...sparseOutcomes].sort((left, right) => right.intensity - left.intensity).slice(0, 128);
+  return {
+    qubitCount,
+    initialState,
+    amplitudes: null,
+    outcomes,
+    measurementOutcomes: sparseOutcomes,
+    supportSize: response.support_size,
+    sparse: true,
+    backend: response.backend,
+    totalIntensity: response.total_intensity
+  };
+}
+
+export function simulateCircuitDocument(document, { rustFastCircuitRunner } = {}) {
   if (!document || document.version !== CIRCUIT_DOCUMENT_VERSION || !Array.isArray(document.instructions) || !Array.isArray(document.registers)) {
     throw new TypeError('A supported, versioned circuit document is required.');
   }
@@ -175,9 +224,15 @@ export function simulateCircuitDocument(document) {
       initialState: document.inputState,
       gates
     };
-    const circuit = document.metadata?.model === 'rust-fast-circuit'
-      ? simulateSparseIntensityCircuit({ ...circuitInput, maximumSupport: document.metadata.maxSupport })
-      : simulateIntensityCircuit(circuitInput);
+    let circuit;
+    if (document.metadata?.model === 'rust-fast-circuit') {
+      const wasmResult = rustFastCircuitRunner?.({ ...circuitInput, maxSupport: document.metadata.maxSupport });
+      circuit = wasmResult
+        ? normalizeRustFastCircuitResult(wasmResult, circuitInput)
+        : simulateSparseIntensityCircuit({ ...circuitInput, maximumSupport: document.metadata.maxSupport });
+    } else {
+      circuit = simulateIntensityCircuit(circuitInput);
+    }
     const snapshot = createQubitCircuitSnapshot({
       qubitCount: register.count,
       initialState: document.inputState,
@@ -190,6 +245,7 @@ export function simulateCircuitDocument(document) {
       amplitudes: circuit.amplitudes,
       outcomes: circuit.outcomes,
       totalIntensity: circuit.totalIntensity,
+      backend: circuit.backend ?? 'js-statevector',
       ...(circuit.sparse ? {
         measurementOutcomes: circuit.measurementOutcomes,
         supportSize: circuit.supportSize,

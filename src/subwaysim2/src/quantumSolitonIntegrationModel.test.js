@@ -52,6 +52,38 @@ test('canonical RustFastCircuit documents retain sparse 28-qubit output', () => 
   assert.equal(result.outputState.encoding, 'sparse-state-vector');
 });
 
+test('RustFastCircuit documents call and normalize the Signals WASM sparse engine', () => {
+  let calls = 0;
+  const document = createQubitCircuitDocument({
+    qubitCount: 2,
+    initialState: '00',
+    gates: [{ type: 'H', target: 0 }],
+    model: 'rust-fast-circuit',
+    maxSupport: 16_384
+  });
+  const result = simulateCircuitDocument(document, {
+    rustFastCircuitRunner: (request) => {
+      calls += 1;
+      assert.equal(request.qubitCount, 2);
+      assert.equal(request.maxSupport, 16_384);
+      return {
+        backend: 'signals-simultr-wasm',
+        engine: 'RustFastCircuit',
+        support_size: 2,
+        total_intensity: 1,
+        outcomes: [
+          { state: '00', amplitude: { real: Math.SQRT1_2, imaginary: 0 }, intensity: 0.5 },
+          { state: '10', amplitude: { real: Math.SQRT1_2, imaginary: 0 }, intensity: 0.5 }
+        ]
+      };
+    }
+  });
+  assert.equal(calls, 1);
+  assert.equal(result.backend, 'signals-simultr-wasm');
+  assert.equal(result.outcomes.length, 4);
+  assert.equal(result.outcomes[1].intensity, 0);
+});
+
 test('canonical OAM documents execute ordered operators and preserve measurements', () => {
   const document = createOamCircuitDocument({ settings: DEFAULT_OAM_OPERATOR_SETTINGS });
   const result = simulateCircuitDocument({

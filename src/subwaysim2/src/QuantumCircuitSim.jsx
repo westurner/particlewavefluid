@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { NumericParamControl, ParamSelect } from './lib/ParamControls.jsx';
 import { SimulatorBase } from './lib/SimulatorBase.jsx';
+import { useSignalsSimulator } from './lib/SignalsBackendControl.jsx';
 import { createOamCircuitDocument, createQubitCircuitDocument, createQubitCircuitSnapshot, simulateCircuitDocument } from './quantumSolitonIntegrationModel.js';
 import { getActiveOamModes, OAM_MODES, OAM_OPERATOR_OPTIONS, QUDIT_DIMENSIONS } from './oamSolitonModel.js';
 import { DEFAULT_OAM_OPERATOR_SETTINGS } from './solitonBusCircuitModel.js';
@@ -147,6 +148,8 @@ function IntensityReadout({ circuit, shotCounts, modelLabel, showFieldMode = fal
 }
 
 export default function QuantumCircuitSim({ onBack, onCircuitSnapshotChange, initialCircuitSnapshot }) {
+  const signalsSimulator = useSignalsSimulator();
+  const rustFastCircuitRunner = signalsSimulator?.adapter.runRustFastCircuitCircuit;
   const initialQubitSnapshot = initialCircuitSnapshot?.domain === 'qubit' ? initialCircuitSnapshot : null;
   const initialOamSnapshot = initialCircuitSnapshot?.domain === 'oam-hybrid' ? initialCircuitSnapshot : null;
   const initialCircuitDomain = initialOamSnapshot ? 'oam-hybrid' : 'qubit';
@@ -226,13 +229,13 @@ export default function QuantumCircuitSim({ onBack, onCircuitSnapshotChange, ini
           gates,
           model: 'rust-fast-circuit',
           maxSupport: selectedModelLimits.max_support
-        })),
+        }), { rustFastCircuitRunner }),
         error: null
       };
     } catch (error) {
       return { circuit: null, error: error instanceof Error ? error.message : String(error) };
     }
-  }, [circuitDomain, gates, initialState, qubitCount, selectedModelLimits.max_support, simulationModel]);
+  }, [circuitDomain, gates, initialState, qubitCount, rustFastCircuitRunner, selectedModelLimits.max_support, simulationModel]);
   const rustCircuit = rustCircuitResult.circuit;
   const detectorCircuit = useMemo(() => circuitDomain === 'qubit' && idealCircuit
     ? simulateClassicalIntensityDetector(idealCircuit, detectorSettings)
@@ -436,7 +439,7 @@ export default function QuantumCircuitSim({ onBack, onCircuitSnapshotChange, ini
           ? <IntensityReadout
             circuit={circuit}
             shotCounts={shotCounts}
-            modelLabel={circuitDomain === 'oam-hybrid' ? 'OAM / HYBRID STATE-VECTOR INTENSITY' : simulationModel === 'rust-fast-circuit' ? 'RUST-FAST SPARSE CIRCUIT (JS FALLBACK)' : simulationModel === 'ideal' ? 'IDEAL STATE-VECTOR INTENSITY' : 'CLASSICAL DETECTOR INTENSITY'}
+            modelLabel={circuitDomain === 'oam-hybrid' ? 'OAM / HYBRID STATE-VECTOR INTENSITY' : simulationModel === 'rust-fast-circuit' ? circuit.backend === 'signals-simultr-wasm' ? 'RUST-FAST CIRCUIT (SIGNALS WASM)' : 'RUST-FAST SPARSE CIRCUIT (JS FALLBACK)' : simulationModel === 'ideal' ? 'IDEAL STATE-VECTOR INTENSITY' : 'CLASSICAL DETECTOR INTENSITY'}
             showFieldMode={circuitDomain === 'qubit' && simulationModel === 'classical-detector'}
           />
           : <section className="qc-circuit-error" role="alert">Circuit simulation failed: {circuitError}</section>}
