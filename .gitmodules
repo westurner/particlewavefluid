@@ -1,3 +1,6 @@
 [submodule "src/three.js"]
 	path = src/three.js
 	url = https://github.com/westurner/three.js
+[submodule "src/sustainablefactory"]
+	path = src/sustainablefactory
+	url = https://github.com/westurner/sustainablefactory

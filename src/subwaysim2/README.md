@@ -116,11 +116,10 @@ npm install
 ```
 
 The WASM source is in the separate `westurner/sustainablefactory` repository.
-From the `particlewavefluid` repository root, check it out under `src/vendored/simultr/`:
+From the `particlewavefluid` repository root, initialize its submodule under `src/sustainablefactory/`:
 
 ```bash
-git clone --sparse https://github.com/westurner/sustainablefactory.git src/vendored/simultr
-git -C src/vendored/simultr sparse-checkout set src/signals-simultr src/signals/numerical_adapter
+git submodule update --init -- src/sustainablefactory
 rustup target add wasm32-unknown-unknown
 cargo install wasm-pack --version 0.14.0 --locked
 ```
@@ -128,9 +127,8 @@ cargo install wasm-pack --version 0.14.0 --locked
 If this repository is nested in a full `sustainablefactory` checkout, the build
 also finds the sibling `src/signals-simultr/` automatically. To use another
 location, set `SIGNALS_SIMULTR_SOURCE` to the crate directory containing `Cargo.toml`.
-CI checks out the sparse parent source under `src/` without cleaning the
-application checkout, then links the crate and its dependency to `src/signals-simultr/`
-and `src/signals/numerical_adapter/`.
+CI initializes only the `src/sustainablefactory` submodule; it does not need to
+initialize unrelated submodules or overwrite the application checkout.
 
 ## Run The Tests
 
