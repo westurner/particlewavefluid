@@ -1268,14 +1268,188 @@ export function prepareApertureField(waves, experimentMode, apertureSettings = D
   return { experimentMode, emitters, packed: packApertureEmitters(emitters) };
 }
 
+export const OBSTACLE_OCCLUSION_PRESETS = ['boulder', 'unilluminable-room', 'sierpinski-carpet'];
+
+export const EDGE_DIFFRACTION_MODES = [
+  { id: 'none', name: 'Off (geometric shadow only)', obliquityId: 0 },
+  { id: 'huygens', name: 'Huygens (isotropic wavelets)', obliquityId: 1 },
+  { id: 'fraunhofer', name: 'Fraunhofer (far-field, K_F = 1)', obliquityId: 2 },
+  { id: 'fresnel-kirchhoff', name: 'Fresnel–Kirchhoff (K_FK = (1 + cos θ)/2)', obliquityId: 3 },
+  { id: 'rs-1', name: 'RS-I Dirichlet (K_RS1 = cos θ, Model 19a/19b)', obliquityId: 4 },
+  { id: 'rs-2', name: 'RS-II Neumann (K_RS2 = 1)', obliquityId: 5 }
+];
+
+export const EDGE_COMBINATION_MODES = [
+  { id: 'normalized-coherent', name: 'Coherent amplitude (weight-normalized)', idNum: 0 },
+  { id: 'coherent', name: 'Coherent amplitude (raw)', idNum: 1 },
+  { id: 'normalized-incoherent', name: 'Incoherent intensity (weight-normalized)', idNum: 2 },
+  { id: 'incoherent', name: 'Incoherent intensity (raw)', idNum: 3 }
+];
+
+export function isNormalizedEdgeCombination(modeId) {
+  return modeId === 'normalized-coherent' || modeId === 'normalized-incoherent';
+}
+
+export function isCoherentEdgeCombination(modeId) {
+  return modeId === 'normalized-coherent' || modeId === 'coherent';
+}
+
+export function diffractionObliquityFactor(modeId, cosTheta) {
+  const c = Math.min(1, Math.max(-1, Number(cosTheta) || 0));
+  if (modeId === 'fresnel-kirchhoff') return 0.5 * (1 + c);
+  if (modeId === 'rs-1') return Math.max(0, c);
+  return 1;
+}
+
+export function createOcclusionEdgeSamplePoints(presetId) {
+  const points = [];
+  if (presetId === 'boulder') {
+    const centerX = 2.8;
+    const radius = 1.82;
+    const angularSamples = 28;
+    const yLayers = [-0.9, 0, 0.9];
+    const weight = 0.085;
+    for (const y of yLayers) {
+      const layerScale = y === 0 ? 1 : 0.78;
+      for (let i = 0; i < angularSamples; i += 1) {
+        const angle = (i / angularSamples) * Math.PI * 2;
+        points.push({
+          x: centerX + radius * Math.cos(angle),
+          y,
+          z: radius * Math.sin(angle),
+          weight: weight * layerScale
+        });
+      }
+    }
+    return points;
+  }
+  if (presetId === 'unilluminable-room') {
+    const yLayers = [-1.0, 0, 1.0];
+    const weight = 0.09;
+    // Leading corners (x = 1.5, z = ±4.2) and side-wall grazing edges (x ∈ [1.5, 6.7]).
+    for (const y of yLayers) {
+      const layerScale = y === 0 ? 1 : 0.75;
+      for (const zSign of [-1, 1]) {
+        const z = zSign * 4.22;
+        for (let i = 0; i < 12; i += 1) {
+          const x = 1.5 + (i / 11) * 5.2;
+          points.push({ x, y, z, weight: weight * layerScale });
+        }
+      }
+    }
+    return points;
+  }
+  if (presetId === 'sierpinski-carpet') {
+    // Boundary edges where sierpinskiCarpetPass transitions between lit (1) and blocked (0).
+    const nx = 18;
+    const nz = 24;
+    const stepX = 7.0 / nx;
+    const stepZ = 16.0 / nz;
+    for (let ix = 0; ix < nx; ix += 1) {
+      const x = 0.3 + (ix + 0.5) * stepX;
+      for (let iz = 0; iz < nz; iz += 1) {
+        const z = -8.0 + (iz + 0.5) * stepZ;
+        const here = sierpinskiCarpetPass(x, z);
+        if (!here) continue;
+        const isEdge = !sierpinskiCarpetPass(x + stepX, z)
+          || !sierpinskiCarpetPass(x - stepX, z)
+          || !sierpinskiCarpetPass(x, z + stepZ)
+          || !sierpinskiCarpetPass(x, z - stepZ);
+        if (isEdge) points.push({ x, y: 0, z, weight: 0.075 });
+      }
+    }
+    if (points.length > 120) {
+      const stride = Math.ceil(points.length / 120);
+      return points.filter((_, index) => index % stride === 0);
+    }
+    return points;
+  }
+  return points;
+}
+
+export function prepareOcclusionEdgeField(waves, presetId, apertureSettings = DEFAULT_APERTURE_SETTINGS, normalizeWeights = false) {
+  void apertureSettings;
+  const samplePoints = createOcclusionEdgeSamplePoints(presetId);
+  if (samplePoints.length === 0) return { experimentMode: presetId, emitters: [], packed: packApertureEmitters([]) };
+  const totalPointWeight = samplePoints.reduce((sum, point) => sum + Math.abs(point.weight), 0);
+  const weightScale = normalizeWeights && totalPointWeight > 0 ? 1 / totalPointWeight : 1;
+  const emitters = [];
+  for (const wave of waves.slice(0, MAX_WAVES)) {
+    if (!wave || wave.enabled === false) continue;
+    const wavelength = Math.max(0.1, Number(wave.wavelength) || 0.1);
+    const waveNumber = (Math.PI * 2) / wavelength;
+    const amplitude = Number(wave.amplitude) || 0;
+    const phaseOffset = (Number(wave.phaseOffset) || 0)
+      + (wave.phaseMode === 'Inverted' ? Math.PI : wave.phaseMode === 'Quadrature' ? Math.PI / 2 : 0);
+    const phaseRate = Number(wave.phaseRate) || 0;
+    const beamWaist = Math.max(0.1, Number(wave.beamWaist) || DEFAULT_BEAM_WAIST);
+    const isCircularLeft = wave.phaseMode === 'Circular-Left';
+    const isCircularRight = wave.phaseMode === 'Circular-Right';
+    const isHelical = wave.phaseMode === 'Helical-Left' || wave.phaseMode === 'Helical-Right';
+    const circularHandedness = isCircularLeft || wave.phaseMode === 'Helical-Left'
+      ? 1
+      : isCircularRight || wave.phaseMode === 'Helical-Right'
+        ? -1
+        : 0;
+    const oamCharge = isHelical ? getOrbitalAngularMomentum(wave) : 0;
+    const chiralSlip = wave.polarization === 'EM-Dual-Schubert-19ab'
+      ? normalizeEmParams(wave.emParams).chiralSlip
+      : 0;
+    const chiralCos = chiralSlip !== 0 ? Math.cos(chiralSlip) : 1;
+    const chiralSin = chiralSlip !== 0 ? Math.sin(chiralSlip) : 0;
+    for (const point of samplePoints) {
+      const frame = calculateWaveFrame(wave, point.x, point.y, point.z);
+      const beamProfile = Math.exp(-(frame.transverseRadius ** 2) / (2 * beamWaist ** 2));
+      const longitudinalFraction = computeWaveLongitudinalFraction(wave);
+      const phase = isCircularLeft
+        ? waveNumber * frame.transverseRadius + phaseOffset + frame.angle
+        : isCircularRight
+          ? waveNumber * frame.transverseRadius + phaseOffset - frame.angle
+          : isHelical
+            ? waveNumber * frame.longitudinal + phaseOffset + oamCharge * frame.angle
+            : waveNumber * frame.longitudinal + phaseOffset;
+      const transverse = chiralSlip !== 0
+        ? {
+          x: frame.transverse.x * chiralCos + frame.side.x * chiralSin,
+          y: frame.transverse.y * chiralCos + frame.side.y * chiralSin,
+          z: frame.transverse.z * chiralCos + frame.side.z * chiralSin
+        }
+        : frame.transverse;
+      const side = chiralSlip !== 0
+        ? {
+          x: frame.side.x * chiralCos - frame.transverse.x * chiralSin,
+          y: frame.side.y * chiralCos - frame.transverse.y * chiralSin,
+          z: frame.side.z * chiralCos - frame.transverse.z * chiralSin
+        }
+        : frame.side;
+      emitters.push({
+        x: point.x,
+        y: point.y,
+        z: point.z,
+        waveNumber,
+        phaseRate,
+        phase,
+        amplitude: amplitude * calculateWaveEnvelope(wave, frame.longitudinal) * beamProfile * point.weight * weightScale,
+        transverse,
+        side,
+        ...(longitudinalFraction > 0 ? { longitudinalFraction } : {}),
+        ...(circularHandedness !== 0 ? { circularHandedness } : {})
+      });
+    }
+  }
+  return { experimentMode: presetId, emitters, packed: packApertureEmitters(emitters) };
+}
+
 /**
  * Allocation-free scalar classical intensity evaluator over a prepared aperture field.
  * Mathematically identical to `sampleApertureField(...).intensity`.
  */
-export function sampleApertureFieldFast(preparedField, x, y, z, time) {
+export function sampleApertureFieldFast(preparedField, x, y, z, time, diffractionMode = 'huygens') {
   const packed = getPackedApertureEmitters(preparedField);
   if (!packed) return 0;
   const { count, hasLongitudinal, hasCircular, x: ex, y: ey, z: ez, waveNumber, phaseRate, phase: ephase, amplitude: eamp, tx, ty, tz, sx, sy, sz, longitudinalFraction, sourcePolarizationMag, circularHandedness } = packed;
+  const isFraunhofer = diffractionMode === 'fraunhofer';
+  const useObliquity = diffractionMode === 'fresnel-kirchhoff' || diffractionMode === 'rs-1';
   let electricX = 0;
   let electricY = 0;
   let electricZ = 0;
@@ -1322,8 +1496,12 @@ export function sampleApertureFieldFast(preparedField, x, y, z, time) {
         sidePolZ *= (1 - lf);
       }
     }
-    const ph = waveNumber[i] * distance + ephase[i] - phaseRate[i] * time;
-    const baseAmp = eamp[i] * invDist;
+    const effectiveDistance = isFraunhofer
+      ? Math.max(0.001, Math.hypot(offsetX, y, z) - (ey[i] * y + ez[i] * z) / Math.max(1, Math.hypot(offsetX, y, z)))
+      : distance;
+    const obliquity = useObliquity ? diffractionObliquityFactor(diffractionMode, propagationX) : 1;
+    const ph = waveNumber[i] * effectiveDistance + ephase[i] - phaseRate[i] * time;
+    const baseAmp = eamp[i] * invDist * obliquity;
     const ch = hasCircular ? circularHandedness[i] : 0;
     if (ch !== 0) {
       const tAmp = baseAmp * Math.cos(ph);
@@ -1346,7 +1524,7 @@ export function sampleApertureFieldFast(preparedField, x, y, z, time) {
  * aperture field. Halves emitter loop evaluations compared to calling
  * `sampleApertureField` and `samplePilotWaveCurrent` separately.
  */
-export function sampleApertureFieldCombined(preparedField, x, y, z, time, out = { classical: 0, pilotWave: 0, density: 0, currentX: 0, referenceWaveNumber: 1 }) {
+export function sampleApertureFieldCombined(preparedField, x, y, z, time, out = { classical: 0, pilotWave: 0, density: 0, currentX: 0, referenceWaveNumber: 1 }, diffractionMode = 'huygens') {
   const packed = getPackedApertureEmitters(preparedField);
   if (!packed) {
     out.classical = 0;
@@ -1357,6 +1535,8 @@ export function sampleApertureFieldCombined(preparedField, x, y, z, time, out = 
     return out;
   }
   const { count, hasLongitudinal, hasCircular, x: ex, y: ey, z: ez, waveNumber, phaseRate, phase: ephase, amplitude: eamp, tx, ty, tz, sx, sy, sz, longitudinalFraction, sourcePolarizationMag, circularHandedness } = packed;
+  const isFraunhofer = diffractionMode === 'fraunhofer';
+  const useObliquity = diffractionMode === 'fresnel-kirchhoff' || diffractionMode === 'rs-1';
   let electricX = 0;
   let electricY = 0;
   let electricZ = 0;
@@ -1412,10 +1592,14 @@ export function sampleApertureFieldCombined(preparedField, x, y, z, time, out = 
       }
     }
     const k = waveNumber[i];
-    const ph = k * distance + ephase[i] - phaseRate[i] * time;
+    const effectiveDistance = isFraunhofer
+      ? Math.max(0.001, Math.hypot(offsetX, y, z) - (ey[i] * y + ez[i] * z) / Math.max(1, Math.hypot(offsetX, y, z)))
+      : distance;
+    const obliquity = useObliquity ? diffractionObliquityFactor(diffractionMode, propagationX) : 1;
+    const ph = k * effectiveDistance + ephase[i] - phaseRate[i] * time;
     const cosine = Math.cos(ph);
     const sine = Math.sin(ph);
-    const baseAmp = eamp[i] * invDist;
+    const baseAmp = eamp[i] * invDist * obliquity;
     const ch = hasCircular ? circularHandedness[i] : 0;
     if (ch !== 0) {
       const tAmp = baseAmp * cosine;
@@ -1450,10 +1634,12 @@ export function sampleApertureFieldCombined(preparedField, x, y, z, time, out = 
   return out;
 }
 
-export function sampleApertureField(preparedField, x, y, z, time) {
+export function sampleApertureField(preparedField, x, y, z, time, diffractionMode = 'huygens') {
   const electric = { x: 0, y: 0, z: 0 };
   const constructiveElectric = { x: 0, y: 0, z: 0 };
   if (!preparedField) return { electric, constructiveElectric, intensity: 0, constructiveIntensity: 0 };
+  const isFraunhofer = diffractionMode === 'fraunhofer';
+  const useObliquity = diffractionMode === 'fresnel-kirchhoff' || diffractionMode === 'rs-1';
   for (const emitter of preparedField.emitters) {
     const offsetX = x - (emitter.x ?? DOUBLE_SLIT_SCREEN_X);
     const offsetY = y - emitter.y;
@@ -1487,11 +1673,15 @@ export function sampleApertureField(preparedField, x, y, z, time) {
       sidePolY *= (1 - longitudinalFraction);
       sidePolZ *= (1 - longitudinalFraction);
     }
-    const phase = emitter.waveNumber * distance + emitter.phase - emitter.phaseRate * time;
+    const effectiveDistance = isFraunhofer
+      ? Math.max(0.001, Math.hypot(offsetX, y, z) - (emitter.y * y + emitter.z * z) / Math.max(1, Math.hypot(offsetX, y, z)))
+      : distance;
+    const obliquity = useObliquity ? diffractionObliquityFactor(diffractionMode, propagationX) : 1;
+    const phase = emitter.waveNumber * effectiveDistance + emitter.phase - emitter.phaseRate * time;
     const circularHandedness = Number(emitter.circularHandedness) || 0;
     if (circularHandedness !== 0) {
-      const tAmp = emitter.amplitude * Math.cos(phase) / distance;
-      const sAmp = emitter.amplitude * circularHandedness * Math.sin(phase) / distance;
+      const tAmp = emitter.amplitude * obliquity * Math.cos(phase) / distance;
+      const sAmp = emitter.amplitude * obliquity * circularHandedness * Math.sin(phase) / distance;
       const absTAmp = Math.abs(tAmp);
       const absSAmp = Math.abs(sAmp);
       electric.x += polarizationX * tAmp + sidePolX * sAmp;
@@ -1501,7 +1691,7 @@ export function sampleApertureField(preparedField, x, y, z, time) {
       constructiveElectric.y += polarizationY * absTAmp + sidePolY * absSAmp;
       constructiveElectric.z += polarizationZ * absTAmp + sidePolZ * absSAmp;
     } else {
-      const fieldAmplitude = emitter.amplitude * Math.sin(phase) / distance;
+      const fieldAmplitude = emitter.amplitude * obliquity * Math.sin(phase) / distance;
       const constructiveAmplitude = Math.abs(fieldAmplitude);
       electric.x += polarizationX * fieldAmplitude;
       electric.y += polarizationY * fieldAmplitude;

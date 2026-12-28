@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { packApertureEmitters, sampleApertureField } from './waveModel.js';
 import { Euler, Vector3 } from 'three';
 import { computeTransverseWignerGrid, DETECTOR_PHASE_VALUE_TOLERANCE, DETECTOR_TRANSVERSE_SPAN, DOUBLE_SLIT_SCREEN_THICKNESS, filterWavesByPhase, getApertureTotalAmplitude, getSlitScreenPlane, sampleApertureFieldCombined, sampleApertureFieldFast, samplePilotWaveCurrent, sampleTransverseWignerFunction, sampleWignerMechanics, slitScreenPlaneDepth, WIGNER_MECHANICS_QUANTITIES, WIGNER_TRANSVERSE_INTEGRATION_RANGE } from './waveModel.js';
-import { advanceDetectorResponse, calculateDoubleSlitField, calculateElectromagneticField, calculateOcclusionTransmission, calculatePinholeField, calculateWaveDerivative, calculateWaveDisplacement, calculateWaveDisplacementAndTensorGaussian, calculateWaveEnvelope, calculateWaveFrame, calculateWaveOrbitalPhase, calculateWaveSample, calculateWaveTensorGaussian, cloneWaveState, combineWaves, createApertureSamplePoints, DEFAULT_APERTURE_SETTINGS, DEFAULT_SIGNAL_DIRECTION, DEFAULT_SIGNAL_ORIGIN, DEFAULT_SIGNAL_ROTATION, DEFAULT_WAVE_COUNT, DEFAULT_WAVE_STATES, DEFAULT_WAVES, DOUBLE_SLIT_CENTERS, DOUBLE_SLIT_DETECTOR_X, detectorDistanceForSlitScreenPosition, GRATING_SLIT_CENTERS, GRATING_SLIT_SPACING, getSlitGeometry, HELICAL_TOPOLOGICAL_CHARGE, INTERFERENCE_MODES, MAX_WAVES, normalizeApertureSettings, normalizeInterferenceModes, OCCLUSION_PRESETS, PHASE_MODES, PINHOLE_RADIUS, POLARIZATION_MODES, prepareApertureField, readSavedWaveStates, SIGNAL_SOURCE_PRESETS, slitScreenLocalToWorld, slitScreenWorldToLocal, writeSavedWaveStates } from './waveModel.js';
+import { advanceDetectorResponse, calculateDoubleSlitField, calculateElectromagneticField, calculateOcclusionTransmission, calculatePinholeField, calculateWaveDerivative, calculateWaveDisplacement, calculateWaveDisplacementAndTensorGaussian, calculateWaveEnvelope, calculateWaveFrame, calculateWaveOrbitalPhase, calculateWaveSample, calculateWaveTensorGaussian, cloneWaveState, combineWaves, createApertureSamplePoints, createOcclusionEdgeSamplePoints, DEFAULT_APERTURE_SETTINGS, DEFAULT_SIGNAL_DIRECTION, DEFAULT_SIGNAL_ORIGIN, DEFAULT_SIGNAL_ROTATION, DEFAULT_WAVE_COUNT, DEFAULT_WAVE_STATES, DEFAULT_WAVES, diffractionObliquityFactor, DOUBLE_SLIT_CENTERS, DOUBLE_SLIT_DETECTOR_X, detectorDistanceForSlitScreenPosition, EDGE_COMBINATION_MODES, EDGE_DIFFRACTION_MODES, GRATING_SLIT_CENTERS, GRATING_SLIT_SPACING, getSlitGeometry, HELICAL_TOPOLOGICAL_CHARGE, INTERFERENCE_MODES, isCoherentEdgeCombination, isNormalizedEdgeCombination, MAX_WAVES, normalizeApertureSettings, normalizeInterferenceModes, OBSTACLE_OCCLUSION_PRESETS, OCCLUSION_PRESETS, PHASE_MODES, PINHOLE_RADIUS, POLARIZATION_MODES, prepareApertureField, prepareOcclusionEdgeField, readSavedWaveStates, SIGNAL_SOURCE_PRESETS, slitScreenLocalToWorld, slitScreenWorldToLocal, writeSavedWaveStates } from './waveModel.js';
 
 test('wave configuration exposes eight phase modes and eight defaults', () => {
   assert.equal(MAX_WAVES, 8);
@@ -931,4 +931,103 @@ test('double-slit EM-Dual-Schubert-19ab varies with helical and circular phase m
   assert.ok(distinct(signatures.get('Helical-Left'), signatures.get('Helical-Right')), 'Helical-Left must differ from Helical-Right');
   assert.ok(distinct(signatures.get('Standard'), signatures.get('Circular-Right')), 'Circular-Right must differ from Standard');
   assert.ok(distinct(signatures.get('Circular-Left'), signatures.get('Circular-Right')), 'Circular-Left must differ from Circular-Right');
+});
+
+test('Huygens edge-diffraction emitters illuminate geometric shadows for obstacle occlusion presets', () => {
+  const wave = {
+    wavelength: 1.5,
+    amplitude: 1,
+    phaseMode: 'Standard',
+    phaseOffset: 0,
+    phaseRate: 1,
+    decayRate: 0,
+    polarization: 'Electromagnetic',
+    origin: { x: -8, y: 0, z: 0 },
+    direction: { x: 1, y: 0, z: 0 },
+    enabled: true
+  };
+  for (const preset of OBSTACLE_OCCLUSION_PRESETS) {
+    const points = createOcclusionEdgeSamplePoints(preset);
+    assert.ok(points.length > 0 && points.length <= 140, `${preset}: edge emitter count should stay bounded`);
+    const field = prepareOcclusionEdgeField([wave], preset);
+    assert.equal(field.emitters.length, points.length);
+    const shadowSample = sampleApertureField(field, DOUBLE_SLIT_DETECTOR_X, 0, 0, 0.25);
+    assert.ok(shadowSample.intensity > 1e-5, `${preset}: edge diffraction should produce nonzero intensity inside the shadow`);
+  }
+  assert.equal(calculateOcclusionTransmission('boulder', DOUBLE_SLIT_DETECTOR_X, 0), 0);
+  assert.equal(calculateOcclusionTransmission('unilluminable-room', DOUBLE_SLIT_DETECTOR_X, 0), 0);
+});
+
+test('all five edge diffraction modes obey Model 19 obliquity identities and kernel parity', () => {
+  assert.deepEqual(
+    EDGE_DIFFRACTION_MODES.map((m) => m.id),
+    ['none', 'huygens', 'fraunhofer', 'fresnel-kirchhoff', 'rs-1', 'rs-2']
+  );
+  for (const cosTheta of [0, 0.25, 0.5, 0.85, 1]) {
+    const rs1 = diffractionObliquityFactor('rs-1', cosTheta);
+    const rs2 = diffractionObliquityFactor('rs-2', cosTheta);
+    const fk = diffractionObliquityFactor('fresnel-kirchhoff', cosTheta);
+    assert.ok(Math.abs(fk - 0.5 * (rs1 + rs2)) < 1e-12, `K_FK should equal (K_RS1 + K_RS2)/2 at cosθ=${cosTheta}`);
+  }
+  assert.equal(diffractionObliquityFactor('rs-1', 0), 0);
+  assert.equal(diffractionObliquityFactor('rs-1', -0.5), 0);
+
+  const wave = {
+    wavelength: 1.5,
+    amplitude: 1,
+    phaseMode: 'Standard',
+    phaseOffset: 0,
+    phaseRate: 1,
+    decayRate: 0,
+    polarization: 'EM-Dual-Schubert-19ab',
+    origin: { x: -8, y: 0, z: 0 },
+    direction: { x: 1, y: 0, z: 0 },
+    enabled: true
+  };
+  const field = prepareOcclusionEdgeField([wave], 'boulder');
+  const values = {};
+  for (const mode of ['huygens', 'fraunhofer', 'fresnel-kirchhoff', 'rs-1', 'rs-2']) {
+    const ref = sampleApertureField(field, DOUBLE_SLIT_DETECTOR_X, 1.5, 2.2, 0.25, mode).intensity;
+    const fast = sampleApertureFieldFast(field, DOUBLE_SLIT_DETECTOR_X, 1.5, 2.2, 0.25, mode);
+    const combined = sampleApertureFieldCombined(field, DOUBLE_SLIT_DETECTOR_X, 1.5, 2.2, 0.25, undefined, mode);
+    assert.ok(Math.abs(fast - ref) < 1e-12, `${mode}: fast kernel should match reference`);
+    assert.ok(Math.abs(combined.classical - ref) < 1e-12, `${mode}: combined kernel should match reference`);
+    assert.ok(ref > 0, `${mode}: should produce positive diffracted intensity`);
+    values[mode] = ref;
+  }
+  assert.ok(values['rs-1'] < values['fresnel-kirchhoff'], 'RS-I should attenuate off-axis more than Fresnel–Kirchhoff');
+  assert.ok(values['fresnel-kirchhoff'] < values['rs-2'], 'Fresnel–Kirchhoff should attenuate off-axis more than RS-II');
+  assert.ok(Math.abs(values.fraunhofer - values.huygens) > 1e-5, 'Fraunhofer paraxial phase should differ from exact Huygens');
+});
+
+test('edge combination modes normalize total emitter weight and distinguish coherent vs incoherent sums', () => {
+  assert.deepEqual(
+    EDGE_COMBINATION_MODES.map((m) => m.id),
+    ['normalized-coherent', 'coherent', 'normalized-incoherent', 'incoherent']
+  );
+  assert.equal(isNormalizedEdgeCombination('normalized-coherent'), true);
+  assert.equal(isNormalizedEdgeCombination('normalized-incoherent'), true);
+  assert.equal(isNormalizedEdgeCombination('coherent'), false);
+  assert.equal(isCoherentEdgeCombination('normalized-coherent'), true);
+  assert.equal(isCoherentEdgeCombination('incoherent'), false);
+
+  const wave = {
+    wavelength: 1.5,
+    amplitude: 1,
+    phaseMode: 'Standard',
+    phaseOffset: 0,
+    phaseRate: 1,
+    decayRate: 0,
+    beamWaist: 50,
+    polarization: 'Electromagnetic',
+    origin: { x: -8, y: 0, z: 0 },
+    direction: { x: 1, y: 0, z: 0 },
+    enabled: true
+  };
+  const raw = prepareOcclusionEdgeField([wave], 'boulder', DEFAULT_APERTURE_SETTINGS, false);
+  const norm = prepareOcclusionEdgeField([wave], 'boulder', DEFAULT_APERTURE_SETTINGS, true);
+  const rawSum = raw.emitters.reduce((sum, e) => sum + Math.abs(e.amplitude), 0);
+  const normSum = norm.emitters.reduce((sum, e) => sum + Math.abs(e.amplitude), 0);
+  assert.ok(normSum < rawSum, 'normalized edge emitters should have lower total amplitude than raw emitters');
+  assert.ok(normSum <= 1.0 + 1e-9, 'normalized edge emitters should be bounded by single-wave amplitude');
 });

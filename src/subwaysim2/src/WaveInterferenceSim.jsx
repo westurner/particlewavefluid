@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { Html } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, FloatType, FrontSide, HalfFloatType, Mesh, NearestFilter, NoBlending, OrthographicCamera, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector3, Vector4, WebGLRenderTarget } from 'three';
-import { advanceDetectorResponse, calculateElectromagneticField, calculateOcclusionTransmission, calculateWaveDerivative, calculateWaveDisplacementAndTensorGaussian, calculateWaveFrame, calculateWaveOrbitalPhase, calculateWaveTensorGaussian, cloneWaveState, combineWaves, computeTransverseWignerGrid, DEFAULT_APERTURE_SETTINGS, DEFAULT_BEAM_WAIST, DEFAULT_SIGNAL_DIRECTION, DEFAULT_SIGNAL_ORIGIN, DEFAULT_SIGNAL_ROTATION, DEFAULT_WAVE_STATES, DOUBLE_SLIT_CENTERS, DOUBLE_SLIT_DETECTOR_X, DOUBLE_SLIT_SCREEN_THICKNESS, DOUBLE_SLIT_SCREEN_X, DOUBLE_SLIT_WIDTH, APERTURE_SCREEN_DEPTH, APERTURE_SCREEN_HEIGHT, DETECTOR_TRANSVERSE_SPAN, detectorDistanceForSlitScreenPosition, filterWavesByPhase, getApertureTotalAmplitude, getOrbitalAngularMomentum, getSlitGeometry, getSlitScreenPlane, GRATING_SLIT_CENTERS, GRATING_SLIT_SPACING, GRATING_SLIT_WIDTH, HELICAL_TOPOLOGICAL_CHARGE, INTERFERENCE_MODES, isAnyEmPolarization, isSignalsEmPolarization, MAX_WAVES, normalizeApertureSettings, normalizeEmParams, OCCLUSION_PRESETS, OAM_CHARGE_MAX, OAM_CHARGE_MIN, PHASE_MODES, PINHOLE_RADIUS, POLARIZATION_MODES, prepareApertureField, readSavedWaveStates, sampleApertureField, sampleApertureFieldCombined, sampleApertureFieldFast, samplePilotWaveCurrent, sampleTransverseWignerFunction, sampleWignerMechanics, SIGNAL_SOURCE_PRESETS, SIGNALS_EM_MODE_METADATA, SINGLE_SLIT_WIDTH, slitScreenPlaneDepth, TWO_SOURCE_CENTERS, WIGNER_MECHANICS_QUANTITIES, WIGNER_TRANSVERSE_INTEGRATION_INTERVALS, WIGNER_TRANSVERSE_INTEGRATION_RANGE, writeSavedWaveStates } from './waveModel.js';
+import { advanceDetectorResponse, calculateElectromagneticField, calculateOcclusionTransmission, calculateWaveDerivative, calculateWaveDisplacementAndTensorGaussian, calculateWaveFrame, calculateWaveOrbitalPhase, calculateWaveTensorGaussian, cloneWaveState, combineWaves, computeTransverseWignerGrid, DEFAULT_APERTURE_SETTINGS, DEFAULT_BEAM_WAIST, DEFAULT_SIGNAL_DIRECTION, DEFAULT_SIGNAL_ORIGIN, DEFAULT_SIGNAL_ROTATION, DEFAULT_WAVE_STATES, DOUBLE_SLIT_CENTERS, DOUBLE_SLIT_DETECTOR_X, DOUBLE_SLIT_SCREEN_THICKNESS, DOUBLE_SLIT_SCREEN_X, DOUBLE_SLIT_WIDTH, APERTURE_SCREEN_DEPTH, APERTURE_SCREEN_HEIGHT, DETECTOR_TRANSVERSE_SPAN, detectorDistanceForSlitScreenPosition, EDGE_COMBINATION_MODES, EDGE_DIFFRACTION_MODES, filterWavesByPhase, getApertureTotalAmplitude, getOrbitalAngularMomentum, getSlitGeometry, getSlitScreenPlane, GRATING_SLIT_CENTERS, GRATING_SLIT_SPACING, GRATING_SLIT_WIDTH, HELICAL_TOPOLOGICAL_CHARGE, INTERFERENCE_MODES, isAnyEmPolarization, isCoherentEdgeCombination, isNormalizedEdgeCombination, isSignalsEmPolarization, MAX_WAVES, normalizeApertureSettings, normalizeEmParams, OBSTACLE_OCCLUSION_PRESETS, OCCLUSION_PRESETS, OAM_CHARGE_MAX, OAM_CHARGE_MIN, PHASE_MODES, PINHOLE_RADIUS, POLARIZATION_MODES, prepareApertureField, prepareOcclusionEdgeField, readSavedWaveStates, sampleApertureField, sampleApertureFieldCombined, sampleApertureFieldFast, samplePilotWaveCurrent, sampleTransverseWignerFunction, sampleWignerMechanics, SIGNAL_SOURCE_PRESETS, SIGNALS_EM_MODE_METADATA, SINGLE_SLIT_WIDTH, slitScreenPlaneDepth, TWO_SOURCE_CENTERS, WIGNER_MECHANICS_QUANTITIES, WIGNER_TRANSVERSE_INTEGRATION_INTERVALS, WIGNER_TRANSVERSE_INTEGRATION_RANGE, writeSavedWaveStates } from './waveModel.js';
 import { createSolitonSolverState, DEFAULT_SOLITON_CONFIG, deriveSolitonPhysicsParameters, evaluateBathymetryAt, evaluateOamSolitonTransverseProfile, evaluateSolitonCheckFigures, evaluateSolitonTelemetryDiagnostics, evaluateTubularCrestAt, getBathymetryProfileDetails, getSolitonEquationDetails, getWaterHdlLdlPathwayDetails, normalizeSolitonConfig, OAM_SOLITON_CHARGE_MAX, OAM_SOLITON_CHARGE_MIN, sampleSolitonFieldAt, SOLITON_BATHYMETRY_OPTIONS, SOLITON_BOUNDARY_OPTIONS, SOLITON_DOMAIN_OPTIONS, SOLITON_DOMAIN_SPAN, SOLITON_EMISSION_SIDE_OPTIONS, SOLITON_EQUATION_DETAILS, SOLITON_EQUATION_OPTIONS, SOLITON_FLUID_OPTIONS, SOLITON_FLUIDS, stepSolitonSolver, triggerSolitonLauncherImpulse, WATER_HDL_LDL_PATHWAY_OPTIONS } from './solitonWaveModel.js';
 import { HistoryControls, NumericParamControl, ParamEditingToggle, ParamSelect } from './lib/ParamControls.jsx';
 import { useSimulationEditor, useUndoRedoShortcuts } from './lib/simulation-state.js';
@@ -191,9 +191,21 @@ const DIRECT_FIELD_PHASE_MODE_IDS = {
   'Helical-Right': 7
 };
 
+const OCCLUSION_PRESET_IDS = {
+  none: 0,
+  'sierpinski-carpet': 1,
+  'unilluminable-room': 2,
+  boulder: 3
+};
+
+const EDGE_DIFFRACTION_MODE_IDS = Object.fromEntries(EDGE_DIFFRACTION_MODES.map((m) => [m.id, m.obliquityId]));
+
 function createDirectFieldUniforms() {
   return {
     uDirectField: { value: false },
+    uOcclusionPresetId: { value: 0 },
+    uEdgeDiffractionMode: { value: 1 },
+    uEdgeCoherent: { value: true },
     uDirectWaveCount: { value: 0 },
     uDirectLayerCount: { value: 0 },
     uDirectUseConstructive: { value: true },
@@ -208,9 +220,12 @@ function createDirectFieldUniforms() {
   };
 }
 
-function populateDirectFieldUniforms(uniforms, waves, waveCount, interferenceModes, experimentMode) {
+function populateDirectFieldUniforms(uniforms, waves, waveCount, interferenceModes, experimentMode, occlusionPreset = 'none', edgeDiffractionMode = 'none', edgeCombinationMode = 'normalized-coherent') {
   const isDirectField = experimentMode === 'field';
   uniforms.uDirectField.value = isDirectField;
+  uniforms.uOcclusionPresetId.value = isDirectField ? (OCCLUSION_PRESET_IDS[occlusionPreset] ?? 0) : 0;
+  uniforms.uEdgeDiffractionMode.value = EDGE_DIFFRACTION_MODE_IDS[edgeDiffractionMode] ?? 1;
+  uniforms.uEdgeCoherent.value = isCoherentEdgeCombination(edgeCombinationMode);
   if (!isDirectField) {
     uniforms.uDirectWaveCount.value = 0;
     return;
@@ -256,6 +271,9 @@ function populateDirectFieldUniforms(uniforms, waves, waveCount, interferenceMod
 
 const DIRECT_FIELD_COMMON_GLSL = `
   uniform bool uDirectField;
+  uniform int uOcclusionPresetId;
+  uniform int uEdgeDiffractionMode;
+  uniform bool uEdgeCoherent;
   uniform int uDirectWaveCount;
   uniform float uDirectLayerCount;
   uniform bool uDirectUseConstructive;
@@ -267,6 +285,31 @@ const DIRECT_FIELD_COMMON_GLSL = `
   uniform vec4 uDirectWaveParams[${MAX_WAVES}];
   uniform vec4 uDirectShapeParams[${MAX_WAVES}];
   uniform vec4 uDirectKindParams[${MAX_WAVES}];
+
+  float sampleOcclusionTransmission(float sampleX, float sampleZ) {
+    if (uOcclusionPresetId == 0 || sampleX <= 0.0) return 1.0;
+    if (uOcclusionPresetId == 1) {
+      float cellX = floor(clamp(sampleX / 9.0, 0.0, 0.999999) * 81.0);
+      float cellZ = floor(clamp((sampleZ + 9.0) / 18.0, 0.0, 0.999999) * 81.0);
+      for (int level = 0; level < 4; level += 1) {
+        float rx = mod(cellX, 3.0);
+        float rz = mod(cellZ, 3.0);
+        if (rx >= 0.5 && rx < 1.5 && rz >= 0.5 && rz < 1.5) return 0.0;
+        cellX = floor(cellX / 3.0);
+        cellZ = floor(cellZ / 3.0);
+      }
+      return 1.0;
+    }
+    if (uOcclusionPresetId == 2) {
+      return (sampleX > 1.5 && sampleX < 8.2 && abs(sampleZ) < 4.2) ? 0.0 : 1.0;
+    }
+    if (uOcclusionPresetId == 3) {
+      float dist = length(vec2(sampleX - 2.8, sampleZ));
+      float shadowWidth = 1.8 + max(0.0, sampleX - 2.8) * 0.32;
+      return (dist < 1.8 || (sampleX > 2.8 && abs(sampleZ) < shadowWidth)) ? 0.0 : 1.0;
+    }
+    return 1.0;
+  }
 
   vec2 sampleDirectComplexWave(float sampleX, float sampleY, float sampleZ) {
     float realPart = 0.0;
@@ -409,7 +452,7 @@ const DETECTOR_RESPONSE_FRAGMENT_SHADER = `
   const float WIGNER_FACTOR = 0.5 / (3.0 * 3.14159265359);
   ${DIRECT_FIELD_COMMON_GLSL}
 
-  float sampleDirectClassicalIntensity(float sampleY, float sampleZ) {
+  vec3 sampleDirectClassicalElectric(float sampleY, float sampleZ) {
     vec3 displacement = vec3(0.0);
     for (int i = 0; i < ${MAX_WAVES}; i += 1) {
       if (i >= uDirectWaveCount) break;
@@ -473,7 +516,7 @@ const DETECTOR_RESPONSE_FRAGMENT_SHADER = `
       else if (polKind == 1) displacement += uDirectTransverse[i] * contrib;
       else displacement.y += contrib;
     }
-    return dot(displacement, displacement);
+    return displacement;
   }
 
   float sampleDirectPilotCurrent(float sampleY, float sampleZ) {
@@ -597,6 +640,7 @@ const DETECTOR_RESPONSE_FRAGMENT_SHADER = `
         }
       }
       float wignerValue = WIGNER_FACTOR * integral;
+      if (uDirectField) wignerValue *= sampleOcclusionTransmission(uDetectorX, z);
       float signedValue = clamp(wignerValue / uIntensityScale, -1.0, 1.0);
       if (!uShowWignerNegatives) signedValue = max(0.0, signedValue);
       float average = previous.r + (abs(signedValue) - previous.r) * (1.0 - exp(-uElapsed / uDetectionTime));
@@ -609,10 +653,18 @@ const DETECTOR_RESPONSE_FRAGMENT_SHADER = `
     bool needClassical = uPilotWave <= 0.5 || uComparisonEnabled;
     float classicalIntensity = 0.0;
     float pilotCurrent = 0.0;
+    vec3 primaryElectric = vec3(0.0);
     if (uDirectField) {
-      if (needClassical) classicalIntensity = sampleDirectClassicalIntensity(y, z);
-      if (needPilot) pilotCurrent = sampleDirectPilotCurrent(y, z);
-    } else {
+      float transmission = sampleOcclusionTransmission(uDetectorX, z);
+      if (transmission > 0.0) {
+        if (needClassical) {
+          primaryElectric = sampleDirectClassicalElectric(y, z) * transmission;
+          classicalIntensity = dot(primaryElectric, primaryElectric);
+        }
+        if (needPilot) pilotCurrent = sampleDirectPilotCurrent(y, z) * transmission;
+      }
+    }
+    if (!uDirectField || uEmitterCount > 0.0) {
       vec3 electric = vec3(0.0);
       float waveReal = 0.0;
       float waveImaginary = 0.0;
@@ -647,10 +699,20 @@ const DETECTOR_RESPONSE_FRAGMENT_SHADER = `
           polarizationLength = length(polarization);
           sidePol *= (1.0 - lf);
         }
-        float phase = phaseData.w * distanceToEmitter + amplitudeData.x - amplitudeData.y * uTime;
+        float effectiveDistance = distanceToEmitter;
+        float obliquity = 1.0;
+        if (uEdgeDiffractionMode == 2) {
+          float r0 = max(1.0, length(vec3(offset.x, y, z)));
+          effectiveDistance = max(0.001, length(vec3(offset.x, y, z)) - (phaseData.y * y + phaseData.z * z) / r0);
+        } else if (uEdgeDiffractionMode == 3) {
+          obliquity = 0.5 * (1.0 + clamp(propagation.x, -1.0, 1.0));
+        } else if (uEdgeDiffractionMode == 4) {
+          obliquity = max(0.0, propagation.x);
+        }
+        float phase = phaseData.w * effectiveDistance + amplitudeData.x - amplitudeData.y * uTime;
         float sine = sin(phase);
         float cosine = cos(phase);
-        float baseAmp = amplitudeData.z * invDistance;
+        float baseAmp = amplitudeData.z * invDistance * obliquity;
         if (needClassical) {
           float circularHandedness = polarizationData.w;
           if (abs(circularHandedness) > 0.5) {
@@ -672,9 +734,14 @@ const DETECTOR_RESPONSE_FRAGMENT_SHADER = `
           referenceWeight += weight;
         }
       }
-      classicalIntensity = dot(electric, electric);
+      if (uDirectField && uEdgeCoherent) {
+        vec3 combinedElectric = primaryElectric + electric;
+        classicalIntensity = dot(combinedElectric, combinedElectric);
+      } else {
+        classicalIntensity += dot(electric, electric);
+      }
       float localReferenceWaveNumber = referenceWeight > 0.0 ? weightedWaveNumber / referenceWeight : 1.0;
-      pilotCurrent = max(0.0, waveReal * derivativeImaginary - waveImaginary * derivativeReal) / max(localReferenceWaveNumber, 0.000001);
+      pilotCurrent += max(0.0, waveReal * derivativeImaginary - waveImaginary * derivativeReal) / max(localReferenceWaveNumber, 0.000001);
     }
     float classicalAverage = previous.r + (max(0.0, classicalIntensity / uIntensityScale) - previous.r) * (1.0 - exp(-uElapsed / uClassicalDetectionTime));
     float classicalGlow = max(classicalAverage, previous.g * exp(-uElapsed / uClassicalGlowTime));
@@ -1078,7 +1145,7 @@ function createClassicDetectorGeometry(resolution) {
 const _combinedSampleScratch = { classical: 0, pilotWave: 0, density: 0, currentX: 0, referenceWaveNumber: 1 };
 const _scoreWignerScratch = {};
 
-function sampleDetectorModelIntensities({ waves, activeWaves = null, waveCount, interferenceModes, experimentMode, apertureField, x, y, z, time, includeWignerGpu = false, intensityScale = null }) {
+function sampleDetectorModelIntensities({ waves, activeWaves = null, waveCount, interferenceModes, experimentMode, occlusionPreset = 'none', edgeDiffractionMode = 'huygens', edgeCombinationMode = 'normalized-coherent', apertureSettings = DEFAULT_APERTURE_SETTINGS, apertureField, x, y, z, time, includeWignerGpu = false, intensityScale = null }) {
   const sliceWaves = activeWaves ?? waves.slice(0, waveCount);
   const directFieldMode = experimentMode === 'field';
   let scale = intensityScale;
@@ -1088,19 +1155,42 @@ function sampleDetectorModelIntensities({ waves, activeWaves = null, waveCount, 
       : getApertureTotalAmplitude(apertureField);
     scale = Math.max(0.001, 4 * totalAmplitude ** 2 / (directFieldMode ? 1 : DOUBLE_SLIT_DETECTOR_X ** 2));
   }
+  const transmission = directFieldMode
+    ? calculateOcclusionTransmission(occlusionPreset, x, z, y, apertureSettings)
+    : 1;
   let classicalIntensity;
   let pilotWaveCurrent;
   if (directFieldMode) {
-    const field = calculateWaveDisplacementAndTensorGaussian(sliceWaves, x, z, time, interferenceModes, y).displacement;
-    classicalIntensity = field.x ** 2 + field.y ** 2 + field.z ** 2;
-    pilotWaveCurrent = samplePilotWaveCurrent(sliceWaves, x, y, z, time, apertureField).forwardFlux;
+    let primaryElectric = { x: 0, y: 0, z: 0 };
+    if (transmission <= 0) {
+      classicalIntensity = 0;
+      pilotWaveCurrent = 0;
+    } else {
+      const field = calculateWaveDisplacementAndTensorGaussian(sliceWaves, x, z, time, interferenceModes, y).displacement;
+      primaryElectric = { x: field.x * transmission, y: field.y * transmission, z: field.z * transmission };
+      classicalIntensity = primaryElectric.x ** 2 + primaryElectric.y ** 2 + primaryElectric.z ** 2;
+      pilotWaveCurrent = samplePilotWaveCurrent(sliceWaves, x, y, z, time, null).forwardFlux * transmission;
+    }
+    if (apertureField?.emitters?.length) {
+      if (isCoherentEdgeCombination(edgeCombinationMode)) {
+        const edgeElectric = sampleApertureField(apertureField, x, y, z, time, edgeDiffractionMode).electric;
+        const tx = primaryElectric.x + edgeElectric.x;
+        const ty = primaryElectric.y + edgeElectric.y;
+        const tz = primaryElectric.z + edgeElectric.z;
+        classicalIntensity = tx * tx + ty * ty + tz * tz;
+      } else {
+        classicalIntensity += sampleApertureFieldFast(apertureField, x, y, z, time, edgeDiffractionMode);
+      }
+      sampleApertureFieldCombined(apertureField, x, y, z, time, _combinedSampleScratch, edgeDiffractionMode);
+      pilotWaveCurrent += _combinedSampleScratch.pilotWave;
+    }
   } else {
-    sampleApertureFieldCombined(apertureField, x, y, z, time, _combinedSampleScratch);
+    sampleApertureFieldCombined(apertureField, x, y, z, time, _combinedSampleScratch, edgeDiffractionMode);
     classicalIntensity = _combinedSampleScratch.classical;
     pilotWaveCurrent = _combinedSampleScratch.pilotWave;
   }
   const wignerGpu = includeWignerGpu
-    ? Math.max(-1, Math.min(1, sampleTransverseWignerFunction(sliceWaves, x, y, z, time, apertureField) / scale))
+    ? Math.max(-1, Math.min(1, (sampleTransverseWignerFunction(sliceWaves, x, y, z, time, apertureField) * transmission) / scale))
     : 0;
   return { classical: classicalIntensity / scale, pilotWave: pilotWaveCurrent / scale, wignerGpu };
 }
@@ -1131,7 +1221,7 @@ function createCpuWignerFallbackGrid({ waves, waveCount, apertureField, time, in
   return values;
 }
 
-function updateDetectorComparisonScores({ scoreResponses, waves, waveCount, interferenceModes, experimentMode, apertureField, time, elapsed, comparison, onScores, wignerGpuValues = null, wignerGpuResolution = WIGNER_GPU_RESOLUTION }) {
+function updateDetectorComparisonScores({ scoreResponses, waves, waveCount, interferenceModes, experimentMode, occlusionPreset = 'none', edgeDiffractionMode = 'huygens', edgeCombinationMode = 'normalized-coherent', apertureSettings = DEFAULT_APERTURE_SETTINGS, apertureField, time, elapsed, comparison, onScores, wignerGpuValues = null, wignerGpuResolution = WIGNER_GPU_RESOLUTION }) {
   const referenceModel = comparison.referenceModel;
   const candidateModel = comparison.candidateModel;
   const activeWaves = waves.slice(0, waveCount);
@@ -1152,12 +1242,15 @@ function updateDetectorComparisonScores({ scoreResponses, waves, waveCount, inte
     for (let zIndex = 0; zIndex < DETECTOR_SCORE_GRID_RESOLUTION; zIndex += 1) {
       const z = ((zIndex + 0.5) / DETECTOR_SCORE_GRID_RESOLUTION - 0.5) * DETECTOR_TRANSVERSE_SPAN;
       const index = yIndex * DETECTOR_SCORE_GRID_RESOLUTION + zIndex;
-      const intensities = sampleDetectorModelIntensities({ waves, activeWaves, waveCount, interferenceModes, experimentMode, apertureField, x: DOUBLE_SLIT_DETECTOR_X, y, z, time, includeWignerGpu: false, intensityScale });
+      const transmission = directFieldMode
+        ? calculateOcclusionTransmission(occlusionPreset, DOUBLE_SLIT_DETECTOR_X, z, y, apertureSettings)
+        : 1;
+      const intensities = sampleDetectorModelIntensities({ waves, activeWaves, waveCount, interferenceModes, experimentMode, occlusionPreset, edgeDiffractionMode, edgeCombinationMode, apertureSettings, apertureField, x: DOUBLE_SLIT_DETECTOR_X, y, z, time, includeWignerGpu: false, intensityScale });
       if (wignerGpuValues) {
         const gpuWignerValue = sampleGpuWignerValue(wignerGpuValues, y, z, wignerGpuResolution);
-        if (gpuWignerValue !== null) intensities.wignerGpu = gpuWignerValue;
+        if (gpuWignerValue !== null) intensities.wignerGpu = gpuWignerValue * transmission;
       } else if (cpuWignerScoreGrid) {
-        intensities.wignerGpu = Math.max(-1, Math.min(1, cpuWignerScoreGrid[index] * invScale));
+        intensities.wignerGpu = Math.max(-1, Math.min(1, cpuWignerScoreGrid[index] * transmission * invScale));
       }
       const response = scoreResponses[index];
       response.classical = advanceDetectorResponse(response.classical, intensities.classical, elapsed, comparison.classical.detectionTime, comparison.classical.glowTime);
@@ -1321,7 +1414,7 @@ function SierpinskiCarpet3D() {
   );
 }
 
-function UnilluminableRoom3D() {
+function UnilluminableRoom3D({ showShadow = true }) {
   const widthX = 8.2 - 1.5; // 6.7
   const centerX = (1.5 + 8.2) * 0.5; // 4.85
   const depthZ = 8.4; // |z| < 4.2
@@ -1331,10 +1424,10 @@ function UnilluminableRoom3D() {
   return (
     <group aria-label="Unilluminable room 3D occlusion">
       {/* Semi-transparent interior volume matching the exact occlusion footprint */}
-      <mesh position={[centerX, centerY, 0]}>
+      {showShadow && <mesh position={[centerX, centerY, 0]}>
         <boxGeometry args={[widthX, heightY, depthZ]} />
         <meshBasicMaterial color="#182b36" transparent opacity={0.34} side={DoubleSide} depthWrite={false} />
-      </mesh>
+      </mesh>}
       {/* Front, back, and side walls */}
       <mesh position={[1.5 + wallThick * 0.5, centerY, 0]}>
         <boxGeometry args={[wallThick, heightY, depthZ]} />
@@ -1361,7 +1454,7 @@ function UnilluminableRoom3D() {
   );
 }
 
-function Boulder3D() {
+function Boulder3D({ showShadow = true }) {
   const radius = 1.8;
   const centerX = 2.8;
   const shadowLength = 9 - centerX; // extends downstream to x = 9
@@ -1400,14 +1493,14 @@ function Boulder3D() {
         <icosahedronGeometry args={[radius, 1]} />
         <meshBasicMaterial color="#7dcacf" wireframe transparent opacity={0.18} />
       </mesh>
-      <mesh geometry={shadowGeometry}>
+      {showShadow && <mesh geometry={shadowGeometry}>
         <meshBasicMaterial color="#0b1822" transparent opacity={0.28} side={DoubleSide} depthWrite={false} />
-      </mesh>
+      </mesh>}
     </group>
   );
 }
 
-function NativeResolutionDetector({ apertureField, waves, waveCount, interferenceModes, experimentMode, running, timeRef, detectionTime, glowTime, detectorBrightness, detectorPalette, detectorMechanicsMode, detectorModelComparison, clearToken, maskEnabled, pixelDensity, onResolutionChange, onComparisonScores }) {
+function NativeResolutionDetector({ apertureField, waves, waveCount, interferenceModes, experimentMode, occlusionPreset = 'none', edgeDiffractionMode = 'huygens', edgeCombinationMode = 'normalized-coherent', apertureSettings = DEFAULT_APERTURE_SETTINGS, running, timeRef, detectionTime, glowTime, detectorBrightness, detectorPalette, detectorMechanicsMode, detectorModelComparison, clearToken, maskEnabled, pixelDensity, onResolutionChange, onComparisonScores }) {
   const simulationSpeed = useContext(SimulationSpeedContext);
   const wignerMechanics = useContext(WignerMechanicsContext);
   const { gl, size } = useThree();
@@ -1458,6 +1551,8 @@ function NativeResolutionDetector({ apertureField, waves, waveCount, interferenc
         waveCount,
         interferenceModes,
         experimentMode,
+        occlusionPreset,
+        apertureSettings,
         apertureField,
         time: timeRef.current,
         elapsed: Math.max(detectorModelComparison.classical.detectionTime, detectorModelComparison.pilotWave.detectionTime, detectorModelComparison.wignerGpu.detectionTime) * 8,
@@ -1466,7 +1561,7 @@ function NativeResolutionDetector({ apertureField, waves, waveCount, interferenc
       });
       comparisonScoreTimer.current = 0;
     }
-  }, [apertureField, detectorModelComparison, experimentMode, interferenceModes, onComparisonScores, waveCount, waves]);
+  }, [apertureField, apertureSettings, detectorModelComparison, experimentMode, interferenceModes, occlusionPreset, onComparisonScores, waveCount, waves]);
 
   useEffect(() => {
     onResolutionChange(`${resolutionWidth}x${resolutionHeight}`);
@@ -1539,12 +1634,12 @@ function NativeResolutionDetector({ apertureField, waves, waveCount, interferenc
   }, [apertureField, resources]);
 
   useEffect(() => {
-    populateDirectFieldUniforms(resources.responseMaterial.uniforms, waves, waveCount, interferenceModes, experimentMode);
+    populateDirectFieldUniforms(resources.responseMaterial.uniforms, waves, waveCount, interferenceModes, experimentMode, occlusionPreset, edgeDiffractionMode, edgeCombinationMode);
     if (resources.fieldMaterial) {
-      populateDirectFieldUniforms(resources.fieldMaterial.uniforms, waves, waveCount, interferenceModes, experimentMode);
+      populateDirectFieldUniforms(resources.fieldMaterial.uniforms, waves, waveCount, interferenceModes, experimentMode, occlusionPreset, edgeDiffractionMode, edgeCombinationMode);
     }
     needsRefresh.current = true;
-  }, [experimentMode, interferenceModes, resources, waveCount, waves]);
+  }, [edgeCombinationMode, edgeDiffractionMode, experimentMode, interferenceModes, occlusionPreset, resources, waveCount, waves]);
 
   useEffect(() => {
     const responseUniforms = resources.responseMaterial.uniforms;
@@ -1617,7 +1712,7 @@ function NativeResolutionDetector({ apertureField, waves, waveCount, interferenc
     resources.historyIndex = destinationIndex;
     resources.displayMaterial.uniforms.uResponse.value = resources.responseTargets[destinationIndex].texture;
     if (detectorModelComparison.enabled && (configurationRefresh || comparisonScoreTimer.current >= 0.5)) {
-      updateDetectorComparisonScores({ scoreResponses: scoreResponses.current, waves, waveCount, interferenceModes, experimentMode, apertureField, time: currentTime, elapsed, comparison: detectorModelComparison, onScores: onComparisonScores });
+      updateDetectorComparisonScores({ scoreResponses: scoreResponses.current, waves, waveCount, interferenceModes, experimentMode, occlusionPreset, apertureSettings, apertureField, time: currentTime, elapsed, comparison: detectorModelComparison, onScores: onComparisonScores });
       comparisonScoreTimer.current = 0;
     }
   });
@@ -1628,7 +1723,7 @@ function NativeResolutionDetector({ apertureField, waves, waveCount, interferenc
   </mesh>;
 }
 
-function ClassicExperimentDetector({ apertureField, waves, waveCount, interferenceModes, experimentMode, running, timeRef, detectionTime, glowTime, detectorBrightness, detectorPalette, detectorMechanicsMode, detectorModelComparison, clearToken, maskEnabled, pixelDensity, onResolutionChange, onComparisonScores }) {
+function ClassicExperimentDetector({ apertureField, waves, waveCount, interferenceModes, experimentMode, occlusionPreset = 'none', edgeDiffractionMode = 'huygens', edgeCombinationMode = 'normalized-coherent', apertureSettings = DEFAULT_APERTURE_SETTINGS, running, timeRef, detectionTime, glowTime, detectorBrightness, detectorPalette, detectorMechanicsMode, detectorModelComparison, clearToken, maskEnabled, pixelDensity, onResolutionChange, onComparisonScores }) {
   const simulationSpeed = useContext(SimulationSpeedContext);
   const wignerMechanics = useContext(WignerMechanicsContext);
   const resolutionScale = ['wigner-function', 'wigner-gpu'].includes(detectorMechanicsMode) ? 1.5 : 1;
@@ -1696,7 +1791,7 @@ function ClassicExperimentDetector({ apertureField, waves, waveCount, interferen
   }, [geometry, onResolutionChange, resolution]);
   useEffect(() => {
     needsRefresh.current = true;
-  }, [apertureField, detectorBrightness, detectorMechanicsMode, detectorPalette, detectionTime, experimentMode, glowTime, interferenceModes, maskEnabled, waveCount, waves, wignerMechanics.showNegativeValues]);
+  }, [apertureField, apertureSettings, detectorBrightness, detectorMechanicsMode, detectorPalette, detectionTime, edgeCombinationMode, edgeDiffractionMode, experimentMode, glowTime, interferenceModes, maskEnabled, occlusionPreset, waveCount, waves, wignerMechanics.showNegativeValues]);
 
   useEffect(() => {
     const differenceView = detectorModelComparison.enabled && detectorModelComparison.showDifference;
@@ -1711,6 +1806,8 @@ function ClassicExperimentDetector({ apertureField, waves, waveCount, interferen
         waveCount,
         interferenceModes,
         experimentMode,
+        occlusionPreset,
+        apertureSettings,
         apertureField,
         time: timeRef.current,
         elapsed: Math.max(detectorModelComparison.classical.detectionTime, detectorModelComparison.pilotWave.detectionTime, detectorModelComparison.wignerGpu.detectionTime) * 8,
@@ -1719,7 +1816,7 @@ function ClassicExperimentDetector({ apertureField, waves, waveCount, interferen
       });
       comparisonScoreTimer.current = 0;
     }
-  }, [apertureField, detectorModelComparison, experimentMode, geometry, interferenceModes, onComparisonScores, waveCount, waves]);
+  }, [apertureField, apertureSettings, detectorModelComparison, experimentMode, geometry, interferenceModes, occlusionPreset, onComparisonScores, waveCount, waves]);
 
   useEffect(() => {
     if (clearToken === 0) return;
@@ -1840,11 +1937,14 @@ function ClassicExperimentDetector({ apertureField, waves, waveCount, interferen
         const z = ((zBin + 0.5) / resolution - 0.5) * DETECTOR_TRANSVERSE_SPAN;
         const bin = yBin * resolution + zBin;
         const response = responses[bin];
+        const transmission = directFieldMode
+          ? calculateOcclusionTransmission(occlusionPreset, DOUBLE_SLIT_DETECTOR_X, z, y, apertureSettings)
+          : 1;
         if (isComparisonDifference) {
-          const intensities = sampleDetectorModelIntensities({ waves, activeWaves, waveCount, interferenceModes, experimentMode, apertureField, x: DOUBLE_SLIT_DETECTOR_X, y, z, time: currentTime, includeWignerGpu: false, intensityScale });
+          const intensities = sampleDetectorModelIntensities({ waves, activeWaves, waveCount, interferenceModes, experimentMode, occlusionPreset, apertureSettings, apertureField, x: DOUBLE_SLIT_DETECTOR_X, y, z, time: currentTime, includeWignerGpu: false, intensityScale });
           if (comparisonUsesWignerGpu) {
             const gpuWignerValue = sampleGpuWignerValue(gpuSamplesForFrame, y, z, gpuSampleResolution);
-            if (gpuWignerValue !== null) intensities.wignerGpu = gpuWignerValue;
+            if (gpuWignerValue !== null) intensities.wignerGpu = gpuWignerValue * transmission;
           }
           response.classical = advanceDetectorResponse(response.classical, intensities.classical, elapsed, detectorModelComparison.classical.detectionTime, detectorModelComparison.classical.glowTime);
           response.pilotWave = advanceDetectorResponse(response.pilotWave, intensities.pilotWave, elapsed, detectorModelComparison.pilotWave.detectionTime, detectorModelComparison.pilotWave.glowTime);
@@ -1868,19 +1968,37 @@ function ClassicExperimentDetector({ apertureField, waves, waveCount, interferen
         } else {
           const gpuWignerValue = detectorMechanicsMode === 'wigner-gpu' ? sampleGpuWignerValue(gpuSamplesForFrame, y, z, gpuSampleResolution) : null;
           const rawWignerValue = isWignerDisplay
-            ? (gpuWignerValue !== null ? gpuWignerValue * intensityScale : cpuWignerGrid ? cpuWignerGrid[bin] : sampleTransverseWignerFunction(activeWaves, DOUBLE_SLIT_DETECTOR_X, y, z, currentTime, apertureField))
+            ? (gpuWignerValue !== null ? gpuWignerValue * intensityScale : cpuWignerGrid ? cpuWignerGrid[bin] : sampleTransverseWignerFunction(activeWaves, DOUBLE_SLIT_DETECTOR_X, y, z, currentTime, apertureField)) * transmission
             : null;
           const wignerValue = rawWignerValue !== null && !wignerMechanics.showNegativeValues ? Math.max(0, rawWignerValue) : rawWignerValue;
+          const hasEdgeField = directFieldMode && Boolean(apertureField?.emitters?.length);
+          const coherentEdge = hasEdgeField && isCoherentEdgeCombination(edgeCombinationMode);
+          const edgePilot = hasEdgeField && isPilotMode
+            ? samplePilotWaveCurrent(activeWaves, DOUBLE_SLIT_DETECTOR_X, y, z, currentTime, apertureField).forwardFlux
+            : 0;
           const intensity = wignerValue !== null
             ? Math.abs(wignerValue)
             : isPilotMode
-              ? samplePilotWaveCurrent(activeWaves, DOUBLE_SLIT_DETECTOR_X, y, z, currentTime, apertureField).forwardFlux
+              ? (transmission > 0 ? samplePilotWaveCurrent(activeWaves, DOUBLE_SLIT_DETECTOR_X, y, z, currentTime, directFieldMode ? null : apertureField).forwardFlux * transmission : 0) + edgePilot
               : directFieldMode
                 ? (() => {
-                  const field = calculateWaveDisplacementAndTensorGaussian(activeWaves, DOUBLE_SLIT_DETECTOR_X, z, currentTime, interferenceModes, y).displacement;
-                  return field.x ** 2 + field.y ** 2 + field.z ** 2;
+                  const pField = transmission > 0
+                    ? calculateWaveDisplacementAndTensorGaussian(activeWaves, DOUBLE_SLIT_DETECTOR_X, z, currentTime, interferenceModes, y).displacement
+                    : { x: 0, y: 0, z: 0 };
+                  const px = pField.x * transmission;
+                  const py = pField.y * transmission;
+                  const pz = pField.z * transmission;
+                  if (!hasEdgeField) return px * px + py * py + pz * pz;
+                  if (coherentEdge) {
+                    const edgeElectric = sampleApertureField(apertureField, DOUBLE_SLIT_DETECTOR_X, y, z, currentTime, edgeDiffractionMode).electric;
+                    const tx = px + edgeElectric.x;
+                    const ty = py + edgeElectric.y;
+                    const tz = pz + edgeElectric.z;
+                    return tx * tx + ty * ty + tz * tz;
+                  }
+                  return px * px + py * py + pz * pz + sampleApertureFieldFast(apertureField, DOUBLE_SLIT_DETECTOR_X, y, z, currentTime, edgeDiffractionMode);
                 })()
-                : sampleApertureFieldFast(apertureField, DOUBLE_SLIT_DETECTOR_X, y, z, currentTime);
+                : sampleApertureFieldFast(apertureField, DOUBLE_SLIT_DETECTOR_X, y, z, currentTime, edgeDiffractionMode);
           const nextResponse = advanceDetectorResponse(response, intensity * invIntensityScale, elapsed, detectionTime, glowTime);
           response.average = nextResponse.average;
           response.glow = nextResponse.glow;
@@ -1911,7 +2029,7 @@ function ClassicExperimentDetector({ apertureField, waves, waveCount, interferen
     }
     geometry.attributes.color.needsUpdate = true;
     if (detectorModelComparison.enabled && (configurationRefresh || comparisonScoreTimer.current >= 0.5)) {
-      updateDetectorComparisonScores({ scoreResponses: comparisonScoreResponses.current, waves, waveCount, interferenceModes, experimentMode, apertureField, time: currentTime, elapsed, comparison: detectorModelComparison, onScores: onComparisonScores, wignerGpuValues: gpuSamplesForFrame, wignerGpuResolution: gpuSampleResolution });
+      updateDetectorComparisonScores({ scoreResponses: comparisonScoreResponses.current, waves, waveCount, interferenceModes, experimentMode, occlusionPreset, apertureSettings, apertureField, time: currentTime, elapsed, comparison: detectorModelComparison, onScores: onComparisonScores, wignerGpuValues: gpuSamplesForFrame, wignerGpuResolution: gpuSampleResolution });
       comparisonScoreTimer.current = 0;
     }
   });
@@ -2339,7 +2457,7 @@ function SolitonChamberRig({ solitonConfig, solverStateRef }) {
   );
 }
 
-function WaveField({ waves, waveCount, interferenceModes, running, timeRef, experimentMode, apertureField, apertureSettings, particleCount, doubleSided, particleSize, particleOpacity, particleShape, particleDerivativeOrder, particleAppearance, occlusionPreset, waveMechanics, solitonConfig, solitonSolverRef, onSolitonTelemetry, showWaveRepresentation, showTensorGaussianSplatters, classicalWavePalette, superpositionPalette, oamSplatterPalette }) {
+function WaveField({ waves, waveCount, interferenceModes, running, timeRef, experimentMode, apertureField, obstacleEdgeField = null, edgeDiffractionMode = 'huygens', apertureSettings, particleCount, doubleSided, particleSize, particleOpacity, particleShape, particleDerivativeOrder, particleAppearance, occlusionPreset, waveMechanics, solitonConfig, solitonSolverRef, onSolitonTelemetry, showWaveRepresentation, showTensorGaussianSplatters, classicalWavePalette, superpositionPalette, oamSplatterPalette }) {
   const simulationSpeed = useContext(SimulationSpeedContext);
   const geometry = useMemo(() => createFieldGeometry(particleCount), [particleCount]);
   const slitScreenPlane = useMemo(() => getSlitScreenPlane(apertureSettings), [apertureSettings]);
@@ -2417,16 +2535,17 @@ function WaveField({ waves, waveCount, interferenceModes, running, timeRef, expe
         const x = basePositions[index * 3];
         const y = basePositions[index * 3 + 1];
         const z = basePositions[index * 3 + 2];
+        const transmission = calculateOcclusionTransmission(occlusionPreset, x, z, 0, apertureSettings);
         const lipPhase = ((index % 9) + 0.5) / 9;
         const sample = solitonConfig.tubularBreakerEnabled
           ? evaluateTubularCrestAt(state, solitonConfig, x, z, lipPhase)
           : sampleSolitonFieldAt(state, solitonConfig, x, z);
         const curlX = sample.curlOffsetX ? sample.curlOffsetX * 1.25 : 0;
         const curlY = sample.curlOffsetY ? sample.curlOffsetY * 1.25 : 0;
-        positions[index * 3] = x + sample.u1 * 0.25 + curlX;
-        positions[index * 3 + 1] = y + sample.height * 1.35 + curlY;
-        positions[index * 3 + 2] = z + sample.u2 * 0.45;
-        occlusions[index] = 1;
+        positions[index * 3] = x + (sample.u1 * 0.25 + curlX) * transmission;
+        positions[index * 3 + 1] = y + (sample.height * 1.35 + curlY) * transmission;
+        positions[index * 3 + 2] = z + sample.u2 * 0.45 * transmission;
+        occlusions[index] = transmission;
         vectorAngles[index] = solitonConfig.equation === 'vector-coupled' || solitonConfig.equation === 'oam-vortex'
           ? sample.vectorAngle
           : Math.atan(sample.slope * 0.55);
@@ -2482,16 +2601,24 @@ function WaveField({ waves, waveCount, interferenceModes, running, timeRef, expe
         ? slitScreenPlaneDepth(slitScreenPlane, x, y, z) > DOUBLE_SLIT_SCREEN_THICKNESS / 2
         : x > DOUBLE_SLIT_SCREEN_THICKNESS / 2;
       const apertureFieldSample = usesApertureExperiment && beyondAperture
-        ? sampleApertureField(apertureField, x, 0, z, timeRef.current)
+        ? sampleApertureField(apertureField, x, 0, z, timeRef.current, edgeDiffractionMode)
         : null;
       const apertureDisplacement = apertureFieldSample && {
         x: apertureFieldSample.electric.x * Number(interferenceModes.superposition) + apertureFieldSample.constructiveElectric.x * Number(interferenceModes.constructive),
         y: apertureFieldSample.electric.y * Number(interferenceModes.superposition) + apertureFieldSample.constructiveElectric.y * Number(interferenceModes.constructive),
         z: apertureFieldSample.electric.z * Number(interferenceModes.superposition) + apertureFieldSample.constructiveElectric.z * Number(interferenceModes.constructive)
       };
+      const edgeSample = !usesApertureExperiment && obstacleEdgeField && x > 0
+        ? sampleApertureField(obstacleEdgeField, x, 0, z, timeRef.current, edgeDiffractionMode)
+        : null;
+      const edgeDisplacement = edgeSample && {
+        x: edgeSample.electric.x * Number(interferenceModes.superposition) + edgeSample.constructiveElectric.x * Number(interferenceModes.constructive),
+        y: edgeSample.electric.y * Number(interferenceModes.superposition) + edgeSample.constructiveElectric.y * Number(interferenceModes.constructive),
+        z: edgeSample.electric.z * Number(interferenceModes.superposition) + edgeSample.constructiveElectric.z * Number(interferenceModes.constructive)
+      };
       const linearHeight = apertureDisplacement
         ? apertureDisplacement.y
-        : combineWaves(activeWaves, x, z, timeRef.current, interferenceModes) * transmission;
+        : combineWaves(activeWaves, x, z, timeRef.current, interferenceModes) * transmission + (edgeDisplacement ? edgeDisplacement.y : 0);
       const useGpeResponse = waveMechanics.model === 'gpe' && !usesApertureExperiment;
       const directionalCurvature = useGpeResponse
         ? calculateWaveDerivative(activeWaves, x, z, timeRef.current, 2, interferenceModes) * transmission
@@ -2502,7 +2629,13 @@ function WaveField({ waves, waveCount, interferenceModes, running, timeRef, expe
       const waveResponse = apertureDisplacement
         ? null
         : calculateWaveDisplacementAndTensorGaussian(activeWaves, x, z, timeRef.current, interferenceModes);
-      const displacement = apertureDisplacement ?? waveResponse.displacement;
+      const displacement = apertureDisplacement ?? (edgeDisplacement
+        ? {
+          x: waveResponse.displacement.x * transmission + edgeDisplacement.x,
+          y: waveResponse.displacement.y * transmission + edgeDisplacement.y,
+          z: waveResponse.displacement.z * transmission + edgeDisplacement.z
+        }
+        : waveResponse.displacement);
       const rawTensorGaussian = apertureDisplacement
         ? tensorWaves.length > 0 ? calculateWaveTensorGaussian(tensorWaves, x, z, timeRef.current, interferenceModes) * transmission : 0
         : waveResponse.tensorGaussian * transmission;
@@ -2520,10 +2653,11 @@ function WaveField({ waves, waveCount, interferenceModes, running, timeRef, expe
         : 0;
       const normalized = Math.min(1, Math.abs(height) / Math.max(1, activeWaves.reduce((sum, wave) => sum + Math.abs(wave.amplitude), 0)));
       const orbitalPhase = hasOrbitalWaves ? calculateWaveOrbitalPhase(activeWaves, x, z, timeRef.current) : null;
-      positions[index * 3] = x + displacement.x * transmission * 0.9 * mechanicsResponse.accelerationScale;
-      positions[index * 3 + 1] = basePositions[index * 3 + 1] + displacement.y * transmission * 0.9 * mechanicsResponse.accelerationScale;
-      positions[index * 3 + 2] = z + displacement.z * transmission * 0.9 * mechanicsResponse.accelerationScale;
-      occlusions[index] = transmission;
+      const posScale = (edgeSample ? 1 : transmission) * 0.9 * mechanicsResponse.accelerationScale;
+      positions[index * 3] = x + displacement.x * posScale;
+      positions[index * 3 + 1] = basePositions[index * 3 + 1] + displacement.y * posScale;
+      positions[index * 3 + 2] = z + displacement.z * posScale;
+      occlusions[index] = edgeSample && transmission === 0 ? 0.65 : transmission;
       vectorAngles[index] = Math.atan(derivative * 0.35);
       tensorGaussians[index] = tensorGaussian;
       const modelDifference = Math.min(1, Math.abs(height - linearHeight));
@@ -2571,7 +2705,7 @@ function SignalSourceArrows({ waves, waveCount, visible, palette }) {
   );
 }
 
-function WaveScene({ waves, waveCount, interferenceModes, running, particleCount, doubleSided, particleSize, particleOpacity, particleShape, particleDerivativeOrder, occlusionPreset, orbitControlsVisible, sourceVectorsVisible, waveMechanics, solitonConfig, solitonSolverRef, onSolitonTelemetry, experimentMode, detectionTime, glowTime, apertureSettings, detectorVisible, detectorBrightness, detectorPalette, detectorMaskEnabled, detectorPixelDensity, detectorImplementation, onDetectorResolutionChange, showWaveRepresentation, showTensorGaussianSplatters, classicalWavePalette, superpositionPalette, oamSplatterPalette }) {
+function WaveScene({ waves, waveCount, interferenceModes, running, particleCount, doubleSided, particleSize, particleOpacity, particleShape, particleDerivativeOrder, occlusionPreset, showOcclusionShadow = true, edgeDiffractionMode = 'none', edgeCombinationMode = 'normalized-coherent', orbitControlsVisible, sourceVectorsVisible, waveMechanics, solitonConfig, solitonSolverRef, onSolitonTelemetry, experimentMode, detectionTime, glowTime, apertureSettings, detectorVisible, detectorBrightness, detectorPalette, detectorMaskEnabled, detectorPixelDensity, detectorImplementation, onDetectorResolutionChange, showWaveRepresentation, showTensorGaussianSplatters, classicalWavePalette, superpositionPalette, oamSplatterPalette }) {
   const { viewMode, orbitPlaying, orbitSettings, particleAppearance, onManualInteraction } = useContext(PerspectiveCameraContext);
   const solitonContext = useContext(SolitonSimulatorContext);
   const activeSolitonConfig = solitonConfig ?? solitonContext.config;
@@ -2590,14 +2724,26 @@ function WaveScene({ waves, waveCount, interferenceModes, running, particleCount
   const interferenceModesSignature = JSON.stringify(interferenceModes);
   const detectorInterferenceModes = useMemo(() => interferenceModes, [interferenceModesSignature]);
   const detectorWaves = useMemo(() => filterWavesByPhase(waves.slice(0, waveCount), detectorPhaseFilter.mode, detectorPhaseFilter.value), [activeWaveSignature, detectorPhaseFilter.mode, detectorPhaseFilter.value, waveCount]);
+  const edgeDiffractionEnabled = edgeDiffractionMode !== 'none';
+  const effectiveDiffractionMode = edgeDiffractionEnabled ? edgeDiffractionMode : 'huygens';
+  const normalizeEdgeWeights = isNormalizedEdgeCombination(edgeCombinationMode);
   const apertureField = useMemo(() => APERTURE_EXPERIMENT_MODES.includes(experimentMode)
     ? prepareApertureField(waves.slice(0, waveCount), experimentMode, apertureSettings)
-    : null, [activeWaveSignature, apertureSettingsSignature, experimentMode, waveCount]);
-  const detectorApertureField = useMemo(() => !APERTURE_EXPERIMENT_MODES.includes(experimentMode)
-    ? null
-    : detectorPhaseFilter.mode === 'all'
+    : edgeDiffractionEnabled && OBSTACLE_OCCLUSION_PRESETS.includes(occlusionPreset)
+      ? prepareOcclusionEdgeField(waves.slice(0, waveCount), occlusionPreset, apertureSettings, normalizeEdgeWeights)
+      : null, [activeWaveSignature, apertureSettingsSignature, edgeDiffractionEnabled, experimentMode, normalizeEdgeWeights, occlusionPreset, waveCount]);
+  const obstacleEdgeField = useMemo(() => edgeDiffractionEnabled && !APERTURE_EXPERIMENT_MODES.includes(experimentMode) && OBSTACLE_OCCLUSION_PRESETS.includes(occlusionPreset)
+    ? apertureField
+    : null, [apertureField, edgeDiffractionEnabled, experimentMode, occlusionPreset]);
+  const detectorApertureField = useMemo(() => APERTURE_EXPERIMENT_MODES.includes(experimentMode)
+    ? detectorPhaseFilter.mode === 'all'
       ? apertureField
-      : prepareApertureField(detectorWaves, experimentMode, apertureSettings), [apertureField, apertureSettingsSignature, detectorPhaseFilter.mode, detectorWaves, experimentMode]);
+      : prepareApertureField(detectorWaves, experimentMode, apertureSettings)
+    : edgeDiffractionEnabled && OBSTACLE_OCCLUSION_PRESETS.includes(occlusionPreset)
+      ? detectorPhaseFilter.mode === 'all'
+        ? apertureField
+        : prepareOcclusionEdgeField(detectorWaves, occlusionPreset, apertureSettings, normalizeEdgeWeights)
+      : null, [apertureField, apertureSettingsSignature, detectorPhaseFilter.mode, detectorWaves, edgeDiffractionEnabled, experimentMode, normalizeEdgeWeights, occlusionPreset]);
   return (
     <>
       <color attach="background" args={['#080d17']} />
@@ -2611,10 +2757,10 @@ function WaveScene({ waves, waveCount, interferenceModes, running, particleCount
       {experimentMode === 'pinhole' && <PinholeScreen />}
       {experimentMode === 'two-source' && <TwoSourceMarkers />}
       {occlusionPreset === 'sierpinski-carpet' && <SierpinskiCarpet3D />}
-      {occlusionPreset === 'unilluminable-room' && <UnilluminableRoom3D />}
-      {occlusionPreset === 'boulder' && <Boulder3D />}
-      <WaveField waves={waves} waveCount={waveCount} interferenceModes={interferenceModes} running={running} timeRef={timeRef} experimentMode={experimentMode} apertureField={apertureField} apertureSettings={apertureSettings} particleCount={particleCount} doubleSided={doubleSided} particleSize={particleSize} particleOpacity={particleOpacity} particleShape={particleShape} particleDerivativeOrder={particleDerivativeOrder} particleAppearance={particleAppearance} occlusionPreset={occlusionPreset} waveMechanics={waveMechanics} solitonConfig={activeSolitonConfig} solitonSolverRef={activeSolitonSolverRef} onSolitonTelemetry={activeOnSolitonTelemetry} showWaveRepresentation={showWaveRepresentation} showTensorGaussianSplatters={showTensorGaussianSplatters} classicalWavePalette={classicalWavePalette} superpositionPalette={superpositionPalette} oamSplatterPalette={oamSplatterPalette} />
-      {showDetector && (experimentMode === 'field' || APERTURE_EXPERIMENT_MODES.includes(experimentMode)) && <ExperimentDetector key={`${experimentMode}:${detectorImplementation}`} implementation={detectorImplementation} experimentMode={experimentMode} waves={detectorWaves} waveCount={detectorWaves.length} interferenceModes={detectorInterferenceModes} apertureField={detectorApertureField} running={running} timeRef={timeRef} detectionTime={detectionTime} glowTime={glowTime} detectorBrightness={detectorBrightness} detectorPalette={detectorPalette} detectorMechanicsMode={detectorMechanicsMode} clearToken={detectorClear.token} maskEnabled={detectorMaskEnabled} pixelDensity={detectorPixelDensity} onResolutionChange={onDetectorResolutionChange} />}
+      {occlusionPreset === 'unilluminable-room' && <UnilluminableRoom3D showShadow={showOcclusionShadow} />}
+      {occlusionPreset === 'boulder' && <Boulder3D showShadow={showOcclusionShadow} />}
+      <WaveField waves={waves} waveCount={waveCount} interferenceModes={interferenceModes} running={running} timeRef={timeRef} experimentMode={experimentMode} apertureField={apertureField} obstacleEdgeField={obstacleEdgeField} edgeDiffractionMode={effectiveDiffractionMode} apertureSettings={apertureSettings} particleCount={particleCount} doubleSided={doubleSided} particleSize={particleSize} particleOpacity={particleOpacity} particleShape={particleShape} particleDerivativeOrder={particleDerivativeOrder} particleAppearance={particleAppearance} occlusionPreset={occlusionPreset} waveMechanics={waveMechanics} solitonConfig={activeSolitonConfig} solitonSolverRef={activeSolitonSolverRef} onSolitonTelemetry={activeOnSolitonTelemetry} showWaveRepresentation={showWaveRepresentation} showTensorGaussianSplatters={showTensorGaussianSplatters} classicalWavePalette={classicalWavePalette} superpositionPalette={superpositionPalette} oamSplatterPalette={oamSplatterPalette} />
+      {showDetector && (experimentMode === 'field' || APERTURE_EXPERIMENT_MODES.includes(experimentMode)) && <ExperimentDetector key={`${experimentMode}:${detectorImplementation}`} implementation={detectorImplementation} experimentMode={experimentMode} occlusionPreset={occlusionPreset} edgeDiffractionMode={effectiveDiffractionMode} edgeCombinationMode={edgeCombinationMode} apertureSettings={apertureSettings} waves={detectorWaves} waveCount={detectorWaves.length} interferenceModes={detectorInterferenceModes} apertureField={detectorApertureField} running={running} timeRef={timeRef} detectionTime={detectionTime} glowTime={glowTime} detectorBrightness={detectorBrightness} detectorPalette={detectorPalette} detectorMechanicsMode={detectorMechanicsMode} clearToken={detectorClear.token} maskEnabled={detectorMaskEnabled} pixelDensity={detectorPixelDensity} onResolutionChange={onDetectorResolutionChange} />}
       {showDetector && wignerMechanics.showOnDetector && <WignerMechanicsReadout label="DETECTOR WIGNER MOMENTS" position={[DOUBLE_SLIT_DETECTOR_X - 0.03, DETECTOR_TRANSVERSE_SPAN / 2 - 0.7, -DETECTOR_TRANSVERSE_SPAN / 2 + 0.8]} waves={detectorWaves} waveCount={detectorWaves.length} timeRef={timeRef} apertureField={detectorApertureField} quantities={wignerMechanics.quantities} />}
       {showWaveRepresentation && wignerMechanics.showOnWaveField && <WignerMechanicsReadout label="WAVE-FIELD WIGNER MOMENTS" position={[-8, 4.2, -8]} waves={waves} waveCount={waveCount} timeRef={timeRef} apertureField={apertureField} quantities={wignerMechanics.quantities} />}
       {showDetector && (experimentMode === 'field' || APERTURE_EXPERIMENT_MODES.includes(experimentMode)) && detectorOamReadout.enabled && detectorOamReadout.states.length > 0 && <DetectorOamReadout states={detectorOamReadout.states} />}
@@ -3532,6 +3678,9 @@ function WavePanel({ waves, waveCount, interferenceModes, running, particleCount
         <span className="wave-section-label">OCCLUSION MAP PRESETS</span>
         <ParamSelect className="wave-select wave-state-select" label="Occlusion map" value={occlusionPreset} options={OCCLUSION_PRESETS.map((preset) => ({ value: preset.id, label: preset.name }))} onChange={onOcclusionPreset} />
         <p className="wave-description wave-state-description">{OCCLUSION_PRESETS.find((preset) => preset.id === occlusionPreset)?.description}</p>
+        <label className="wave-toggle wave-visualization-toggle"><input type="checkbox" checked={currentValue.showOcclusionShadow ?? true} onChange={(event) => onVisualizationChange('showOcclusionShadow', event.target.checked)} /><span>Show occlusion shadow as a transparent mesh</span></label>
+        <ParamSelect className="wave-select wave-state-select" label="Edge diffraction mode" value={currentValue.edgeDiffractionMode ?? (currentValue.occlusionEdgeDiffraction ? 'huygens' : 'none')} options={EDGE_DIFFRACTION_MODES.map((mode) => ({ value: mode.id, label: mode.name }))} onChange={(mode) => onVisualizationChange('edgeDiffractionMode', mode)} />
+        <ParamSelect className="wave-select wave-state-select" label="Edge combination mode" value={currentValue.edgeCombinationMode ?? 'normalized-coherent'} options={EDGE_COMBINATION_MODES.map((mode) => ({ value: mode.id, label: mode.name }))} onChange={(mode) => onVisualizationChange('edgeCombinationMode', mode)} />
       </section>
       <SolitonWaveControlsSection
         solitonConfig={currentValue.solitonConfig ?? solitonContext.config}
@@ -3567,6 +3716,9 @@ export default function WaveInterferenceSim({ onBack }) {
     orbitControlsVisible: true,
     sourceVectorsVisible: true,
     occlusionPreset: 'none',
+    showOcclusionShadow: true,
+    edgeDiffractionMode: 'none',
+    edgeCombinationMode: 'normalized-coherent',
     experimentMode: 'field',
     detectionTime: 1,
     glowTime: 3,
@@ -3739,7 +3891,17 @@ export default function WaveInterferenceSim({ onBack }) {
       markStateModified();
       return;
     }
-    waveEditor.commit((current) => ({ ...current, occlusionPreset: value, experimentMode: 'field', solitonConfig: { ...normalizeSolitonConfig(current.solitonConfig), enabled: false } }));
+    waveEditor.commit((current) => {
+      const keepSoliton = current.experimentMode === 'soliton-pool' || current.experimentMode === 'plasma-soliton';
+      return {
+        ...current,
+        occlusionPreset: value,
+        experimentMode: keepSoliton ? current.experimentMode : 'field',
+        solitonConfig: keepSoliton
+          ? normalizeSolitonConfig(current.solitonConfig)
+          : { ...normalizeSolitonConfig(current.solitonConfig), enabled: false }
+      };
+    });
     markStateModified();
   };
   const sourceFrame = calculateWaveFrame(waves.slice(0, waveCount).find((wave) => wave.enabled !== false) || waves[0]);
@@ -3982,7 +4144,7 @@ export default function WaveInterferenceSim({ onBack }) {
     <PerspectiveCameraContext.Provider value={{ viewMode, orbitPlaying, orbitControlsVisible, orbitSettings: waveEditor.value, particleAppearance: waveEditor.value.particleAppearance, onManualInteraction: () => setViewMode(null) }}>
     <DetectorOamReadoutContext.Provider value={{ enabled: waveEditor.value.showOamStatesOnDetector, states: orbitalStates }}>
     <SimulatorBase className="wave-app" headerClassName="wave-topbar" brandClassName="wave-brand" markClassName="wave-mark" mark="WAV" title="WAVE FIELD LAB" subtitle="Phase geometry / interference study" meta="WEBGL / FIELD SYNTHESIS" metaClassName="wave-top-meta" homeUrl="/" onHome={onBack} homeClassName="wave-hide-button" parameterValue={waveEditor.value} presetValue={waveEditor.baseline} onParameterChange={(next) => waveEditor.commit(next)} actions={<><button type="button" className="wave-params-toggle" aria-pressed={paramsVisible} onClick={() => setParamsVisible((value) => !value)}>{paramsVisible ? 'Hide params' : 'Show params'}</button><button type="button" className="wave-run-toggle" onClick={() => setRunning((value) => !value)}>{running ? 'Pause' : 'Run'}</button></>}>
-      <div className="wave-scene" data-particle-count={particleCount} data-occlusion-preset={occlusionPreset} data-experiment-mode={experimentMode} data-detection-time={detectionTime} data-glow-time={glowTime} data-slit-position={apertureSettings.slitPosition} data-slit-width-a={apertureSettings.slitWidthA} data-slit-width-b={apertureSettings.slitWidthB} data-slit-widths-linked={apertureSettings.slitWidthsLinked} data-detector-brightness={detectorBrightness} data-detector-palette={detectorPalette} data-detector-mask={detectorMaskEnabled} data-detector-pixel-density={detectorPixelDensity} data-detector-implementation={detectorImplementation} data-detector-resolution={detectorResolution} data-orbit-controls={orbitControlsVisible} data-source-vectors={sourceVectorsVisible} data-source-frame={JSON.stringify({ origin: sourceFrame.origin, direction: sourceFrame.direction })}><Canvas camera={{ position: WAVE_INITIAL_CAMERA_POSITION, fov: 42, near: 0.1, far: 100 }} dpr={[1, 2]} gl={{ antialias: true, powerPreference: 'high-performance' }}><WaveScene waves={waves} waveCount={waveCount} interferenceModes={interferenceModes} running={running} particleCount={particleCount} doubleSided={doubleSided} particleSize={particleSize} particleOpacity={particleOpacity} particleShape={particleShape} particleDerivativeOrder={particleDerivativeOrder} occlusionPreset={occlusionPreset} orbitControlsVisible={orbitControlsVisible} sourceVectorsVisible={sourceVectorsVisible} waveMechanics={waveMechanics} experimentMode={experimentMode} detectionTime={detectionTime} glowTime={glowTime} apertureSettings={apertureSettings} detectorBrightness={detectorBrightness} detectorPalette={detectorPalette} detectorMaskEnabled={detectorMaskEnabled} detectorPixelDensity={detectorPixelDensity} detectorImplementation={detectorImplementation} onDetectorResolutionChange={setDetectorResolution} showWaveRepresentation={waveEditor.value.showWaveRepresentation} showTensorGaussianSplatters={waveEditor.value.showTensorGaussianSplatters} classicalWavePalette={waveEditor.value.classicalWavePalette} superpositionPalette={waveEditor.value.superpositionPalette} oamSplatterPalette={waveEditor.value.oamSplatterPalette} /></Canvas></div>
+      <div className="wave-scene" data-particle-count={particleCount} data-occlusion-preset={occlusionPreset} data-experiment-mode={experimentMode} data-detection-time={detectionTime} data-glow-time={glowTime} data-slit-position={apertureSettings.slitPosition} data-slit-width-a={apertureSettings.slitWidthA} data-slit-width-b={apertureSettings.slitWidthB} data-slit-widths-linked={apertureSettings.slitWidthsLinked} data-detector-brightness={detectorBrightness} data-detector-palette={detectorPalette} data-detector-mask={detectorMaskEnabled} data-detector-pixel-density={detectorPixelDensity} data-detector-implementation={detectorImplementation} data-detector-resolution={detectorResolution} data-orbit-controls={orbitControlsVisible} data-source-vectors={sourceVectorsVisible} data-source-frame={JSON.stringify({ origin: sourceFrame.origin, direction: sourceFrame.direction })}><Canvas camera={{ position: WAVE_INITIAL_CAMERA_POSITION, fov: 42, near: 0.1, far: 100 }} dpr={[1, 2]} gl={{ antialias: true, powerPreference: 'high-performance' }}><WaveScene waves={waves} waveCount={waveCount} interferenceModes={interferenceModes} running={running} particleCount={particleCount} doubleSided={doubleSided} particleSize={particleSize} particleOpacity={particleOpacity} particleShape={particleShape} particleDerivativeOrder={particleDerivativeOrder} occlusionPreset={occlusionPreset} showOcclusionShadow={waveEditor.value.showOcclusionShadow ?? true} edgeDiffractionMode={waveEditor.value.edgeDiffractionMode ?? (waveEditor.value.occlusionEdgeDiffraction ? 'huygens' : 'none')} edgeCombinationMode={waveEditor.value.edgeCombinationMode ?? 'normalized-coherent'} orbitControlsVisible={orbitControlsVisible} sourceVectorsVisible={sourceVectorsVisible} waveMechanics={waveMechanics} experimentMode={experimentMode} detectionTime={detectionTime} glowTime={glowTime} apertureSettings={apertureSettings} detectorBrightness={detectorBrightness} detectorPalette={detectorPalette} detectorMaskEnabled={detectorMaskEnabled} detectorPixelDensity={detectorPixelDensity} detectorImplementation={detectorImplementation} onDetectorResolutionChange={setDetectorResolution} showWaveRepresentation={waveEditor.value.showWaveRepresentation} showTensorGaussianSplatters={waveEditor.value.showTensorGaussianSplatters} classicalWavePalette={waveEditor.value.classicalWavePalette} superpositionPalette={waveEditor.value.superpositionPalette} oamSplatterPalette={waveEditor.value.oamSplatterPalette} /></Canvas></div>
       <CameraPerspectiveToolbar className="simulator-perspective-toolbar" modesClassName="simulator-perspective-modes" views={WAVE_CAMERA_VIEWS} viewMode={viewMode} orbitPlaying={orbitPlaying} onViewChange={setViewMode} onToggleOrbit={() => setOrbitPlaying((value) => !value)} />
       {orbitalStates.length > 0 && <aside className="wave-oam-readout" aria-label="Active orbital angular momentum states">
         <span className="wave-oam-kicker">ORBITAL STATES</span>
