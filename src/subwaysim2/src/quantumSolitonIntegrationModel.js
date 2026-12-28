@@ -6,6 +6,7 @@ import {
   OAM_OPERATOR_OPTIONS
 } from './oamSolitonModel.js';
 import {
+  simulateSparseIntensityCircuit,
   simulateIntensityCircuit
 } from './quantumCircuitModel.js';
 
@@ -68,14 +69,14 @@ export function createCircuitSnapshot({
   });
 }
 
-export function createQubitCircuitDocument({ qubitCount, initialState, gates, model = 'ideal' }) {
+export function createQubitCircuitDocument({ qubitCount, initialState, gates, model = 'ideal', maxSupport }) {
   return {
     version: CIRCUIT_DOCUMENT_VERSION,
     domain: 'qubit',
     registers: [{ id: 'qubits', kind: 'qubit', count: qubitCount, dimension: 2, encoding: 'computational' }],
     instructions: qubitInstructions(gates),
     inputState: initialState,
-    metadata: { legacySimulatorId: 'quantumcircuitsim', model }
+    metadata: { legacySimulatorId: 'quantumcircuitsim', model, maxSupport }
   };
 }
 
@@ -85,12 +86,15 @@ export function createQubitCircuitSnapshot({ qubitCount, initialState, gates, ci
     registers: [{ id: 'qubits', kind: 'qubit', count: qubitCount, dimension: 2, encoding: 'computational' }],
     instructions: qubitInstructions(gates),
     inputState: initialState,
-    outputState: circuit.amplitudes,
+    outputState: circuit.sparse
+      ? { encoding: 'sparse-state-vector', supportSize: circuit.supportSize, displayedOutcomes: circuit.outcomes }
+      : circuit.amplitudes,
     measurements: {
       outcomes: circuit.outcomes,
-      totalIntensity: circuit.totalIntensity
+      totalIntensity: circuit.totalIntensity,
+      supportSize: circuit.supportSize ?? circuit.outcomes.length
     },
-    metadata: { legacySimulatorId: 'quantumcircuitsim', model, detectorSettings }
+    metadata: { legacySimulatorId: 'quantumcircuitsim', model, detectorSettings, sparse: Boolean(circuit.sparse) }
   });
 }
 
@@ -166,11 +170,14 @@ export function simulateCircuitDocument(document) {
         ...(type === 'CNOT' ? { control: instruction.controls?.[0] } : {})
       };
     });
-    const circuit = simulateIntensityCircuit({
+    const circuitInput = {
       qubitCount: register.count,
       initialState: document.inputState,
       gates
-    });
+    };
+    const circuit = document.metadata?.model === 'rust-fast-circuit'
+      ? simulateSparseIntensityCircuit({ ...circuitInput, maximumSupport: document.metadata.maxSupport })
+      : simulateIntensityCircuit(circuitInput);
     const snapshot = createQubitCircuitSnapshot({
       qubitCount: register.count,
       initialState: document.inputState,
@@ -178,7 +185,17 @@ export function simulateCircuitDocument(document) {
       circuit,
       model: document.metadata?.model ?? 'ideal'
     });
-    return { ...snapshot, amplitudes: circuit.amplitudes, outcomes: circuit.outcomes, totalIntensity: circuit.totalIntensity };
+    return {
+      ...snapshot,
+      amplitudes: circuit.amplitudes,
+      outcomes: circuit.outcomes,
+      totalIntensity: circuit.totalIntensity,
+      ...(circuit.sparse ? {
+        measurementOutcomes: circuit.measurementOutcomes,
+        supportSize: circuit.supportSize,
+        sparse: true
+      } : {})
+    };
   }
 
   if (document.domain === 'oam-hybrid') {

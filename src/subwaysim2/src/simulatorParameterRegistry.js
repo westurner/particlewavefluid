@@ -788,6 +788,7 @@ export const SIMULATOR_PARAMETER_PROFILES = Object.freeze({
     detectorSettings: { ...DEFAULT_CLASSICAL_INTENSITY_SETTINGS }
   }, {
     ranges: {
+      qubitCount: [1, 28, 1],
       'detectorSettings.wavelength': [0.25, 6, 0.05],
       'detectorSettings.railSpacing': [0.4, 4, 0.05],
       'detectorSettings.detectorDistance': [0.5, 10, 0.1],

@@ -107,6 +107,7 @@ test('parameter registry covers every simulator route and preserves special sche
   assert.ok(gates.properties.control);
   assert.deepEqual(gates.required, ['type', 'target']);
   assert.equal(gates.additionalProperties, false);
+  assert.equal(SIMULATOR_PARAMETER_PROFILES.quantumcircuitsim.meta.qubitCount.maximum, 28);
 
   assert.equal(SIMULATOR_PARAMETER_PROFILES.spacetieaccelerator.meta.halbachPolePairs.type, 'integer');
   assert.equal(SIMULATOR_PARAMETER_PROFILES.quantumfluidsim.meta.stepSize.minimum, undefined);

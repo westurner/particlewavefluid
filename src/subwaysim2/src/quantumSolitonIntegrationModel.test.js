@@ -37,6 +37,20 @@ test('canonical qubit documents execute through the existing quantum model', () 
   assert.ok(Math.abs(result.outcomes[3].intensity - 0.5) < 1e-12);
 });
 
+test('canonical RustFastCircuit documents retain sparse 28-qubit output', () => {
+  const result = simulateCircuitDocument(createQubitCircuitDocument({
+    qubitCount: 28,
+    initialState: '0'.repeat(28),
+    gates: [{ type: 'H', target: 0 }],
+    model: 'rust-fast-circuit',
+    maxSupport: 2
+  }));
+  assert.equal(result.sparse, true);
+  assert.equal(result.supportSize, 2);
+  assert.equal(result.outcomes.length, 2);
+  assert.equal(result.outputState.encoding, 'sparse-state-vector');
+});
+
 test('canonical OAM documents execute ordered operators and preserve measurements', () => {
   const document = createOamCircuitDocument({ settings: DEFAULT_OAM_OPERATOR_SETTINGS });
   const result = simulateCircuitDocument({

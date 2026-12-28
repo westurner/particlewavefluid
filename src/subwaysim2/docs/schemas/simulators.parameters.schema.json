@@ -10406,6 +10406,9 @@
         "qubitCount": {
           "type": "integer",
           "default": 2,
+          "minimum": 1,
+          "maximum": 28,
+          "x-step": 1,
           "title": "Qubit Count",
           "description": "Numeric value for qubit count."
         },

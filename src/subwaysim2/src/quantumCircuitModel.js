@@ -9,11 +9,16 @@ export const QUANTUM_CIRCUIT_GATES = Object.freeze([
   { id: 'CNOT', label: 'Controlled-X' }
 ]);
 export const QUANTUM_CIRCUIT_MODELS = Object.freeze([
-  { value: 'ideal', label: 'Ideal state-vector intensity' },
-  { value: 'classical-detector', label: 'Wave detector / Classical intensity' },
-  { value: 'rust-fast-circuit', label: 'Signals: RustFastCircuit (Sparse Plücker + QFIM QNG)' },
-  { value: 'mna-ngspice-oracle', label: 'Signals: MNA + ngspice-42' }
+  { value: 'ideal', label: 'Ideal state-vector intensity', max_qubits: 2, max_support: 4 },
+  { value: 'classical-detector', label: 'Wave detector / Classical intensity', max_qubits: 2, max_support: 4 },
+  { value: 'rust-fast-circuit', label: 'Signals: RustFastCircuit (Sparse Plücker + QFIM QNG)', max_qubits: 28, max_support: 16_384 },
+  { value: 'mna-ngspice-oracle', label: 'Signals: MNA + ngspice-42', max_qubits: 2, max_support: 4 }
 ]);
+export const QUANTUM_CIRCUIT_COMPARISON_MODELS = Object.freeze(
+  QUANTUM_CIRCUIT_MODELS.filter(({ value }) => value !== 'mna-ngspice-oracle')
+);
+export const RUST_FAST_CIRCUIT_MAX_QUBITS = QUANTUM_CIRCUIT_MODELS.find(({ value }) => value === 'rust-fast-circuit').max_qubits;
+export const RUST_FAST_CIRCUIT_MAX_SUPPORT = QUANTUM_CIRCUIT_MODELS.find(({ value }) => value === 'rust-fast-circuit').max_support;
 export const LONGITUDINAL_FIELD_MODE_OPTIONS = Object.freeze([
   { value: 'transverse', label: 'Transverse / free-space' },
   { value: 'dielectric-guided', label: 'Dielectric guided hybrid' },
@@ -97,9 +102,9 @@ function bitMask(qubitCount, qubit) {
   return 1 << (qubitCount - 1 - qubit);
 }
 
-function validateCircuit({ qubitCount, initialState, gates }) {
-  if (!Number.isInteger(qubitCount) || qubitCount < 1 || qubitCount > 2) {
-    throw new RangeError('The basic circuit simulator supports one or two qubits.');
+function validateCircuit({ qubitCount, initialState, gates }, maximumQubits = 2) {
+  if (!Number.isInteger(qubitCount) || qubitCount < 1 || qubitCount > maximumQubits) {
+    throw new RangeError(`This circuit simulator supports one to ${maximumQubits} qubits.`);
   }
   if (typeof initialState !== 'string' || !new RegExp(`^[01]{${qubitCount}}$`).test(initialState)) {
     throw new TypeError(`Initial state must be a ${qubitCount}-bit basis state.`);
@@ -172,6 +177,100 @@ export function simulateIntensityCircuit({ qubitCount = 1, initialState, gates =
   }));
   const totalIntensity = outcomes.reduce((sum, outcome) => sum + outcome.intensity, 0);
   return { qubitCount, initialState: basisState, amplitudes, outcomes, totalIntensity };
+}
+
+function addSparseAmplitude(state, basisIndex, contribution, maximumSupport) {
+  if (contribution.real === 0 && contribution.imaginary === 0) return;
+  const previous = state.get(basisIndex);
+  const next = previous
+    ? { real: previous.real + contribution.real, imaginary: previous.imaginary + contribution.imaginary }
+    : contribution;
+  if (next.real === 0 && next.imaginary === 0) {
+    state.delete(basisIndex);
+    return;
+  }
+  if (!previous && state.size >= maximumSupport) {
+    throw new RangeError(`Sparse circuit support exceeded ${maximumSupport} basis states; reduce branching gates or use fewer qubits.`);
+  }
+  state.set(basisIndex, next);
+}
+
+export function simulateSparseIntensityCircuit({
+  qubitCount = 1,
+  initialState,
+  gates = [],
+  maximumSupport = RUST_FAST_CIRCUIT_MAX_SUPPORT
+} = {}) {
+  if (!Number.isInteger(maximumSupport) || maximumSupport < 1) throw new RangeError('Sparse support limit must be a positive integer.');
+  const basisState = initialState ?? '0'.repeat(qubitCount);
+  validateCircuit({ qubitCount, initialState: basisState, gates }, RUST_FAST_CIRCUIT_MAX_QUBITS);
+  let sparseState = new Map([[BigInt(`0b${basisState}`), { real: 1, imaginary: 0 }]]);
+
+  for (const gate of gates) {
+    const targetMask = 1n << BigInt(qubitCount - 1 - gate.target);
+    if (gate.type === 'H') {
+      const nextState = new Map();
+      for (const [basisIndex, amplitude] of sparseState) {
+        if ((basisIndex & targetMask) !== 0n) continue;
+        const pairedIndex = basisIndex | targetMask;
+        const pairedAmplitude = sparseState.get(pairedIndex) ?? { real: 0, imaginary: 0 };
+        addSparseAmplitude(nextState, basisIndex, {
+          real: (amplitude.real + pairedAmplitude.real) * SQRT_HALF,
+          imaginary: (amplitude.imaginary + pairedAmplitude.imaginary) * SQRT_HALF
+        }, maximumSupport);
+        addSparseAmplitude(nextState, pairedIndex, {
+          real: (amplitude.real - pairedAmplitude.real) * SQRT_HALF,
+          imaginary: (amplitude.imaginary - pairedAmplitude.imaginary) * SQRT_HALF
+        }, maximumSupport);
+      }
+      sparseState = nextState;
+    } else if (gate.type === 'X' || gate.type === 'CNOT') {
+      const controlMask = gate.type === 'CNOT' ? 1n << BigInt(qubitCount - 1 - gate.control) : 0n;
+      const nextState = new Map();
+      for (const [basisIndex, amplitude] of sparseState) {
+        const isControlled = gate.type !== 'CNOT' || (basisIndex & controlMask) !== 0n;
+        const nextIndex = isControlled ? basisIndex ^ targetMask : basisIndex;
+        addSparseAmplitude(nextState, nextIndex, amplitude, maximumSupport);
+      }
+      sparseState = nextState;
+    } else {
+      for (const [basisIndex, amplitude] of sparseState) {
+        if ((basisIndex & targetMask) === 0n) continue;
+        if (gate.type === 'Z') {
+          amplitude.real = -amplitude.real;
+          amplitude.imaginary = -amplitude.imaginary;
+        } else if (gate.type === 'S') {
+          [amplitude.real, amplitude.imaginary] = [-amplitude.imaginary, amplitude.real];
+        }
+      }
+    }
+  }
+
+  const sparseOutcomes = [...sparseState.entries()]
+    .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+    .map(([basisIndex, amplitude]) => ({
+      state: basisIndex.toString(2).padStart(qubitCount, '0'),
+      amplitude,
+      intensity: amplitude.real ** 2 + amplitude.imaginary ** 2
+    }));
+  const totalIntensity = sparseOutcomes.reduce((sum, outcome) => sum + outcome.intensity, 0);
+  const outcomes = qubitCount <= 2
+    ? Array.from({ length: 1 << qubitCount }, (_, index) => sparseOutcomes.find(({ state }) => state === index.toString(2).padStart(qubitCount, '0')) ?? {
+      state: index.toString(2).padStart(qubitCount, '0'),
+      amplitude: { real: 0, imaginary: 0 },
+      intensity: 0
+    })
+    : [...sparseOutcomes].sort((left, right) => right.intensity - left.intensity).slice(0, 128);
+  return {
+    qubitCount,
+    initialState: basisState,
+    amplitudes: null,
+    outcomes,
+    measurementOutcomes: sparseOutcomes,
+    supportSize: sparseOutcomes.length,
+    sparse: true,
+    totalIntensity
+  };
 }
 
 export function simulateClassicalIntensityDetector(circuit, detectorSettings = DEFAULT_CLASSICAL_INTENSITY_SETTINGS) {
@@ -288,9 +387,10 @@ export function sampleIntensityMeasurement(result, random = Math.random) {
   if (!result?.outcomes?.length || typeof random !== 'function') throw new TypeError('A simulated circuit and random source are required.');
   const threshold = Math.min(1 - Number.EPSILON, Math.max(0, Number(random())));
   let accumulated = 0;
-  for (const outcome of result.outcomes) {
+  const outcomes = result.measurementOutcomes ?? result.outcomes;
+  for (const outcome of outcomes) {
     accumulated += outcome.intensity / result.totalIntensity;
     if (threshold < accumulated) return outcome.state;
   }
-  return result.outcomes.at(-1).state;
+  return outcomes.at(-1).state;
 }

@@ -1079,6 +1079,10 @@ input[type='range'] { width: 100%; height: 3px; margin: 0; accent-color: rgb(var
 .qc-probability { color: rgb(var(--color-rgb-e8f0eb)); font: 10px 'DM Mono', monospace; font-weight: 400; text-align: right; }
 .qc-intensity-row code { overflow: hidden; color: rgb(var(--color-rgb-8da9a0)); font: 8px 'DM Mono', monospace; text-overflow: ellipsis; white-space: nowrap; }
 .qc-intensity-row small { grid-column: 2 / -1; color: rgb(var(--color-rgb-8da9a0)); font: 8px 'DM Mono', monospace; }
+.qc-sparse-summary { display: block; margin: -3px 0 9px; color: rgb(var(--color-rgb-9bb9b2)); font: 8px 'DM Mono', monospace; line-height: 1.45; }
+.qc-circuit-error { align-self: start; padding: 10px; border: 1px solid rgba(var(--color-rgb-e98567), 0.55); border-radius: 4px; color: rgb(var(--color-rgb-fff0ce)); background: rgba(var(--color-rgb-131618), 0.9); font: 10px 'DM Mono', monospace; }
+.qc-initial-state-input input { box-sizing: border-box; width: 100%; margin-top: 5px; padding: 7px 8px; border: 1px solid rgba(var(--color-rgb-72c7c0), 0.42); border-radius: 4px; color: rgb(var(--color-rgb-e8f0eb)); background: rgba(var(--color-rgb-08181b), 0.82); font: 10px 'DM Mono', monospace; }
+.qc-initial-state-input input:focus-visible { outline: 2px solid rgb(var(--color-rgb-72c7c0)); outline-offset: 2px; }
 .qc-measurement-section p { margin: 0 0 10px; color: rgb(var(--color-rgb-9bb9b2)); font-size: 10px; line-height: 1.45; }
 .qc-model-comparison { min-width: 0; margin-top: 2px; padding-top: 12px; border-top: 1px solid rgba(var(--color-rgb-92d4cc), 0.2); }
 .qc-model-comparison > p { margin: 0 0 8px; color: rgb(var(--color-rgb-9bb9b2)); font: 9px 'DM Mono', monospace; }

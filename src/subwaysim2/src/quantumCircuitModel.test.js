@@ -5,9 +5,13 @@ import {
   DEFAULT_CLASSICAL_INTENSITY_SETTINGS,
   normalizeClassicalIntensitySettings,
   optimizeClassicalIntensitySettings,
+  QUANTUM_CIRCUIT_COMPARISON_MODELS,
+  QUANTUM_CIRCUIT_MODELS,
+  RUST_FAST_CIRCUIT_MAX_QUBITS,
   sampleIntensityMeasurement,
   simulateClassicalIntensityDetector,
-  simulateIntensityCircuit
+  simulateIntensityCircuit,
+  simulateSparseIntensityCircuit
 } from './quantumCircuitModel.js';
 
 test('Hadamard produces equal output intensities and interference recombines them', () => {
@@ -64,6 +68,55 @@ test('circuit validation rejects unsupported qubit counts and invalid gates', ()
   assert.throws(() => simulateIntensityCircuit({ gates: [{ type: 'X', target: 1 }] }), RangeError);
   assert.throws(() => simulateIntensityCircuit({ gates: null }), TypeError);
   assert.throws(() => simulateIntensityCircuit({ gates: [null] }), TypeError);
+});
+
+test('sparse RustFastCircuit mode agrees with the dense model for one- and two-qubit circuits', () => {
+  assert.ok(QUANTUM_CIRCUIT_MODELS.every(({ max_qubits, max_support }) => Number.isInteger(max_qubits) && Number.isInteger(max_support)));
+  for (const qubitCount of [1, 2]) {
+    const gates = qubitCount === 1
+      ? [{ type: 'H', target: 0 }, { type: 'S', target: 0 }, { type: 'H', target: 0 }]
+      : [{ type: 'H', target: 0 }, { type: 'CNOT', control: 0, target: 1 }, { type: 'Z', target: 1 }];
+    const dense = simulateIntensityCircuit({ qubitCount, initialState: '0'.repeat(qubitCount), gates });
+    const sparse = simulateSparseIntensityCircuit({ qubitCount, initialState: '0'.repeat(qubitCount), gates });
+    assert.deepEqual(sparse.outcomes.map(({ state }) => state), dense.outcomes.map(({ state }) => state));
+    sparse.outcomes.forEach(({ amplitude, intensity }, index) => {
+      assert.ok(Math.abs(amplitude.real - dense.outcomes[index].amplitude.real) < 1e-12);
+      assert.ok(Math.abs(amplitude.imaginary - dense.outcomes[index].amplitude.imaginary) < 1e-12);
+      assert.ok(Math.abs(intensity - dense.outcomes[index].intensity) < 1e-12);
+    });
+    assert.ok(Math.abs(sparse.totalIntensity - dense.totalIntensity) < 1e-12);
+    assert.equal(compareQuantumCircuitModels(dense, sparse).scorePoints, 0);
+  }
+  assert.ok(QUANTUM_CIRCUIT_COMPARISON_MODELS.some(({ value }) => value === 'rust-fast-circuit'));
+  assert.ok(!QUANTUM_CIRCUIT_COMPARISON_MODELS.some(({ value }) => value === 'mna-ngspice-oracle'));
+});
+
+test('sparse RustFastCircuit supports 28-qubit low-support circuits without dense allocation', () => {
+  const qubitCount = RUST_FAST_CIRCUIT_MAX_QUBITS;
+  const circuit = simulateSparseIntensityCircuit({
+    qubitCount,
+    initialState: '0'.repeat(qubitCount),
+    gates: [
+      { type: 'H', target: 0 },
+      { type: 'X', target: qubitCount - 1 },
+      { type: 'CNOT', control: 0, target: 1 }
+    ]
+  });
+  assert.equal(circuit.supportSize, 2);
+  assert.equal(circuit.outcomes.length, 2);
+  assert.ok(circuit.outcomes.every(({ state }) => state.length === qubitCount));
+  assert.ok(Math.abs(circuit.totalIntensity - 1) < 1e-12);
+  assert.equal(sampleIntensityMeasurement(circuit, () => 0.1), circuit.outcomes[0].state);
+  assert.equal(sampleIntensityMeasurement(circuit, () => 0.9), circuit.outcomes[1].state);
+});
+
+test('sparse RustFastCircuit rejects over-limit dimensions and support growth explicitly', () => {
+  assert.throws(() => simulateSparseIntensityCircuit({ qubitCount: 29 }), RangeError);
+  assert.throws(() => simulateSparseIntensityCircuit({
+    qubitCount: 2,
+    gates: [{ type: 'H', target: 0 }, { type: 'H', target: 1 }],
+    maximumSupport: 2
+  }), /support exceeded 2/);
 });
 
 test('Classical-intensity detector integrates Wave lab field intensity into output ports', () => {
