@@ -19,8 +19,12 @@ import { RAIL_HARVEST_MODES, RAIL_TIE_FORMULATIONS, RAIL_TIE_SCREENING_LIMITS } 
 import { OAM_MODES, OAM_OPERATOR_OPTIONS, QUDIT_DIMENSIONS } from './oamSolitonModel.js';
 import { DEFAULT_AMPLITUDE_GRAVITY, AMPLITUDE_GRAVITY_MODES } from './amplitudeGravityModel.js';
 import { FRC_CONFIGURATIONS, FRC_EXCITATION_CONFIGURATIONS, FRC_INPUTS, FRC_RECOVERY_CONFIGURATIONS, FRC_SHAPES } from './frcModel.js';
-import { DEFAULT_ATTRACTOR_PATH_SETTINGS } from './attractorPathModel.js';
+import { ATTRACTOR_PATH_HISTORY_SECONDS, DEFAULT_ATTRACTOR_PATH_SETTINGS } from './attractorPathModel.js';
 import { DEFAULT_PARTICLE_PATH_SETTINGS } from './particlePathModel.js';
+import {
+  SIMPLE_ATTRACTOR_ORBIT_DEFAULTS,
+  SIMPLE_ATTRACTOR_ORBIT_MODEL_OPTIONS
+} from './simpleAttractorOrbitModel.js';
 import { DEFAULT_SIMULATOR_CAMERA_CONFIGURATION } from './lib/simulator-base.js';
 import {
   cloneWaveState,
@@ -81,15 +85,21 @@ function createAttractorProfile(variant) {
   const type = isHypothesis ? 'blackhole' : 'simple';
   const attractor = (position, name, rotation = [0, 0, 0]) => ({
     position,
+    velocity: [0, 0, 0],
     rotation,
     name,
     magnitude: 1,
     type,
+    spinAxis: [0, 1, 0],
+    spinAngularMomentum: [0, 0, 0],
+    j2: 0,
+    equatorialRadius: 0,
     simple: { massMultiplier: 1, spinMultiplier: 1 },
     blackHole: { ...DEFAULT_BLACK_HOLE_ATTRACTOR }
   });
   const defaults = {
     ...DEFAULT_SIMULATOR_CAMERA_CONFIGURATION,
+    ...(variant === 'simple' ? SIMPLE_ATTRACTOR_ORBIT_DEFAULTS : {}),
     attractorMassExponent: 7,
     particleGlobalMassExponent: 4,
     particleCount: 2 ** 18,
@@ -147,22 +157,43 @@ function createAttractorProfile(variant) {
       attractor([0, 0.5, 1], 'Attractor 2', [-0.51, 0.41, -1.35])
     ]
   };
+  const descriptions = {
+    ...FIELD_MECHANICS_DESCRIPTIONS,
+    ...(variant === 'simple' ? {
+      orbitalDynamicsModel: 'Body motion model: the legacy illustrative update, Newtonian N-body, or the shared GR 1PN plus leading spin-PN reference.',
+      orbitalGravitationalConstant: 'Gravitational constant in scene-distance and scene-time units; solar-system presets use the AmplitudeGravity scene scale.',
+      orbitalSpeedOfLight: 'Speed of light in scene-distance per year; it sets the relativistic correction scale.',
+      orbitalSoftening: 'Minimum regularization length used by the orbital force model.',
+      orbitalMaximumStepYears: 'Maximum integration substep in simulated years.',
+      'attractors[].velocity': 'Initial ephemeris velocity in scene-distance per year.',
+      'attractors[].spinAxis': 'Attractor spin-axis direction in scene XYZ, used by GPU swirl and orbital spin-PN/J2 corrections.',
+      'attractors[].spinAngularMomentum': 'Body spin angular momentum in the shared scene-unit convention.',
+      'attractors[].j2': 'Dimensionless second zonal harmonic used by the rotational gravity correction.',
+      'attractors[].equatorialRadius': 'Equatorial radius in scene-distance units for the J2 correction.'
+    } : {})
+  };
   return profile(defaults, {
     common3d: true,
-    descriptions: FIELD_MECHANICS_DESCRIPTIONS,
+    descriptions,
     ranges: {
+      ...(variant === 'simple' ? {
+        orbitalGravitationalConstant: [0, 100, 0.001],
+        orbitalSpeedOfLight: [1, 100000, 10],
+        orbitalSoftening: [0.000001, 0.1, 0.000001],
+        orbitalMaximumStepYears: [0.00005, 0.01, 0.00005]
+      } : {}),
       attractorMassExponent: [1, 10, 1],
       particleGlobalMassExponent: [1, 10, 1],
       particleCount: [1024, 2 ** 18, 1024],
       maxSpeed: [0, 10, 0.01],
       velocityDamping: [0, 0.1, 0.001],
       spinningStrength: [0, 10, 0.01],
-      timeScale: [0, 5, 0.05],
+      timeScale: [0, 5, variant === 'simple' ? 0.01 : 0.05],
       boundHalfExtent: [0.5, 20, 0.01],
       scale: [0, 0.1, 0.001],
       particlePathDuration: [1, 12, 0.1],
       particlePathOpacity: [0, 1, 0.01],
-      attractorPathLength: [1, 12, 0.1],
+      attractorPathLength: [1, ATTRACTOR_PATH_HISTORY_SECONDS, 0.1],
       attractorPathOpacity: [0, 1, 0.01],
       blackHoleStarOpacity: [0, 1, 0.01],
       newAttractorRandomDist: [0, 20, 0.01],
@@ -192,6 +223,9 @@ function createAttractorProfile(variant) {
       'attractors[].blackHole.fractureIntensity': [0, 4, 0.1]
     },
     enums: {
+      ...(variant === 'simple' ? {
+        orbitalDynamicsModel: SIMPLE_ATTRACTOR_ORBIT_MODEL_OPTIONS.map(({ value }) => value)
+      } : {}),
       controlsMode: ['translate', 'rotate', 'disabled'],
       particleFacing: ['world', 'camera'],
       particleFieldOrientation: ['xz', 'xy', 'yz'],
@@ -205,7 +239,10 @@ function createAttractorProfile(variant) {
     arrayBounds: {
       attractors: [1, 20],
       'attractors[].position': [3, 3],
-      'attractors[].rotation': [3, 3]
+      'attractors[].velocity': [3, 3],
+      'attractors[].rotation': [3, 3],
+      'attractors[].spinAxis': [3, 3],
+      'attractors[].spinAngularMomentum': [3, 3]
     }
   });
 }

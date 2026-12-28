@@ -2746,6 +2746,53 @@
           "title": "Camera Far",
           "description": "Numeric value for camera far."
         },
+        "orbitalDynamicsModel": {
+          "type": "string",
+          "default": "legacy",
+          "enum": [
+            "legacy",
+            "newtonian",
+            "gr-1-5pn"
+          ],
+          "title": "Orbital Dynamics Model",
+          "description": "Body motion model: the legacy illustrative update, Newtonian N-body, or the shared GR 1PN plus leading spin-PN reference."
+        },
+        "orbitalGravitationalConstant": {
+          "type": "number",
+          "default": 2.9248770034716327,
+          "minimum": 0,
+          "maximum": 100,
+          "x-step": 0.001,
+          "title": "Orbital Gravitational Constant",
+          "description": "Gravitational constant in scene-distance and scene-time units; solar-system presets use the AmplitudeGravity scene scale."
+        },
+        "orbitalSpeedOfLight": {
+          "type": "number",
+          "default": 26561.25234,
+          "minimum": 1,
+          "maximum": 100000,
+          "x-step": 10,
+          "title": "Orbital Speed OF Light",
+          "description": "Speed of light in scene-distance per year; it sets the relativistic correction scale."
+        },
+        "orbitalSoftening": {
+          "type": "number",
+          "default": 0.000001,
+          "minimum": 0.000001,
+          "maximum": 0.1,
+          "x-step": 0.000001,
+          "title": "Orbital Softening",
+          "description": "Minimum regularization length used by the orbital force model."
+        },
+        "orbitalMaximumStepYears": {
+          "type": "number",
+          "default": 0.001,
+          "minimum": 0.00005,
+          "maximum": 0.01,
+          "x-step": 0.00005,
+          "title": "Orbital Maximum Step Years",
+          "description": "Maximum integration substep in simulated years."
+        },
         "attractorMassExponent": {
           "type": "integer",
           "default": 7,
@@ -2972,7 +3019,7 @@
           "default": 1,
           "minimum": 0,
           "maximum": 5,
-          "x-step": 0.05,
+          "x-step": 0.01,
           "title": "Time Scale",
           "description": "Numeric value for time scale."
         },
@@ -3046,7 +3093,7 @@
           "type": "number",
           "default": 6,
           "minimum": 1,
-          "maximum": 12,
+          "maximum": 100,
           "x-step": 0.1,
           "title": "Attractor Path Length",
           "description": "Numeric value for attractor path length."
@@ -3407,6 +3454,11 @@
                 0,
                 0
               ],
+              "velocity": [
+                0,
+                0,
+                0
+              ],
               "rotation": [
                 0,
                 0,
@@ -3415,6 +3467,18 @@
               "name": "Attractor 0",
               "magnitude": 1,
               "type": "simple",
+              "spinAxis": [
+                0,
+                1,
+                0
+              ],
+              "spinAngularMomentum": [
+                0,
+                0,
+                0
+              ],
+              "j2": 0,
+              "equatorialRadius": 0,
               "simple": {
                 "massMultiplier": 1,
                 "spinMultiplier": 1
@@ -3436,6 +3500,11 @@
                 0,
                 -0.5
               ],
+              "velocity": [
+                0,
+                0,
+                0
+              ],
               "rotation": [
                 0,
                 0,
@@ -3444,6 +3513,18 @@
               "name": "Attractor 1",
               "magnitude": 1,
               "type": "simple",
+              "spinAxis": [
+                0,
+                1,
+                0
+              ],
+              "spinAngularMomentum": [
+                0,
+                0,
+                0
+              ],
+              "j2": 0,
+              "equatorialRadius": 0,
               "simple": {
                 "massMultiplier": 1,
                 "spinMultiplier": 1
@@ -3465,6 +3546,11 @@
                 0.5,
                 1
               ],
+              "velocity": [
+                0,
+                0,
+                0
+              ],
               "rotation": [
                 -0.51,
                 0.41,
@@ -3473,6 +3559,18 @@
               "name": "Attractor 2",
               "magnitude": 1,
               "type": "simple",
+              "spinAxis": [
+                0,
+                1,
+                0
+              ],
+              "spinAngularMomentum": [
+                0,
+                0,
+                0
+              ],
+              "j2": 0,
+              "equatorialRadius": 0,
               "simple": {
                 "massMultiplier": 1,
                 "spinMultiplier": 1
@@ -3511,6 +3609,24 @@
                 },
                 "title": "Attractors Position",
                 "description": "An ordered collection of attractors position values."
+              },
+              "velocity": {
+                "type": "array",
+                "default": [
+                  0,
+                  0,
+                  0
+                ],
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "number",
+                  "default": 0,
+                  "title": "Attractors Velocity",
+                  "description": "Numeric value for attractors velocity."
+                },
+                "title": "Attractors Velocity",
+                "description": "Initial ephemeris velocity in scene-distance per year."
               },
               "rotation": {
                 "type": "array",
@@ -3553,6 +3669,54 @@
                 ],
                 "title": "Attractors Type",
                 "description": "The selected attractors type option."
+              },
+              "spinAxis": {
+                "type": "array",
+                "default": [
+                  0,
+                  1,
+                  0
+                ],
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "number",
+                  "default": 0,
+                  "title": "Attractors Spin Axis",
+                  "description": "Numeric value for attractors spin axis."
+                },
+                "title": "Attractors Spin Axis",
+                "description": "Attractor spin-axis direction in scene XYZ, used by GPU swirl and orbital spin-PN/J2 corrections."
+              },
+              "spinAngularMomentum": {
+                "type": "array",
+                "default": [
+                  0,
+                  0,
+                  0
+                ],
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "number",
+                  "default": 0,
+                  "title": "Attractors Spin Angular Momentum",
+                  "description": "Numeric value for attractors spin angular momentum."
+                },
+                "title": "Attractors Spin Angular Momentum",
+                "description": "Body spin angular momentum in the shared scene-unit convention."
+              },
+              "j2": {
+                "type": "number",
+                "default": 0,
+                "title": "Attractors J2",
+                "description": "Dimensionless second zonal harmonic used by the rotational gravity correction."
+              },
+              "equatorialRadius": {
+                "type": "number",
+                "default": 0,
+                "title": "Attractors Equatorial Radius",
+                "description": "Equatorial radius in scene-distance units for the J2 correction."
               },
               "simple": {
                 "type": "object",
@@ -3669,10 +3833,15 @@
             },
             "required": [
               "position",
+              "velocity",
               "rotation",
               "name",
               "magnitude",
               "type",
+              "spinAxis",
+              "spinAngularMomentum",
+              "j2",
+              "equatorialRadius",
               "simple",
               "blackHole"
             ],
@@ -3706,6 +3875,11 @@
         "cameraFov",
         "cameraNear",
         "cameraFar",
+        "orbitalDynamicsModel",
+        "orbitalGravitationalConstant",
+        "orbitalSpeedOfLight",
+        "orbitalSoftening",
+        "orbitalMaximumStepYears",
         "attractorMassExponent",
         "particleGlobalMassExponent",
         "particleCount",
@@ -4292,7 +4466,7 @@
           "type": "number",
           "default": 6,
           "minimum": 1,
-          "maximum": 12,
+          "maximum": 100,
           "x-step": 0.1,
           "title": "Attractor Path Length",
           "description": "Numeric value for attractor path length."
@@ -4653,6 +4827,11 @@
                 0,
                 0
               ],
+              "velocity": [
+                0,
+                0,
+                0
+              ],
               "rotation": [
                 0,
                 0,
@@ -4661,6 +4840,18 @@
               "name": "Attractor 0",
               "magnitude": 1,
               "type": "blackhole",
+              "spinAxis": [
+                0,
+                1,
+                0
+              ],
+              "spinAngularMomentum": [
+                0,
+                0,
+                0
+              ],
+              "j2": 0,
+              "equatorialRadius": 0,
               "simple": {
                 "massMultiplier": 1,
                 "spinMultiplier": 1
@@ -4682,6 +4873,11 @@
                 0,
                 -0.5
               ],
+              "velocity": [
+                0,
+                0,
+                0
+              ],
               "rotation": [
                 0,
                 0,
@@ -4690,6 +4886,18 @@
               "name": "Attractor 1",
               "magnitude": 1,
               "type": "blackhole",
+              "spinAxis": [
+                0,
+                1,
+                0
+              ],
+              "spinAngularMomentum": [
+                0,
+                0,
+                0
+              ],
+              "j2": 0,
+              "equatorialRadius": 0,
               "simple": {
                 "massMultiplier": 1,
                 "spinMultiplier": 1
@@ -4711,6 +4919,11 @@
                 0.5,
                 1
               ],
+              "velocity": [
+                0,
+                0,
+                0
+              ],
               "rotation": [
                 -0.51,
                 0.41,
@@ -4719,6 +4932,18 @@
               "name": "Attractor 2",
               "magnitude": 1,
               "type": "blackhole",
+              "spinAxis": [
+                0,
+                1,
+                0
+              ],
+              "spinAngularMomentum": [
+                0,
+                0,
+                0
+              ],
+              "j2": 0,
+              "equatorialRadius": 0,
               "simple": {
                 "massMultiplier": 1,
                 "spinMultiplier": 1
@@ -4757,6 +4982,24 @@
                 },
                 "title": "Attractors Position",
                 "description": "An ordered collection of attractors position values."
+              },
+              "velocity": {
+                "type": "array",
+                "default": [
+                  0,
+                  0,
+                  0
+                ],
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "number",
+                  "default": 0,
+                  "title": "Attractors Velocity",
+                  "description": "Numeric value for attractors velocity."
+                },
+                "title": "Attractors Velocity",
+                "description": "An ordered collection of attractors velocity values."
               },
               "rotation": {
                 "type": "array",
@@ -4799,6 +5042,54 @@
                 ],
                 "title": "Attractors Type",
                 "description": "The selected attractors type option."
+              },
+              "spinAxis": {
+                "type": "array",
+                "default": [
+                  0,
+                  1,
+                  0
+                ],
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "number",
+                  "default": 0,
+                  "title": "Attractors Spin Axis",
+                  "description": "Numeric value for attractors spin axis."
+                },
+                "title": "Attractors Spin Axis",
+                "description": "An ordered collection of attractors spin axis values."
+              },
+              "spinAngularMomentum": {
+                "type": "array",
+                "default": [
+                  0,
+                  0,
+                  0
+                ],
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "number",
+                  "default": 0,
+                  "title": "Attractors Spin Angular Momentum",
+                  "description": "Numeric value for attractors spin angular momentum."
+                },
+                "title": "Attractors Spin Angular Momentum",
+                "description": "An ordered collection of attractors spin angular momentum values."
+              },
+              "j2": {
+                "type": "number",
+                "default": 0,
+                "title": "Attractors J2",
+                "description": "Numeric value for attractors j2."
+              },
+              "equatorialRadius": {
+                "type": "number",
+                "default": 0,
+                "title": "Attractors Equatorial Radius",
+                "description": "Numeric value for attractors equatorial radius."
               },
               "simple": {
                 "type": "object",
@@ -4915,10 +5206,15 @@
             },
             "required": [
               "position",
+              "velocity",
               "rotation",
               "name",
               "magnitude",
               "type",
+              "spinAxis",
+              "spinAngularMomentum",
+              "j2",
+              "equatorialRadius",
               "simple",
               "blackHole"
             ],
@@ -5538,7 +5834,7 @@
           "type": "number",
           "default": 6,
           "minimum": 1,
-          "maximum": 12,
+          "maximum": 100,
           "x-step": 0.1,
           "title": "Attractor Path Length",
           "description": "Numeric value for attractor path length."
@@ -5899,6 +6195,11 @@
                 0,
                 0
               ],
+              "velocity": [
+                0,
+                0,
+                0
+              ],
               "rotation": [
                 0,
                 0,
@@ -5907,6 +6208,18 @@
               "name": "Attractor 0",
               "magnitude": 1,
               "type": "blackhole",
+              "spinAxis": [
+                0,
+                1,
+                0
+              ],
+              "spinAngularMomentum": [
+                0,
+                0,
+                0
+              ],
+              "j2": 0,
+              "equatorialRadius": 0,
               "simple": {
                 "massMultiplier": 1,
                 "spinMultiplier": 1
@@ -5928,6 +6241,11 @@
                 0,
                 -0.5
               ],
+              "velocity": [
+                0,
+                0,
+                0
+              ],
               "rotation": [
                 0,
                 0,
@@ -5936,6 +6254,18 @@
               "name": "Attractor 1",
               "magnitude": 1,
               "type": "blackhole",
+              "spinAxis": [
+                0,
+                1,
+                0
+              ],
+              "spinAngularMomentum": [
+                0,
+                0,
+                0
+              ],
+              "j2": 0,
+              "equatorialRadius": 0,
               "simple": {
                 "massMultiplier": 1,
                 "spinMultiplier": 1
@@ -5957,6 +6287,11 @@
                 0.5,
                 1
               ],
+              "velocity": [
+                0,
+                0,
+                0
+              ],
               "rotation": [
                 -0.51,
                 0.41,
@@ -5965,6 +6300,18 @@
               "name": "Attractor 2",
               "magnitude": 1,
               "type": "blackhole",
+              "spinAxis": [
+                0,
+                1,
+                0
+              ],
+              "spinAngularMomentum": [
+                0,
+                0,
+                0
+              ],
+              "j2": 0,
+              "equatorialRadius": 0,
               "simple": {
                 "massMultiplier": 1,
                 "spinMultiplier": 1
@@ -6003,6 +6350,24 @@
                 },
                 "title": "Attractors Position",
                 "description": "An ordered collection of attractors position values."
+              },
+              "velocity": {
+                "type": "array",
+                "default": [
+                  0,
+                  0,
+                  0
+                ],
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "number",
+                  "default": 0,
+                  "title": "Attractors Velocity",
+                  "description": "Numeric value for attractors velocity."
+                },
+                "title": "Attractors Velocity",
+                "description": "An ordered collection of attractors velocity values."
               },
               "rotation": {
                 "type": "array",
@@ -6045,6 +6410,54 @@
                 ],
                 "title": "Attractors Type",
                 "description": "The selected attractors type option."
+              },
+              "spinAxis": {
+                "type": "array",
+                "default": [
+                  0,
+                  1,
+                  0
+                ],
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "number",
+                  "default": 0,
+                  "title": "Attractors Spin Axis",
+                  "description": "Numeric value for attractors spin axis."
+                },
+                "title": "Attractors Spin Axis",
+                "description": "An ordered collection of attractors spin axis values."
+              },
+              "spinAngularMomentum": {
+                "type": "array",
+                "default": [
+                  0,
+                  0,
+                  0
+                ],
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "number",
+                  "default": 0,
+                  "title": "Attractors Spin Angular Momentum",
+                  "description": "Numeric value for attractors spin angular momentum."
+                },
+                "title": "Attractors Spin Angular Momentum",
+                "description": "An ordered collection of attractors spin angular momentum values."
+              },
+              "j2": {
+                "type": "number",
+                "default": 0,
+                "title": "Attractors J2",
+                "description": "Numeric value for attractors j2."
+              },
+              "equatorialRadius": {
+                "type": "number",
+                "default": 0,
+                "title": "Attractors Equatorial Radius",
+                "description": "Numeric value for attractors equatorial radius."
               },
               "simple": {
                 "type": "object",
@@ -6161,10 +6574,15 @@
             },
             "required": [
               "position",
+              "velocity",
               "rotation",
               "name",
               "magnitude",
               "type",
+              "spinAxis",
+              "spinAngularMomentum",
+              "j2",
+              "equatorialRadius",
               "simple",
               "blackHole"
             ],
@@ -8541,7 +8959,7 @@
         },
         "ephemerisDate": {
           "type": "string",
-          "default": "2026-12-27",
+          "default": "2026-12-28",
           "title": "Ephemeris Date",
           "description": "The text value associated with ephemeris date."
         },

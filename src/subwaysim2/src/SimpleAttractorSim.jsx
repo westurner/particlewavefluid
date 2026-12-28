@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Html, TransformControls } from '@react-three/drei';
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Camera, Color, DoubleSide, Euler, FloatType, HalfFloatType, InstancedBufferAttribute, Mesh, NearestFilter, NoBlending, PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, TOUCH, Vector3, WebGLRenderTarget } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Camera, Color, DoubleSide, FloatType, HalfFloatType, InstancedBufferAttribute, Mesh, NearestFilter, NoBlending, PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, TOUCH, Vector3, WebGLRenderTarget } from 'three';
 import { createGpuParticleField, createSimulationUvs } from './simulations/gpuParticleRuntime.js';
 import { calculateZoomCoupledFieldExtent, SIMPLE_ATTRACTOR_GRAVITY_FIELD_GLSL } from './lib/simulationMechanics.js';
 import { HistoryControls, NumericParamControl, ParamEditingProvider, ParamEditingToggle, ParamSelect } from './lib/ParamControls.jsx';
@@ -15,6 +15,7 @@ import { compareFieldModels, DEFAULT_FIELD_MECHANICS, FIELD_MECHANICS_PARAMETER_
 import { advanceBlackHoleStarField, createBlackHoleParticleSeed, createBlackHoleStarField } from './blackHoleStarModel.js';
 import {
   ATTRACTOR_PATH_HISTORY_CAPACITY,
+  ATTRACTOR_PATH_HISTORY_SECONDS,
   ATTRACTOR_PATH_SAMPLE_RATE,
   DEFAULT_ATTRACTOR_PATH_SETTINGS,
   appendAttractorPathSample,
@@ -30,6 +31,14 @@ import {
   particlePathWindow,
   sanitizeParticlePathSettings
 } from './particlePathModel.js';
+import {
+  advanceAttractorOrbit,
+  createSolarSystemAttractorPreset,
+  normalizeAttractorSpinAxis,
+  SIMPLE_ATTRACTOR_ORBIT_DEFAULTS,
+  SIMPLE_ATTRACTOR_ORBIT_MODEL_OPTIONS,
+  sanitizeSimpleAttractorOrbitSettings
+} from './simpleAttractorOrbitModel.js';
 
 const MAX_ATTRACTORS = 20;
 const PARTICLE_COUNT = 2 ** 18;
@@ -74,10 +83,15 @@ const BLACK_HOLE_ATTRACTOR_DEFAULTS = {
 function createAttractor(overrides = {}, type = 'simple') {
   return {
     position: [0, 0, 0],
+    velocity: [0, 0, 0],
     rotation: [0, 0, 0],
     name: 'Attractor',
     magnitude: 1,
     type,
+    spinAxis: [0, 1, 0],
+    spinAngularMomentum: [0, 0, 0],
+    j2: 0,
+    equatorialRadius: 0,
     ...overrides,
     simple: { massMultiplier: 1, spinMultiplier: 1, ...overrides.simple },
     blackHole: { ...BLACK_HOLE_ATTRACTOR_DEFAULTS, ...overrides.blackHole }
@@ -290,7 +304,7 @@ const MIXED_VELOCITY_SHADER = `
         vec3 fromCenter = particlePosition - uAttractorPositions[index];
         float radius = max(length(fromCenter), 0.12);
         vec3 radial = fromCenter / radius;
-        vec3 tangent = normalize(cross(vec3(0.0, 1.0, 0.0), radial) + vec3(0.0001, 0.0, 0.0));
+        vec3 tangent = normalize(cross(uAttractorRotationAxes[index], radial) + vec3(0.0001, 0.0, 0.0));
         float shear = uBlackHoleEventHorizonShear[index];
         float threshold = max(uBlackHoleFractureThreshold[index], 0.001);
         vec3 starPosition = uBlackHoleStarPositions[index];
@@ -651,6 +665,13 @@ function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+function finiteVector3(value, fallback) {
+  return [0, 1, 2].map((index) => {
+    const component = Number(value?.[index]);
+    return Number.isFinite(component) ? component : fallback[index];
+  });
+}
+
 function createConfiguration(variant = 'simple') {
   const hypothesisVariant = variant === 'blackhole' || variant === 'ddf';
   return {
@@ -684,6 +705,7 @@ function createConfiguration(variant = 'simple') {
     newAttractorRandomDist: 3.14,
     ...DEFAULT_SIMULATOR_CAMERA_CONFIGURATION,
     cameraZoomAffectsField: false,
+    ...(!hypothesisVariant ? SIMPLE_ATTRACTOR_ORBIT_DEFAULTS : {}),
     timeScale: 1,
     playbackSpeed: 1,
     blackHoleEventHorizonShear: 10,
@@ -718,6 +740,7 @@ function makeBodyPreset(base, magnitudes = NINE_BODY_MAGNITUDES, rotations = fal
   return {
     ...clone(base),
     boundHalfExtent: 50,
+    fixedAttractors: true,
     attractors: NINE_BODY_POSITIONS.map((position, index) => ({
       ...createAttractor({
         position,
@@ -731,6 +754,9 @@ function makeBodyPreset(base, magnitudes = NINE_BODY_MAGNITUDES, rotations = fal
 
 function createPresetLibrary(variant) {
   const base = createConfiguration(variant);
+  const solarSystemPreset = variant === 'simple'
+    ? createSolarSystemAttractorPreset(base)
+    : null;
   return {
     Default: clone(base),
     Chaos: { ...clone(base), spinningStrength: 8, velocityDamping: 0.02 },
@@ -739,6 +765,10 @@ function createPresetLibrary(variant) {
     Ring3: { ...clone(base), spinningStrength: 3.51, scale: 0.07, attractors: clone(base.attractors).map((item, index) => ({ ...item, position: index === 0 ? [-1, 2, 0] : item.position })) },
     'Nine Fixed Attractors with equal magnitude': makeBodyPreset(base, NINE_BODY_POSITIONS.map(() => 1), true),
     'Nine Fixed Attractors': makeBodyPreset(base),
+    ...(solarSystemPreset ? {
+      'Solar System (GR 1.5PN)': solarSystemPreset,
+      'Solar System (Newtonian)': { ...clone(solarSystemPreset), orbitalDynamicsModel: 'newtonian' }
+    } : {}),
     'blackhole with orbiting body at zero radius': { ...clone(base),
       // "attractorMassExponent": 7,
       // "particleGlobalMassExponent": 4,
@@ -837,6 +867,9 @@ function sanitizeConfiguration(data, variant) {
     : base.particleCount;
   const timeScale = Number(data.timeScale ?? base.timeScale);
   next.timeScale = Number.isFinite(timeScale) ? Math.min(10, Math.max(0, timeScale)) : base.timeScale;
+  if (variant === 'simple') {
+    Object.assign(next, sanitizeSimpleAttractorOrbitSettings(data));
+  }
   next.showTransformControls = data.showTransformControls === undefined ? base.showTransformControls : Boolean(data.showTransformControls);
   next.controlsMode = data.controlsMode === 'translate' || data.controlsMode === 'rotate'
     ? data.controlsMode
@@ -878,11 +911,16 @@ function sanitizeConfiguration(data, variant) {
   };
   next.attractors = Array.isArray(data.attractors) && data.attractors.length > 0
     ? data.attractors.slice(0, MAX_ATTRACTORS).map((attractor, index) => ({
-      position: Array.isArray(attractor.position) ? attractor.position.slice(0, 3) : [0, 0, 0],
-      rotation: Array.isArray(attractor.rotation) ? attractor.rotation.slice(0, 3) : [0, 0, 0],
+      position: finiteVector3(attractor.position, [0, 0, 0]),
+      velocity: finiteVector3(attractor.velocity, [0, 0, 0]),
+      rotation: finiteVector3(attractor.rotation, [0, 0, 0]),
       name: attractor.name || `Attractor ${index}`,
       magnitude: Math.max(0, Number(attractor.magnitude ?? 1)),
       type: attractor.type === 'blackhole' ? 'blackhole' : 'simple',
+      spinAxis: finiteVector3(attractor.spinAxis, [0, 1, 0]),
+      spinAngularMomentum: finiteVector3(attractor.spinAngularMomentum, [0, 0, 0]),
+      j2: Number.isFinite(Number(attractor.j2)) ? Math.max(0, Number(attractor.j2)) : 0,
+      equatorialRadius: Number.isFinite(Number(attractor.equatorialRadius)) ? Math.max(0, Number(attractor.equatorialRadius)) : 0,
       simple: {
         massMultiplier: Math.max(0, Number(attractor.simple?.massMultiplier ?? 1)),
         spinMultiplier: Math.max(0, Number(attractor.simple?.spinMultiplier ?? 1))
@@ -917,18 +955,29 @@ function AttractorParticles({ configuration, onGpuError, variant, particleCount,
   const simulationKey = [
     configuration.timeScale,
     configuration.boundHalfExtent,
+    configuration.fixedAttractors,
     configuration.attractorMassExponent,
     configuration.particleGlobalMassExponent,
     configuration.spinningStrength,
     configuration.maxSpeed,
     configuration.velocityDamping,
+    configuration.orbitalDynamicsModel,
+    configuration.orbitalGravitationalConstant,
+    configuration.orbitalSpeedOfLight,
+    configuration.orbitalSoftening,
+    configuration.orbitalMaximumStepYears,
     JSON.stringify(configuration.fieldMechanics),
     configuration.cameraZoomAffectsField ? configuration.cameraZoom : null,
     configuration.attractors.map((attractor) => [
       attractor.type,
       attractor.position.join(','),
+      attractor.velocity.join(','),
       attractor.rotation.join(','),
       attractor.magnitude,
+      attractor.spinAxis.join(','),
+      attractor.spinAngularMomentum.join(','),
+      attractor.j2,
+      attractor.equatorialRadius,
       attractor.simple.massMultiplier,
       attractor.simple.spinMultiplier,
       JSON.stringify(attractor.blackHole)
@@ -1146,68 +1195,82 @@ function AttractorParticles({ configuration, onGpuError, variant, particleCount,
     if (fixedAttractors) {
       if (attractorMotionRef?.current?.key) attractorMotionRef.current = { key: '', items: [] };
     } else if (attractorMotionRef && current.attractors.length > 1) {
-      const mKey = `${current.attractors.length}:${current.attractors.map((a) => `${a.position.join(',')}:${a.magnitude}`).join('|')}`;
+      const physicalOrbit = variant === 'simple' && current.orbitalDynamicsModel !== 'legacy';
+      const mKey = `${current.attractors.length}:${current.orbitalDynamicsModel}:${current.attractors.map((a) => `${a.position.join(',')}:${a.velocity.join(',')}:${a.magnitude}:${a.simple?.massMultiplier ?? 1}:${a.spinAxis.join(',')}:${a.spinAngularMomentum.join(',')}:${a.j2}:${a.equatorialRadius}`).join('|')}`;
       if (attractorMotionRef.current.key !== mKey) {
         const items = current.attractors.map((a) => ({
+          name: a.name,
           pos: [...a.position],
-          vel: [0, 0, 0],
-          mass: Math.max(1e-4, a.magnitude * (a.simple?.massMultiplier ?? 1))
+          vel: physicalOrbit ? [...a.velocity] : [0, 0, 0],
+          mass: physicalOrbit
+            ? Math.max(0, a.magnitude * (a.simple?.massMultiplier ?? 1))
+            : Math.max(1e-4, a.magnitude * (a.simple?.massMultiplier ?? 1)),
+          spinAxis: [...a.spinAxis],
+          spinAngularMomentum: [...a.spinAngularMomentum],
+          j2: a.j2,
+          equatorialRadius: a.equatorialRadius
         }));
-        const totalM = items.reduce((s, it) => s + it.mass, 0);
-        const com = [0, 1, 2].map((ax) => items.reduce((s, it) => s + it.mass * it.pos[ax], 0) / totalM);
-        // Gentle gravity coupled to particle timescale so particles keep up and spiral naturally
-        const gEff = 0.05 * Math.pow(10, Math.min(1, Math.max(-1, current.attractorMassExponent - 7)));
-        items.forEach((it) => {
-          const rx = it.pos[0] - com[0];
-          const rz = it.pos[2] - com[2];
-          const r = Math.max(0.5, Math.hypot(rx, rz));
-          const vOrb = Math.sqrt((gEff * totalM) / (r + 0.5)) * 0.6;
-          it.vel = [-rz / r * vOrb, 0, rx / r * vOrb];
-        });
+        if (!physicalOrbit) {
+          const totalM = items.reduce((s, it) => s + it.mass, 0);
+          const com = [0, 1, 2].map((ax) => items.reduce((s, it) => s + it.mass * it.pos[ax], 0) / totalM);
+          // Gentle gravity coupled to particle timescale so particles keep up and spiral naturally
+          const gEff = 0.05 * Math.pow(10, Math.min(1, Math.max(-1, current.attractorMassExponent - 7)));
+          items.forEach((it) => {
+            const rx = it.pos[0] - com[0];
+            const rz = it.pos[2] - com[2];
+            const r = Math.max(0.5, Math.hypot(rx, rz));
+            const vOrb = Math.sqrt((gEff * totalM) / (r + 0.5)) * 0.6;
+            it.vel = [-rz / r * vOrb, 0, rx / r * vOrb];
+          });
+        }
         attractorMotionRef.current = { key: mKey, items };
       }
       const items = attractorMotionRef.current.items;
       const dtA = Math.min(0.03, frameDelta * current.timeScale);
       if (simulationPlaying && dtA > 0) {
-        const gEff = 0.05 * Math.pow(10, Math.min(1, Math.max(-1, current.attractorMassExponent - 7)));
-        const maxExtent = Math.max(1, current.boundHalfExtent) * 0.85;
-        const damping = Math.max(0, 1 - current.velocityDamping * dtA);
-        const totalM = items.reduce((s, it) => s + it.mass, 0);
-        const com = [0, 1, 2].map((ax) => items.reduce((s, it) => s + it.mass * it.pos[ax], 0) / totalM);
-        const acc = items.map(() => [0, 0, 0]);
-        for (let i = 0; i < items.length; i += 1) {
-          for (let j = i + 1; j < items.length; j += 1) {
-            const dx = items[j].pos[0] - items[i].pos[0];
-            const dy = items[j].pos[1] - items[i].pos[1];
-            const dz = items[j].pos[2] - items[i].pos[2];
-            const r2 = dx * dx + dy * dy + dz * dz + 1.0;
-            const invR3 = 1 / (r2 * Math.sqrt(r2));
-            const s = gEff * invR3;
-            acc[i][0] += dx * s * items[j].mass;
-            acc[i][1] += dy * s * items[j].mass;
-            acc[i][2] += dz * s * items[j].mass;
-            acc[j][0] -= dx * s * items[i].mass;
-            acc[j][1] -= dy * s * items[i].mass;
-            acc[j][2] -= dz * s * items[i].mass;
-          }
-        }
-        items.forEach((it, idx) => {
-          for (let ax = 0; ax < 3; ax += 1) {
-            // Soft restoring pull keeps moving attractors inside view so particles never get left behind
-            const offset = it.pos[ax] - com[ax];
-            if (Math.abs(offset) > maxExtent) {
-              acc[idx][ax] -= Math.sign(offset) * (Math.abs(offset) - maxExtent) * 2.0;
+        if (physicalOrbit) {
+          advanceAttractorOrbit(items, dtA, current);
+        } else {
+          const gEff = 0.05 * Math.pow(10, Math.min(1, Math.max(-1, current.attractorMassExponent - 7)));
+          const maxExtent = Math.max(1, current.boundHalfExtent) * 0.85;
+          const damping = Math.max(0, 1 - current.velocityDamping * dtA);
+          const totalM = items.reduce((s, it) => s + it.mass, 0);
+          const com = [0, 1, 2].map((ax) => items.reduce((s, it) => s + it.mass * it.pos[ax], 0) / totalM);
+          const acc = items.map(() => [0, 0, 0]);
+          for (let i = 0; i < items.length; i += 1) {
+            for (let j = i + 1; j < items.length; j += 1) {
+              const dx = items[j].pos[0] - items[i].pos[0];
+              const dy = items[j].pos[1] - items[i].pos[1];
+              const dz = items[j].pos[2] - items[i].pos[2];
+              const r2 = dx * dx + dy * dy + dz * dz + 1.0;
+              const invR3 = 1 / (r2 * Math.sqrt(r2));
+              const s = gEff * invR3;
+              acc[i][0] += dx * s * items[j].mass;
+              acc[i][1] += dy * s * items[j].mass;
+              acc[i][2] += dz * s * items[j].mass;
+              acc[j][0] -= dx * s * items[i].mass;
+              acc[j][1] -= dy * s * items[i].mass;
+              acc[j][2] -= dz * s * items[i].mass;
             }
-            it.vel[ax] = (it.vel[ax] + acc[idx][ax] * dtA) * damping;
-            it.pos[ax] = Math.max(-current.boundHalfExtent, Math.min(current.boundHalfExtent, it.pos[ax] + it.vel[ax] * dtA));
           }
-        });
+          items.forEach((it, idx) => {
+            for (let ax = 0; ax < 3; ax += 1) {
+              // Soft restoring pull keeps moving attractors inside view so particles never get left behind
+              const offset = it.pos[ax] - com[ax];
+              if (Math.abs(offset) > maxExtent) {
+                acc[idx][ax] -= Math.sign(offset) * (Math.abs(offset) - maxExtent) * 2.0;
+              }
+              it.vel[ax] = (it.vel[ax] + acc[idx][ax] * dtA) * damping;
+              it.pos[ax] = Math.max(-current.boundHalfExtent, Math.min(current.boundHalfExtent, it.pos[ax] + it.vel[ax] * dtA));
+            }
+          });
+        }
       }
       activePositions = items.map((it) => it.pos);
     }
     current.attractors.forEach((attractor, index) => {
       velocityUniforms.uAttractorPositions.value[index].fromArray(activePositions ? activePositions[index] : attractor.position);
-      velocityUniforms.uAttractorRotationAxes.value[index].set(0, 1, 0).applyEuler(new Euler(...attractor.rotation)).normalize();
+      velocityUniforms.uAttractorRotationAxes.value[index].fromArray(normalizeAttractorSpinAxis(attractor.spinAxis));
       velocityUniforms.uAttractorMagnitudes.value[index] = attractor.magnitude;
       velocityUniforms.uAttractorTypes.value[index] = attractor.type === 'blackhole' ? 1 : 0;
       velocityUniforms.uSimpleMassMultipliers.value[index] = attractor.simple.massMultiplier;
@@ -1862,10 +1925,33 @@ function AttractorPanel({ variant, particleCount, configuration, presets, curren
 
       <details className="attractor-details" open>
         <summary>Simulation</summary>
-        <RangeControl label="Simulation speed" value={configuration.timeScale} min={0} max={5} step={0.05} onChange={(value) => onChange({ timeScale: value }, 'timeScale')} suffix="x" />
+        <RangeControl
+          label={variant === 'simple' && configuration.orbitalDynamicsModel !== 'legacy' ? 'Orbital time scale' : 'Simulation speed'}
+          value={configuration.timeScale}
+          min={0}
+          max={5}
+          step={variant === 'simple' && configuration.orbitalDynamicsModel !== 'legacy' ? 0.01 : 0.05}
+          onChange={(value) => onChange({ timeScale: value }, 'timeScale')}
+          suffix={variant === 'simple' && configuration.orbitalDynamicsModel !== 'legacy' ? 'yr/s' : 'x'}
+        />
         <RangeControl label="Bound half extent" value={configuration.boundHalfExtent} min={0.5} max={20} step={0.01} onChange={(value) => onChange({ boundHalfExtent: value }, 'boundHalfExtent')} />
         <BooleanControl label="Keep attractors fixed in place" value={configuration.fixedAttractors === true} onChange={(value) => onChange({ fixedAttractors: value }, 'fixedAttractors')} />
         <p className="attractor-model-note">Disable to let attractors mutually orbit their center of mass, forming real tidal spiral arms without synthetic tangential swirl.</p>
+        {variant === 'simple' && <>
+          <SelectControl
+            label="Attractor orbital dynamics"
+            value={configuration.orbitalDynamicsModel ?? 'legacy'}
+            options={SIMPLE_ATTRACTOR_ORBIT_MODEL_OPTIONS}
+            onChange={(value) => onChange({ orbitalDynamicsModel: value }, 'orbitalDynamicsModel')}
+          />
+          {configuration.orbitalDynamicsModel !== 'legacy' && <>
+            <RangeControl label="Orbital G (scene units)" value={configuration.orbitalGravitationalConstant} min={0} max={100} step={0.001} onChange={(value) => onChange({ orbitalGravitationalConstant: value }, 'orbitalGravitationalConstant')} />
+            <RangeControl label="Orbital c (scene units/year)" value={configuration.orbitalSpeedOfLight} min={1} max={100000} step={10} onChange={(value) => onChange({ orbitalSpeedOfLight: value }, 'orbitalSpeedOfLight')} />
+            <RangeControl label="Orbital softening" value={configuration.orbitalSoftening} min={0.000001} max={0.1} step={0.000001} onChange={(value) => onChange({ orbitalSoftening: value }, 'orbitalSoftening')} />
+            <RangeControl label="Maximum orbital step (years)" value={configuration.orbitalMaximumStepYears} min={0.00005} max={0.01} step={0.00005} onChange={(value) => onChange({ orbitalMaximumStepYears: value }, 'orbitalMaximumStepYears')} />
+            <p className="attractor-model-note">Solar System presets seed scene-scaled ephemeris positions, velocities, masses, spin, J2, and body radii. GR mode uses the shared AmplitudeGravity 1PN plus leading spin-PN/J2 force; the orbital time step is in years. This is a reduced N-body model, not a full ephemeris fit.</p>
+          </>}
+        </>}
         <BooleanControl label="Synthetic tangential swirl (legacy)" value={Boolean(configuration.fieldMechanics.tangentialSwirlEnabled)} onChange={(value) => onChange({ fieldMechanics: { ...configuration.fieldMechanics, tangentialSwirlEnabled: value } }, 'fieldMechanics.tangentialSwirlEnabled')} />
         <RangeControl label="Synthetic swirl scale" value={configuration.fieldMechanics.tangentialSwirlScale ?? 1} min={0} max={5} step={0.05} onChange={(value) => onChange({ fieldMechanics: { ...configuration.fieldMechanics, tangentialSwirlScale: value } }, 'fieldMechanics.tangentialSwirlScale')} />
         <BooleanControl label="1.5PN Lense-Thirring frame dragging" value={Boolean(configuration.fieldMechanics.lenseThirringEnabled)} onChange={(value) => onChange({ fieldMechanics: { ...configuration.fieldMechanics, lenseThirringEnabled: value } }, 'fieldMechanics.lenseThirringEnabled')} />
@@ -1906,7 +1992,7 @@ function AttractorPanel({ variant, particleCount, configuration, presets, curren
           <RangeControl label="Black-hole star opacity" value={configuration.blackHoleStarOpacity} min={0} max={1} step={0.01} onChange={(value) => onChange({ blackHoleStarOpacity: value }, 'blackHoleStarOpacity')} />
         </>}
         <BooleanControl label="Show attractor paths" value={configuration.attractorPathsVisible} onChange={(value) => onChange({ attractorPathsVisible: value }, 'attractorPathsVisible')} />
-        <RangeControl label="Attractor path duration" value={configuration.attractorPathLength} min={1} max={12} step={0.1} onChange={(value) => onChange({ attractorPathLength: value }, 'attractorPathLength')} />
+        <RangeControl label="Attractor path duration" value={configuration.attractorPathLength} min={1} max={ATTRACTOR_PATH_HISTORY_SECONDS} step={0.1} onChange={(value) => onChange({ attractorPathLength: value }, 'attractorPathLength')} />
         <ColorControl label="Path color" value={configuration.attractorPathColor} onChange={(value) => onChange({ attractorPathColor: value }, 'attractorPathColor')} />
         <RangeControl label="Path opacity" value={configuration.attractorPathOpacity} min={0} max={1} step={0.01} onChange={(value) => onChange({ attractorPathOpacity: value }, 'attractorPathOpacity')} />
       </details>
@@ -1976,7 +2062,7 @@ function AttractorEditor({ attractor, index, onChange, onSetOrigin }) {
   return (
     <details className="attractor-editor">
       <summary>{attractor.name} / {attractor.type === 'blackhole' ? 'Black hole' : 'Simple attractor'}</summary>
-      {['position', 'rotation'].map((field) => <div className="attractor-axis-group" key={field}><span>{field}</span>{[0, 1, 2].map((axis) => <input key={axis} type="number" step="0.01" value={attractor[field][axis]} onChange={(event) => update(field, axis, Number(event.target.value))} aria-label={`${attractor.name} ${field} ${axis}`} />)}</div>)}
+      {[['position', 'position'], ['rotation', 'rotation'], ['spinAxis', 'spin axis (scene XYZ)']].map(([field, label]) => <div className="attractor-axis-group" key={field}><span>{label}</span>{[0, 1, 2].map((axis) => <input key={axis} type="number" step="0.01" value={attractor[field][axis]} onChange={(event) => update(field, axis, Number(event.target.value))} aria-label={`${attractor.name} ${field} ${axis}`} />)}</div>)}
       <div className="attractor-actions"><button type="button" onClick={() => onSetOrigin(index)}>Set origin</button></div>
       <SelectControl label="Attractor type" value={attractor.type} options={['simple', 'blackhole']} onChange={(value) => updateValue('type', value)} />
       <label className="attractor-number"><span>Magnitude</span><input type="number" min="0" step="0.01" value={attractor.magnitude} onChange={(event) => updateValue('magnitude', Number(event.target.value))} /></label>
@@ -2137,6 +2223,7 @@ function SimpleAttractorSim({ variant = 'simple', onBack }) {
     presetApplyingRef.current = true;
     applyConfiguration(presets[name], `preset:${name}`);
     setCurrentPreset(name);
+    if (name.startsWith('Solar System')) setViewMode(null);
     presetApplyingRef.current = false;
   };
 

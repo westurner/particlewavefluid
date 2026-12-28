@@ -139,6 +139,10 @@ test('generated descriptions define parameter values in plain language', () => {
   assert.equal(SIMULATOR_PARAMETER_PROFILES.quantumfluidsim.meta.vortexCoreRadius.description, 'Radial distance over which density rises from zero at the vortex core.');
   assert.equal(SIMULATOR_PARAMETER_PROFILES.quantumfluidsim.meta.particleAppearance.properties.derivativeOrder.description, 'Order used to estimate vector direction: 0 uses local current when available; 1-4 use periodic derivatives of the active scalar field.');
   assert.equal(SIMULATOR_PARAMETER_PROFILES.simpleattractorsim.meta.fieldMechanics.properties.dilatancy.description, 'Coefficient of the speed- and strain-dependent viscosity increase in the DDF mobility model.');
+  assert.deepEqual(SIMULATOR_PARAMETER_PROFILES.simpleattractorsim.meta.orbitalDynamicsModel.values, ['legacy', 'newtonian', 'gr-1-5pn']);
+  assert.equal(SIMULATOR_PARAMETER_PROFILES.simpleattractorsim.meta.orbitalMaximumStepYears.default, 0.001);
+  assert.equal(SIMULATOR_PARAMETER_PROFILES.simpleattractorsim.meta.attractorPathLength.maximum, 100);
+  assert.deepEqual(SIMULATOR_PARAMETER_PROFILES.simpleattractorsim.meta.attractors.items.properties.velocity.default, [0, 0, 0]);
 });
 
 test('checked-in JSON Schema matches the metadata generator', async () => {

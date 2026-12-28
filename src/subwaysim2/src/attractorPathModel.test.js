@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ATTRACTOR_PATH_HISTORY_CAPACITY,
+  ATTRACTOR_PATH_SAMPLE_RATE,
   DEFAULT_ATTRACTOR_PATH_SETTINGS,
   appendAttractorPathSample,
   createAttractorPathHistory,
@@ -12,14 +13,39 @@ import {
 test('attractor path settings are bounded and colors are validated', () => {
   const settings = sanitizeAttractorPathSettings({
     attractorPathsVisible: true,
-    attractorPathLength: 30,
+    attractorPathLength: 150,
     attractorPathColor: 'red',
     attractorPathOpacity: -1
   });
   assert.equal(settings.attractorPathsVisible, true);
-  assert.equal(settings.attractorPathLength, 12);
+  assert.equal(settings.attractorPathLength, 100);
   assert.equal(settings.attractorPathColor, DEFAULT_ATTRACTOR_PATH_SETTINGS.attractorPathColor);
   assert.equal(settings.attractorPathOpacity, 0);
+});
+
+test('attractor paths retain the complete 100-second window at 24 samples per second', () => {
+  const visiblePointCount = 100 * ATTRACTOR_PATH_SAMPLE_RATE + 1;
+  assert.equal(ATTRACTOR_PATH_HISTORY_CAPACITY, visiblePointCount);
+  const history = createAttractorPathHistory(1);
+  const target = new Float32Array((visiblePointCount - 1) * 6);
+  const attractors = [{ position: [0, 0, 0] }];
+  let nextIndex = 0;
+  for (let sample = 0; sample < visiblePointCount; sample += 1) {
+    attractors[0].position[0] = sample;
+    nextIndex = appendAttractorPathSample(history, attractors, nextIndex);
+  }
+
+  const vertexCount = writeAttractorPathSegments(
+    target,
+    history,
+    nextIndex,
+    visiblePointCount,
+    1,
+    visiblePointCount
+  );
+  assert.equal(vertexCount, (visiblePointCount - 1) * 2);
+  assert.deepEqual(Array.from(target.slice(0, 6)), [0, 0, 0, 1, 0, 0]);
+  assert.deepEqual(Array.from(target.slice(-6)), [visiblePointCount - 2, 0, 0, visiblePointCount - 1, 0, 0]);
 });
 
 test('attractor path settings preserve defaults and normalize valid colors', () => {
