@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Html } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, FloatType, FrontSide, HalfFloatType, Mesh, NearestFilter, NoBlending, OrthographicCamera, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector3, WebGLRenderTarget } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, FloatType, FrontSide, HalfFloatType, Mesh, NearestFilter, NoBlending, OrthographicCamera, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector3, Vector4, WebGLRenderTarget } from 'three';
 import { advanceDetectorResponse, calculateElectromagneticField, calculateOcclusionTransmission, calculateWaveDerivative, calculateWaveDisplacementAndTensorGaussian, calculateWaveFrame, calculateWaveOrbitalPhase, calculateWaveTensorGaussian, cloneWaveState, combineWaves, computeTransverseWignerGrid, DEFAULT_APERTURE_SETTINGS, DEFAULT_BEAM_WAIST, DEFAULT_SIGNAL_DIRECTION, DEFAULT_SIGNAL_ORIGIN, DEFAULT_SIGNAL_ROTATION, DEFAULT_WAVE_STATES, DOUBLE_SLIT_CENTERS, DOUBLE_SLIT_DETECTOR_X, DOUBLE_SLIT_SCREEN_THICKNESS, DOUBLE_SLIT_SCREEN_X, DOUBLE_SLIT_WIDTH, APERTURE_SCREEN_DEPTH, APERTURE_SCREEN_HEIGHT, DETECTOR_TRANSVERSE_SPAN, detectorDistanceForSlitScreenPosition, filterWavesByPhase, getApertureTotalAmplitude, getOrbitalAngularMomentum, getSlitGeometry, getSlitScreenPlane, GRATING_SLIT_CENTERS, GRATING_SLIT_SPACING, GRATING_SLIT_WIDTH, HELICAL_TOPOLOGICAL_CHARGE, INTERFERENCE_MODES, isAnyEmPolarization, isSignalsEmPolarization, MAX_WAVES, normalizeApertureSettings, normalizeEmParams, OCCLUSION_PRESETS, OAM_CHARGE_MAX, OAM_CHARGE_MIN, PHASE_MODES, PINHOLE_RADIUS, POLARIZATION_MODES, prepareApertureField, readSavedWaveStates, sampleApertureField, sampleApertureFieldCombined, sampleApertureFieldFast, samplePilotWaveCurrent, sampleTransverseWignerFunction, sampleWignerMechanics, SIGNAL_SOURCE_PRESETS, SIGNALS_EM_MODE_METADATA, SINGLE_SLIT_WIDTH, slitScreenPlaneDepth, TWO_SOURCE_CENTERS, WIGNER_MECHANICS_QUANTITIES, WIGNER_TRANSVERSE_INTEGRATION_INTERVALS, WIGNER_TRANSVERSE_INTEGRATION_RANGE, writeSavedWaveStates } from './waveModel.js';
 import { createSolitonSolverState, DEFAULT_SOLITON_CONFIG, deriveSolitonPhysicsParameters, evaluateBathymetryAt, evaluateOamSolitonTransverseProfile, evaluateSolitonCheckFigures, evaluateSolitonTelemetryDiagnostics, evaluateTubularCrestAt, getBathymetryProfileDetails, getSolitonEquationDetails, getWaterHdlLdlPathwayDetails, normalizeSolitonConfig, OAM_SOLITON_CHARGE_MAX, OAM_SOLITON_CHARGE_MIN, sampleSolitonFieldAt, SOLITON_BATHYMETRY_OPTIONS, SOLITON_BOUNDARY_OPTIONS, SOLITON_DOMAIN_OPTIONS, SOLITON_DOMAIN_SPAN, SOLITON_EMISSION_SIDE_OPTIONS, SOLITON_EQUATION_DETAILS, SOLITON_EQUATION_OPTIONS, SOLITON_FLUID_OPTIONS, SOLITON_FLUIDS, stepSolitonSolver, triggerSolitonLauncherImpulse, WATER_HDL_LDL_PATHWAY_OPTIONS } from './solitonWaveModel.js';
 import { HistoryControls, NumericParamControl, ParamEditingToggle, ParamSelect } from './lib/ParamControls.jsx';
@@ -180,6 +180,130 @@ function normalizeWaveSnapshot(snapshot, defaults) {
   };
 }
 
+const DIRECT_FIELD_PHASE_MODE_IDS = {
+  Standard: 0,
+  Inverted: 1,
+  Quadrature: 2,
+  Standing: 3,
+  'Circular-Left': 4,
+  'Circular-Right': 5,
+  'Helical-Left': 6,
+  'Helical-Right': 7
+};
+
+function createDirectFieldUniforms() {
+  return {
+    uDirectField: { value: false },
+    uDirectWaveCount: { value: 0 },
+    uDirectLayerCount: { value: 0 },
+    uDirectUseConstructive: { value: true },
+    uDirectUseSuperposition: { value: true },
+    uDirectOrigin: { value: Array.from({ length: MAX_WAVES }, () => new Vector3()) },
+    uDirectDirection: { value: Array.from({ length: MAX_WAVES }, () => new Vector3(1, 0, 0)) },
+    uDirectTransverse: { value: Array.from({ length: MAX_WAVES }, () => new Vector3(0, 1, 0)) },
+    uDirectSide: { value: Array.from({ length: MAX_WAVES }, () => new Vector3(0, 0, 1)) },
+    uDirectWaveParams: { value: Array.from({ length: MAX_WAVES }, () => new Vector4(0, 0, 0, 0)) },
+    uDirectShapeParams: { value: Array.from({ length: MAX_WAVES }, () => new Vector4(0, DEFAULT_BEAM_WAIST, 0, 0)) },
+    uDirectKindParams: { value: Array.from({ length: MAX_WAVES }, () => new Vector4(0, 0, 0, 0)) }
+  };
+}
+
+function populateDirectFieldUniforms(uniforms, waves, waveCount, interferenceModes, experimentMode) {
+  const isDirectField = experimentMode === 'field';
+  uniforms.uDirectField.value = isDirectField;
+  if (!isDirectField) {
+    uniforms.uDirectWaveCount.value = 0;
+    return;
+  }
+  const useConstructive = Boolean(interferenceModes?.constructive);
+  const useSuperposition = Boolean(interferenceModes?.superposition);
+  uniforms.uDirectUseConstructive.value = useConstructive;
+  uniforms.uDirectUseSuperposition.value = useSuperposition;
+  uniforms.uDirectLayerCount.value = Number(useConstructive) + Number(useSuperposition);
+  const active = waves.slice(0, Math.min(waveCount, MAX_WAVES));
+  let packedCount = 0;
+  for (let i = 0; i < active.length; i += 1) {
+    const wave = active[i];
+    if (!wave || wave.enabled === false) continue;
+    const frame = calculateWaveFrame(wave, 0, 0, 0);
+    const wavelength = Math.max(0.1, Number(wave.wavelength) || 0.1);
+    const waveNumber = (Math.PI * 2) / wavelength;
+    const phaseOffset = Number(wave.phaseOffset) || 0;
+    const phaseRate = Number(wave.phaseRate) || 0;
+    const amplitude = Number(wave.amplitude) || 0;
+    const decayRate = Math.max(0, Number(wave.decayRate) || 0);
+    const beamWaist = Math.max(0.1, Number(wave.beamWaist) || DEFAULT_BEAM_WAIST);
+    const isHelical = wave.phaseMode === 'Helical-Left' || wave.phaseMode === 'Helical-Right';
+    const oamCharge = isHelical ? getOrbitalAngularMomentum(wave) : 0;
+    const phaseModeId = DIRECT_FIELD_PHASE_MODE_IDS[wave.phaseMode] ?? 0;
+    const isEm = isAnyEmPolarization(wave.polarization);
+    const polKind = isEm ? 3 : wave.polarization === 'Longitudinal' ? 2 : wave.polarization === 'Transverse' ? 1 : 0;
+    const chiralSlip = wave.polarization === 'EM-Dual-Schubert-19ab' ? normalizeEmParams(wave.emParams).chiralSlip : 0;
+    const useTensorGaussian = wave.polarization === 'EM-Tensor-Gaussian' || isSignalsEmPolarization(wave.polarization) ? 1 : 0;
+    const isScalar = wave.polarization === 'Scalar' ? 1 : 0;
+
+    uniforms.uDirectOrigin.value[packedCount].set(frame.origin.x, frame.origin.y, frame.origin.z);
+    uniforms.uDirectDirection.value[packedCount].set(frame.direction.x, frame.direction.y, frame.direction.z);
+    uniforms.uDirectTransverse.value[packedCount].set(frame.transverse.x, frame.transverse.y, frame.transverse.z);
+    uniforms.uDirectSide.value[packedCount].set(frame.side.x, frame.side.y, frame.side.z);
+    uniforms.uDirectWaveParams.value[packedCount].set(waveNumber, phaseOffset, phaseRate, amplitude);
+    uniforms.uDirectShapeParams.value[packedCount].set(decayRate, beamWaist, oamCharge, phaseModeId);
+    uniforms.uDirectKindParams.value[packedCount].set(polKind, chiralSlip, useTensorGaussian, isScalar);
+    packedCount += 1;
+  }
+  uniforms.uDirectWaveCount.value = packedCount;
+}
+
+const DIRECT_FIELD_COMMON_GLSL = `
+  uniform bool uDirectField;
+  uniform int uDirectWaveCount;
+  uniform float uDirectLayerCount;
+  uniform bool uDirectUseConstructive;
+  uniform bool uDirectUseSuperposition;
+  uniform vec3 uDirectOrigin[${MAX_WAVES}];
+  uniform vec3 uDirectDirection[${MAX_WAVES}];
+  uniform vec3 uDirectTransverse[${MAX_WAVES}];
+  uniform vec3 uDirectSide[${MAX_WAVES}];
+  uniform vec4 uDirectWaveParams[${MAX_WAVES}];
+  uniform vec4 uDirectShapeParams[${MAX_WAVES}];
+  uniform vec4 uDirectKindParams[${MAX_WAVES}];
+
+  vec2 sampleDirectComplexWave(float sampleX, float sampleY, float sampleZ) {
+    float realPart = 0.0;
+    float imagPart = 0.0;
+    for (int i = 0; i < ${MAX_WAVES}; i += 1) {
+      if (i >= uDirectWaveCount) break;
+      vec3 rel = vec3(sampleX, sampleY, sampleZ) - uDirectOrigin[i];
+      float longitudinal = dot(rel, uDirectDirection[i]);
+      float upCoord = dot(rel, uDirectTransverse[i]);
+      float sideCoord = dot(rel, uDirectSide[i]);
+      float radius = length(vec2(upCoord, sideCoord));
+      float angle = atan(sideCoord, upCoord);
+      vec4 wp = uDirectWaveParams[i];
+      vec4 sp = uDirectShapeParams[i];
+      vec4 kp = uDirectKindParams[i];
+      float envelope = exp(-sp.x * max(0.0, longitudinal));
+      float amp = wp.w * envelope;
+      int phaseMode = int(sp.w + 0.5);
+      if (phaseMode == 3) {
+        realPart += amp * sin(wp.x * longitudinal + wp.y) * cos(wp.z * uTime);
+        continue;
+      }
+      float phase = wp.x * longitudinal - wp.z * uTime + wp.y;
+      if (phaseMode == 1) phase += 3.14159265359;
+      else if (phaseMode == 2) phase += 1.57079632679;
+      else if (phaseMode == 4) phase = wp.x * radius - wp.z * uTime + wp.y + angle;
+      else if (phaseMode == 5) phase = wp.x * radius - wp.z * uTime + wp.y - angle;
+      else if (phaseMode == 6 || phaseMode == 7) phase += sp.z * angle;
+      float beamWeight = kp.w > 0.5 ? 1.0 : exp(-(radius * radius) / (2.0 * sp.y * sp.y));
+      float wAmp = amp * beamWeight;
+      realPart += wAmp * cos(phase);
+      imagPart += wAmp * sin(phase);
+    }
+    return vec2(realPart, imagPart);
+  }
+`;
+
 const DETECTOR_RESPONSE_VERTEX_SHADER = `
   varying vec2 vUv;
   void main() {
@@ -201,10 +325,16 @@ const DETECTOR_FIELD_FRAGMENT_SHADER = `
   varying vec2 vUv;
 
   const int MAX_EMITTERS = 1400;
+  ${DIRECT_FIELD_COMMON_GLSL}
 
   void main() {
     float y = (vUv.y - 0.5) * uPaddedSpan;
     float z = (vUv.x - 0.5) * uDetectorSpan;
+    if (uDirectField) {
+      vec2 waveVal = sampleDirectComplexWave(uDetectorX, y, z);
+      gl_FragColor = vec4(waveVal.x, waveVal.y, 0.0, 1.0);
+      return;
+    }
     float realPart = 0.0;
     float imaginaryPart = 0.0;
     for (int index = 0; index < MAX_EMITTERS; index += 1) {
@@ -277,6 +407,105 @@ const DETECTOR_RESPONSE_FRAGMENT_SHADER = `
   const int WIGNER_INTERVALS = 8;
   const float WIGNER_STEP = 0.25;
   const float WIGNER_FACTOR = 0.5 / (3.0 * 3.14159265359);
+  ${DIRECT_FIELD_COMMON_GLSL}
+
+  float sampleDirectClassicalIntensity(float sampleY, float sampleZ) {
+    vec3 displacement = vec3(0.0);
+    for (int i = 0; i < ${MAX_WAVES}; i += 1) {
+      if (i >= uDirectWaveCount) break;
+      vec3 rel = vec3(uDetectorX, sampleY, sampleZ) - uDirectOrigin[i];
+      float longitudinal = dot(rel, uDirectDirection[i]);
+      float upCoord = dot(rel, uDirectTransverse[i]);
+      float sideCoord = dot(rel, uDirectSide[i]);
+      float radius = length(vec2(upCoord, sideCoord));
+      float angle = atan(sideCoord, upCoord);
+      vec4 wp = uDirectWaveParams[i];
+      vec4 sp = uDirectShapeParams[i];
+      vec4 kp = uDirectKindParams[i];
+      float envelope = exp(-sp.x * max(0.0, longitudinal));
+      float travel = wp.x * longitudinal - wp.z * uTime + wp.y;
+      int phaseMode = int(sp.w + 0.5);
+      int polKind = int(kp.x + 0.5);
+      if (polKind == 3) {
+        if (uDirectLayerCount <= 0.0) continue;
+        float gaussian = exp(-(radius * radius) / (2.0 * sp.y * sp.y));
+        float handedness = (phaseMode == 5 || phaseMode == 7) ? -1.0 : 1.0;
+        float vortexPhase = (phaseMode == 6 || phaseMode == 7) ? travel + sp.z * angle : travel;
+        float carrier = phaseMode == 2
+          ? cos(vortexPhase)
+          : phaseMode == 1
+            ? -sin(vortexPhase)
+            : phaseMode == 3
+              ? sin(wp.x * longitudinal + wp.y) * cos(wp.z * uTime)
+              : sin(vortexPhase);
+        float magnitude = wp.w * envelope * gaussian;
+        bool isCircular = (phaseMode == 4 || phaseMode == 5 || phaseMode == 6 || phaseMode == 7);
+        vec3 electric = isCircular
+          ? (uDirectTransverse[i] * cos(vortexPhase) + uDirectSide[i] * (handedness * sin(vortexPhase))) * magnitude
+          : uDirectTransverse[i] * (magnitude * carrier);
+        if (abs(kp.y) > 0.0) {
+          float cs = cos(kp.y);
+          float sn = sin(kp.y);
+          float eT = dot(electric, uDirectTransverse[i]);
+          float eS = dot(electric, uDirectSide[i]);
+          electric = electric * cs + (uDirectSide[i] * eT - uDirectTransverse[i] * eS) * sn;
+        }
+        float electricEnergy = dot(electric, electric);
+        float fieldScale = uDirectLayerCount;
+        if (kp.z > 0.5) {
+          float tensorGaussian = clamp(clamp(electricEnergy, 0.0, 1.0) * clamp(gaussian, 0.0, 1.0), 0.0, 1.0);
+          fieldScale = tensorGaussian * uDirectLayerCount;
+        }
+        displacement += electric * fieldScale;
+        continue;
+      }
+      float sampleVal;
+      if (phaseMode == 1) sampleVal = -sin(travel);
+      else if (phaseMode == 2) sampleVal = cos(travel);
+      else if (phaseMode == 3) sampleVal = sin(wp.x * longitudinal + wp.y) * cos(wp.z * uTime);
+      else if (phaseMode == 4) sampleVal = sin(wp.x * radius - wp.z * uTime + wp.y + angle);
+      else if (phaseMode == 5) sampleVal = sin(wp.x * radius - wp.z * uTime + wp.y - angle);
+      else if (phaseMode == 6 || phaseMode == 7) sampleVal = sin(travel + sp.z * angle);
+      else sampleVal = sin(travel);
+      float rawContrib = wp.w * sampleVal * envelope;
+      float contrib = (uDirectUseConstructive ? abs(rawContrib) : 0.0) + (uDirectUseSuperposition ? rawContrib : 0.0);
+      if (polKind == 2) displacement += uDirectDirection[i] * contrib;
+      else if (polKind == 1) displacement += uDirectTransverse[i] * contrib;
+      else displacement.y += contrib;
+    }
+    return dot(displacement, displacement);
+  }
+
+  float sampleDirectPilotCurrent(float sampleY, float sampleZ) {
+    float stepX = 0.001;
+    vec2 center = sampleDirectComplexWave(uDetectorX, sampleY, sampleZ);
+    vec2 ahead = sampleDirectComplexWave(uDetectorX + stepX, sampleY, sampleZ);
+    vec2 behind = sampleDirectComplexWave(uDetectorX - stepX, sampleY, sampleZ);
+    vec2 deriv = (ahead - behind) / (2.0 * stepX);
+    float weightedK = 0.0;
+    float refWeight = 0.0;
+    for (int i = 0; i < ${MAX_WAVES}; i += 1) {
+      if (i >= uDirectWaveCount) break;
+      vec3 rel = vec3(uDetectorX, sampleY, sampleZ) - uDirectOrigin[i];
+      float longitudinal = dot(rel, uDirectDirection[i]);
+      float upCoord = dot(rel, uDirectTransverse[i]);
+      float sideCoord = dot(rel, uDirectSide[i]);
+      float radius = length(vec2(upCoord, sideCoord));
+      vec4 wp = uDirectWaveParams[i];
+      vec4 sp = uDirectShapeParams[i];
+      vec4 kp = uDirectKindParams[i];
+      int phaseMode = int(sp.w + 0.5);
+      if (phaseMode == 3) continue;
+      float amp = wp.w * exp(-sp.x * max(0.0, longitudinal));
+      float beamWeight = kp.w > 0.5 ? 1.0 : exp(-(radius * radius) / (2.0 * sp.y * sp.y));
+      float w = abs(amp * beamWeight);
+      weightedK += w * wp.x;
+      refWeight += w;
+    }
+    float refK = refWeight > 0.0 ? weightedK / refWeight : 1.0;
+    float currentX = center.x * deriv.y - center.y * deriv.x;
+    return max(0.0, currentX) / max(refK, 0.000001);
+  }
 
   vec2 sampleFieldTexel(float rowIdx) {
     float clampedRow = clamp(rowIdx, 0.0, uFieldHeight - 1.0);
@@ -303,6 +532,7 @@ const DETECTOR_RESPONSE_FRAGMENT_SHADER = `
   }
 
   vec2 sampleWignerWave(float sampleY, float sampleZ) {
+    if (uDirectField) return sampleDirectComplexWave(uDetectorX, sampleY, sampleZ);
     float realPart = 0.0;
     float imaginaryPart = 0.0;
     for (int index = 0; index < MAX_EMITTERS; index += 1) {
@@ -377,60 +607,75 @@ const DETECTOR_RESPONSE_FRAGMENT_SHADER = `
 
     bool needPilot = uPilotWave > 0.5 || uComparisonEnabled;
     bool needClassical = uPilotWave <= 0.5 || uComparisonEnabled;
-    vec3 electric = vec3(0.0);
-    float waveReal = 0.0;
-    float waveImaginary = 0.0;
-    float derivativeReal = 0.0;
-    float derivativeImaginary = 0.0;
-    float weightedWaveNumber = 0.0;
-    float referenceWeight = 0.0;
-    for (int index = 0; index < MAX_EMITTERS; index += 1) {
-      if (float(index) >= uEmitterCount) break;
-      vec2 emitterUv = vec2((float(index) + 0.5) / uEmitterTextureWidth, 0.5);
-      vec4 phaseData = texture2D(uEmitterPhase, emitterUv);
-      vec4 amplitudeData = texture2D(uEmitterAmplitude, emitterUv);
-      vec4 polarizationData = texture2D(uEmitterPolarization, emitterUv);
-      vec4 sideData = texture2D(uEmitterSide, emitterUv);
-      vec3 offset = vec3(uDetectorX, y, z) - phaseData.xyz;
-      float distanceToEmitter = max(length(offset), 0.000001);
-      float invDistance = 1.0 / distanceToEmitter;
-      vec3 propagation = offset * invDistance;
-      vec3 transverse = polarizationData.xyz;
-      vec3 polarization = transverse - dot(transverse, propagation) * propagation;
-      float polarizationLength = length(polarization);
-      if (polarizationLength < 0.000001) {
+    float classicalIntensity = 0.0;
+    float pilotCurrent = 0.0;
+    if (uDirectField) {
+      if (needClassical) classicalIntensity = sampleDirectClassicalIntensity(y, z);
+      if (needPilot) pilotCurrent = sampleDirectPilotCurrent(y, z);
+    } else {
+      vec3 electric = vec3(0.0);
+      float waveReal = 0.0;
+      float waveImaginary = 0.0;
+      float derivativeReal = 0.0;
+      float derivativeImaginary = 0.0;
+      float weightedWaveNumber = 0.0;
+      float referenceWeight = 0.0;
+      for (int index = 0; index < MAX_EMITTERS; index += 1) {
+        if (float(index) >= uEmitterCount) break;
+        vec2 emitterUv = vec2((float(index) + 0.5) / uEmitterTextureWidth, 0.5);
+        vec4 phaseData = texture2D(uEmitterPhase, emitterUv);
+        vec4 amplitudeData = texture2D(uEmitterAmplitude, emitterUv);
+        vec4 polarizationData = texture2D(uEmitterPolarization, emitterUv);
+        vec4 sideData = texture2D(uEmitterSide, emitterUv);
+        vec3 offset = vec3(uDetectorX, y, z) - phaseData.xyz;
+        float distanceToEmitter = max(length(offset), 0.000001);
+        float invDistance = 1.0 / distanceToEmitter;
+        vec3 propagation = offset * invDistance;
+        vec3 transverse = polarizationData.xyz;
+        vec3 polarization = transverse - dot(transverse, propagation) * propagation;
         vec3 side = sideData.xyz;
-        polarization = side - dot(side, propagation) * propagation;
-        polarizationLength = length(polarization);
-      }
-      if (amplitudeData.w > 0.0) {
-        float srcMag = length(transverse);
-        polarization = mix(polarization, propagation * srcMag, amplitudeData.w);
-        polarizationLength = length(polarization);
-      }
-      float phase = phaseData.w * distanceToEmitter + amplitudeData.x - amplitudeData.y * uTime;
-      float sine = sin(phase);
-      float baseAmp = amplitudeData.z * invDistance;
-      if (needClassical) {
-        electric += polarization * (baseAmp * sine);
-      }
-      if (needPilot) {
+        vec3 sidePol = side - dot(side, propagation) * propagation;
+        float polarizationLength = length(polarization);
+        if (polarizationLength < 0.000001) {
+          polarization = sidePol;
+          polarizationLength = length(polarization);
+        }
+        float lf = amplitudeData.w;
+        if (lf > 0.0) {
+          float srcMag = length(transverse);
+          polarization = mix(polarization, propagation * srcMag, lf);
+          polarizationLength = length(polarization);
+          sidePol *= (1.0 - lf);
+        }
+        float phase = phaseData.w * distanceToEmitter + amplitudeData.x - amplitudeData.y * uTime;
+        float sine = sin(phase);
         float cosine = cos(phase);
-        float scalarAmplitude = baseAmp * polarizationLength;
-        float amplitudeDerivative = -scalarAmplitude * propagation.x * invDistance;
-        float phaseDerivative = phaseData.w * propagation.x;
-        waveReal += scalarAmplitude * cosine;
-        waveImaginary += scalarAmplitude * sine;
-        derivativeReal += amplitudeDerivative * cosine - scalarAmplitude * sine * phaseDerivative;
-        derivativeImaginary += amplitudeDerivative * sine + scalarAmplitude * cosine * phaseDerivative;
-        float weight = abs(scalarAmplitude);
-        weightedWaveNumber += weight * phaseData.w;
-        referenceWeight += weight;
+        float baseAmp = amplitudeData.z * invDistance;
+        if (needClassical) {
+          float circularHandedness = polarizationData.w;
+          if (abs(circularHandedness) > 0.5) {
+            electric += polarization * (baseAmp * cosine) + sidePol * (circularHandedness * baseAmp * sine);
+          } else {
+            electric += polarization * (baseAmp * sine);
+          }
+        }
+        if (needPilot) {
+          float scalarAmplitude = baseAmp * polarizationLength;
+          float amplitudeDerivative = -scalarAmplitude * propagation.x * invDistance;
+          float phaseDerivative = phaseData.w * propagation.x;
+          waveReal += scalarAmplitude * cosine;
+          waveImaginary += scalarAmplitude * sine;
+          derivativeReal += amplitudeDerivative * cosine - scalarAmplitude * sine * phaseDerivative;
+          derivativeImaginary += amplitudeDerivative * sine + scalarAmplitude * cosine * phaseDerivative;
+          float weight = abs(scalarAmplitude);
+          weightedWaveNumber += weight * phaseData.w;
+          referenceWeight += weight;
+        }
       }
+      classicalIntensity = dot(electric, electric);
+      float localReferenceWaveNumber = referenceWeight > 0.0 ? weightedWaveNumber / referenceWeight : 1.0;
+      pilotCurrent = max(0.0, waveReal * derivativeImaginary - waveImaginary * derivativeReal) / max(localReferenceWaveNumber, 0.000001);
     }
-    float classicalIntensity = dot(electric, electric);
-    float localReferenceWaveNumber = referenceWeight > 0.0 ? weightedWaveNumber / referenceWeight : 1.0;
-    float pilotCurrent = max(0.0, waveReal * derivativeImaginary - waveImaginary * derivativeReal) / max(localReferenceWaveNumber, 0.000001);
     float classicalAverage = previous.r + (max(0.0, classicalIntensity / uIntensityScale) - previous.r) * (1.0 - exp(-uElapsed / uClassicalDetectionTime));
     float classicalGlow = max(classicalAverage, previous.g * exp(-uElapsed / uClassicalGlowTime));
     float pilotAverage = previous.b + (max(0.0, pilotCurrent / uIntensityScale) - previous.b) * (1.0 - exp(-uElapsed / uPilotDetectionTime));
@@ -674,7 +919,8 @@ function createDetectorRenderResources(width, height, targetType = FloatType) {
       uDetectorX: { value: DOUBLE_SLIT_DETECTOR_X },
       uDetectorSpan: { value: DETECTOR_TRANSVERSE_SPAN },
       uPaddedSpan: { value: paddedSpan },
-      uEmitterTextureWidth: { value: DETECTOR_MAX_EMITTERS }
+      uEmitterTextureWidth: { value: DETECTOR_MAX_EMITTERS },
+      ...createDirectFieldUniforms()
     },
     vertexShader: DETECTOR_RESPONSE_VERTEX_SHADER,
     fragmentShader: DETECTOR_FIELD_FRAGMENT_SHADER,
@@ -715,7 +961,8 @@ function createDetectorRenderResources(width, height, targetType = FloatType) {
       uInvDy: { value: 1 / dy },
       uFieldHeight: { value: fieldHeight },
       uInvFieldHeight: { value: 1 / fieldHeight },
-      uEmitterTextureWidth: { value: DETECTOR_MAX_EMITTERS }
+      uEmitterTextureWidth: { value: DETECTOR_MAX_EMITTERS },
+      ...createDirectFieldUniforms()
     },
     vertexShader: DETECTOR_RESPONSE_VERTEX_SHADER,
     fragmentShader: DETECTOR_RESPONSE_FRAGMENT_SHADER,
@@ -1170,10 +1417,13 @@ function NativeResolutionDetector({ apertureField, waves, waveCount, interferenc
   const resolutionHeight = Math.min(gl.capabilities.maxTextureSize, Math.max(1, Math.round(baseHeight * gl.getPixelRatio() * pixelDensity)));
   const targetType = useMemo(() => selectDetectorRenderTargetType(gl), [gl]);
   const resources = useMemo(() => createDetectorRenderResources(resolutionWidth, resolutionHeight, targetType), [resolutionHeight, resolutionWidth, targetType]);
+  const directFieldMode = experimentMode === 'field';
   const intensityScale = useMemo(() => {
-    const totalAmplitude = getApertureTotalAmplitude(apertureField);
-    return Math.max(0.001, 4 * totalAmplitude ** 2 / DOUBLE_SLIT_DETECTOR_X ** 2);
-  }, [apertureField]);
+    const totalAmplitude = directFieldMode
+      ? waves.slice(0, waveCount).reduce((total, wave) => total + (wave.enabled === false ? 0 : Math.abs(Number(wave.amplitude) || 0)), 0)
+      : getApertureTotalAmplitude(apertureField);
+    return Math.max(0.001, 4 * totalAmplitude ** 2 / (directFieldMode ? 1 : DOUBLE_SLIT_DETECTOR_X ** 2));
+  }, [apertureField, directFieldMode, waveCount, waves]);
   const updateTime = useRef(0);
   const needsRefresh = useRef(true);
   const resetHistory = useRef(false);
@@ -1272,6 +1522,7 @@ function NativeResolutionDetector({ apertureField, waves, waveCount, interferenc
       polData[offset] = emitter.transverse.x;
       polData[offset + 1] = emitter.transverse.y;
       polData[offset + 2] = emitter.transverse.z;
+      polData[offset + 3] = Number(emitter.circularHandedness) || 0;
       sideData[offset] = emitter.side.x;
       sideData[offset + 1] = emitter.side.y;
       sideData[offset + 2] = emitter.side.z;
@@ -1286,6 +1537,14 @@ function NativeResolutionDetector({ apertureField, waves, waveCount, interferenc
     }
     needsRefresh.current = true;
   }, [apertureField, resources]);
+
+  useEffect(() => {
+    populateDirectFieldUniforms(resources.responseMaterial.uniforms, waves, waveCount, interferenceModes, experimentMode);
+    if (resources.fieldMaterial) {
+      populateDirectFieldUniforms(resources.fieldMaterial.uniforms, waves, waveCount, interferenceModes, experimentMode);
+    }
+    needsRefresh.current = true;
+  }, [experimentMode, interferenceModes, resources, waveCount, waves]);
 
   useEffect(() => {
     const responseUniforms = resources.responseMaterial.uniforms;
@@ -1670,8 +1929,8 @@ function ExperimentDetector({ implementation, experimentMode, ...props }) {
   const detectorProps = { ...props, detectorModelComparison, onComparisonScores: setScores };
   const comparisonUsesWignerGpu = detectorModelComparison.enabled
     && [detectorModelComparison.referenceModel, detectorModelComparison.candidateModel].some((model) => DETECTOR_WIGNER_COMPARISON_MODELS.has(model));
-  return implementation === 'native' && experimentMode !== 'field' && detectorProps.detectorMechanicsMode !== 'wigner-gpu' && !comparisonUsesWignerGpu
-    ? <NativeResolutionDetector {...detectorProps} />
+  return implementation === 'native' && detectorProps.detectorMechanicsMode !== 'wigner-gpu' && !comparisonUsesWignerGpu
+    ? <NativeResolutionDetector {...detectorProps} experimentMode={experimentMode} />
     : <ClassicExperimentDetector {...detectorProps} experimentMode={experimentMode} />;
 }
 
@@ -3201,7 +3460,7 @@ function WavePanel({ waves, waveCount, interferenceModes, running, particleCount
           <RangeControl label="Detection time" value={detectionTime} min={0.1} max={100} step={0.1} suffix=" s" editing={editing} isDefault={isDefault('detectionTime')} onReset={() => onResetPath('detectionTime')} onChange={onDetectionTime} />
           <RangeControl label="Glow time" value={glowTime} min={0.1} max={100} step={0.1} suffix=" s" editing={editing} isDefault={isDefault('glowTime')} onReset={() => onResetPath('glowTime')} onChange={onGlowTime} />
         </>}
-        <ParamSelect className="wave-select" label="Detector implementation" value={experimentMode === 'field' ? 'classic' : detectorImplementation} options={experimentMode === 'field' ? [DETECTOR_IMPLEMENTATION_OPTIONS[0]] : DETECTOR_IMPLEMENTATION_OPTIONS} onChange={onDetectorImplementation} />
+        <ParamSelect className="wave-select" label="Detector implementation" value={detectorImplementation} options={DETECTOR_IMPLEMENTATION_OPTIONS} onChange={onDetectorImplementation} />
         {!detectorModelComparison.enabled && <RangeControl label="Detector brightness" value={detectorBrightness} min={0.25} max={2.5} step={0.05} editing={editing} isDefault={isDefault('detectorBrightness')} onReset={() => onResetPath('detectorBrightness')} onChange={onDetectorBrightness} />}
         <label className="wave-toggle wave-visualization-toggle"><input type="checkbox" checked={detectorMaskEnabled} onChange={(event) => onDetectorMaskEnabled(event.target.checked)} /><span>Mask outside wall-height band</span></label>
         <RangeControl label="Detector pixel density" value={detectorPixelDensity} min={0.5} max={4} step={0.25} suffix="x" editing={editing} isDefault={isDefault('detectorPixelDensity')} onReset={() => onResetPath('detectorPixelDensity')} onChange={onDetectorPixelDensity} />
@@ -3218,10 +3477,10 @@ function WavePanel({ waves, waveCount, interferenceModes, running, particleCount
       <details className="wave-detector-notes">
         <summary>Detector model notes</summary>
         <h3>Mechanics</h3>
-        <p>Aperture experiments sample finite opening points and add their propagated, polarization-projected electric fields coherently at each detector pixel. Wave field mode instead evaluates the configured wave field directly at the detector plane; it uses the Classic pixels implementation. In both paths, the displayed signal is squared field magnitude with exponential exposure averaging and a separate glow-persistence response.</p>
+        <p>Aperture experiments sample finite opening points and add their propagated, polarization-projected electric fields coherently at each detector pixel. Wave field mode instead evaluates the configured wave field directly at the detector plane. In both paths, the displayed signal is squared field magnitude with exponential exposure averaging and a separate glow-persistence response.</p>
         <p>Pilot-wave probability-current mode colors the detector by positive forward flow, Im(ψ* ∂xψ), normalized by the amplitude-weighted reference wave number. It is a scalar guidance-current visualization, not calibrated particle-count data.</p>
         <p>Wigner mechanics reports local phase-space moments in ħ=1 units: position, phase-gradient momentum, orbital rotation r×p, and symmetric momentum shear. It is a local moment readout, not a reconstruction of the full signed Wigner quasidistribution. Detector OAM receipt lists enabled helical waves after the detector phase filter.</p>
-        <p>Classic pixels evaluates a 48x48 base grid on the CPU. Native resolution (GPU) evaluates one texel per canvas drawing-buffer pixel and is available for aperture experiments. Pixel density scales both axes, so 2x density uses 4x as many pixels. The visibility toggle only hides the display; it does not disable wave propagation. The optional detector mask darkens pixels outside the 3.2-unit wall-height band.</p>
+        <p>Classic pixels evaluates a 48x48 base grid on the CPU. Native resolution (GPU) evaluates one texel per canvas drawing-buffer pixel and is available for Wave field and all aperture experiments. Pixel density scales both axes, so 2x density uses 4x as many pixels. The visibility toggle only hides the display; it does not disable wave propagation. The optional detector mask darkens pixels outside the 3.2-unit wall-height band.</p>
         <p>Slit screens support 1 to 12 centered openings. Their automatic layouts are one slit, two slits 4.2 units apart, or five grating slits 1.6 units apart; count and center spacing can override those layouts. Width is constrained to fit between neighboring slits. The top/bottom wall-margin control shortens every opening equally and adds matching occluding bars; slit position shifts the full array. Side walls, margin bars, and opening geometry share one visual opacity, default 0.2. Opacity changes appearance only; the propagation mask remains fully blocking outside the clear apertures.</p>
         <p>Screen translation (X/Y/Z) and rotation (X/Y/Z, radians) affect the visible wall, aperture-source locations, and propagation mask using the same ZYX Euler transform. The detector center remains fixed at (7.2, 0, 0). Its distance control moves the screen along its current direction from the detector; editing any screen position coordinate recalculates the center-to-center distance.</p>
         <p>Slit-screen XYZ position and Euler rotation are shared by the visible mask, world-space aperture sources, and propagation occlusion. The detector stays anchored at (7.2, 0, 0); its distance is the center-to-center distance. Moving the screen updates that distance, while editing distance moves the screen along its current radial direction.</p>
@@ -3480,7 +3739,7 @@ export default function WaveInterferenceSim({ onBack }) {
       markStateModified();
       return;
     }
-    waveEditor.commit((current) => ({ ...current, occlusionPreset: value, experimentMode: 'field', detectorImplementation: 'classic', solitonConfig: { ...normalizeSolitonConfig(current.solitonConfig), enabled: false } }));
+    waveEditor.commit((current) => ({ ...current, occlusionPreset: value, experimentMode: 'field', solitonConfig: { ...normalizeSolitonConfig(current.solitonConfig), enabled: false } }));
     markStateModified();
   };
   const sourceFrame = calculateWaveFrame(waves.slice(0, waveCount).find((wave) => wave.enabled !== false) || waves[0]);
@@ -3523,7 +3782,7 @@ export default function WaveInterferenceSim({ onBack }) {
       setStateMessage(`Loaded ${state.name}.`);
       return;
     }
-    waveEditor.commit((current) => ({ ...current, occlusionPreset: 'none', experimentMode: 'field', detectorImplementation: 'classic', solitonConfig: { ...normalizeSolitonConfig(current.solitonConfig), enabled: false } }));
+    waveEditor.commit((current) => ({ ...current, occlusionPreset: 'none', experimentMode: 'field', solitonConfig: { ...normalizeSolitonConfig(current.solitonConfig), enabled: false } }));
     setSourcePreset('');
     setSelectedState('');
     setStateModified(true);

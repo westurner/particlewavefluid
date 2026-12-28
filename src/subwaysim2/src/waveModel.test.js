@@ -892,3 +892,43 @@ test('occlusion presets expose aperture, fractal, room, and obstacle masks', () 
   assert.equal(calculateOcclusionTransmission('boulder', -1, 0), 1);
   assert.deepEqual(getSlitGeometry('unsupported-mode'), { centers: [], widths: [] });
 });
+
+test('double-slit EM-Dual-Schubert-19ab varies with helical and circular phase modes and keeps kernel parity', () => {
+  const baseWave = {
+    wavelength: 1.5,
+    amplitude: 0.95,
+    phaseOffset: 0,
+    phaseRate: 1,
+    decayRate: 0,
+    polarization: 'EM-Dual-Schubert-19ab',
+    emParams: { ddfBeta: 0, chiralSlip: 0.45 },
+    origin: { x: -8, y: 0, z: 0 },
+    direction: { x: 1, y: 0, z: 0 },
+    enabled: true
+  };
+  const modes = ['Standard', 'Helical-Left', 'Helical-Right', 'Circular-Left', 'Circular-Right'];
+  const samplePoints = [
+    [0, 0],
+    [0.9, 1.3],
+    [-0.9, 1.3]
+  ];
+  const signatures = new Map();
+  for (const phaseMode of modes) {
+    const field = prepareApertureField([{ ...baseWave, phaseMode }], 'double-slit');
+    const values = [];
+    for (const [y, z] of samplePoints) {
+      const ref = sampleApertureField(field, DOUBLE_SLIT_DETECTOR_X, y, z, 0.25).intensity;
+      const fast = sampleApertureFieldFast(field, DOUBLE_SLIT_DETECTOR_X, y, z, 0.25);
+      const combined = sampleApertureFieldCombined(field, DOUBLE_SLIT_DETECTOR_X, y, z, 0.25);
+      assert.ok(Math.abs(fast - ref) < 1e-12, `${phaseMode}: fast kernel should match reference`);
+      assert.ok(Math.abs(combined.classical - ref) < 1e-12, `${phaseMode}: combined kernel should match reference`);
+      values.push(ref);
+    }
+    signatures.set(phaseMode, values);
+  }
+  const distinct = (a, b) => a.some((v, idx) => Math.abs(v - b[idx]) > 1e-4);
+  assert.ok(distinct(signatures.get('Standard'), signatures.get('Helical-Left')), 'Helical-Left must differ from Standard');
+  assert.ok(distinct(signatures.get('Helical-Left'), signatures.get('Helical-Right')), 'Helical-Left must differ from Helical-Right');
+  assert.ok(distinct(signatures.get('Standard'), signatures.get('Circular-Right')), 'Circular-Right must differ from Standard');
+  assert.ok(distinct(signatures.get('Circular-Left'), signatures.get('Circular-Right')), 'Circular-Left must differ from Circular-Right');
+});

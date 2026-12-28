@@ -631,9 +631,11 @@ export function packApertureEmitters(emitters) {
   const sz = new Float64Array(count);
   const longitudinalFraction = new Float64Array(count);
   const sourcePolarizationMag = new Float64Array(count);
+  const circularHandedness = new Float64Array(count);
   let totalAmplitude = 0;
   let maxWaveNumber = 0;
   let hasLongitudinal = false;
+  let hasCircular = false;
   for (let i = 0; i < count; i += 1) {
     const e = emitters[i];
     x[i] = e.x ?? DOUBLE_SLIT_SCREEN_X;
@@ -662,12 +664,16 @@ export function packApertureEmitters(emitters) {
       hasLongitudinal = true;
       sourcePolarizationMag[i] = Math.hypot(etx, ety, etz);
     }
+    const ch = Number(e.circularHandedness) || 0;
+    circularHandedness[i] = ch;
+    if (ch !== 0) hasCircular = true;
   }
   return {
     count,
     totalAmplitude,
     maxWaveNumber,
     hasLongitudinal,
+    hasCircular,
     x,
     y,
     z,
@@ -682,7 +688,8 @@ export function packApertureEmitters(emitters) {
     sy,
     sz,
     longitudinalFraction,
-    sourcePolarizationMag
+    sourcePolarizationMag,
+    circularHandedness
   };
 }
 
@@ -1201,6 +1208,20 @@ export function prepareApertureField(waves, experimentMode, apertureSettings = D
       + (wave.phaseMode === 'Inverted' ? Math.PI : wave.phaseMode === 'Quadrature' ? Math.PI / 2 : 0);
     const phaseRate = Number(wave.phaseRate) || 0;
     const beamWaist = Math.max(0.1, Number(wave.beamWaist) || DEFAULT_BEAM_WAIST);
+    const isCircularLeft = wave.phaseMode === 'Circular-Left';
+    const isCircularRight = wave.phaseMode === 'Circular-Right';
+    const isHelical = wave.phaseMode === 'Helical-Left' || wave.phaseMode === 'Helical-Right';
+    const circularHandedness = isCircularLeft || wave.phaseMode === 'Helical-Left'
+      ? 1
+      : isCircularRight || wave.phaseMode === 'Helical-Right'
+        ? -1
+        : 0;
+    const oamCharge = isHelical ? getOrbitalAngularMomentum(wave) : 0;
+    const chiralSlip = wave.polarization === 'EM-Dual-Schubert-19ab'
+      ? normalizeEmParams(wave.emParams).chiralSlip
+      : 0;
+    const chiralCos = chiralSlip !== 0 ? Math.cos(chiralSlip) : 1;
+    const chiralSin = chiralSlip !== 0 ? Math.sin(chiralSlip) : 0;
     for (const point of samplePoints) {
       const emitterPosition = ['single-slit', 'double-slit', 'grating'].includes(experimentMode)
         ? slitScreenLocalToWorld({ x: 0, y: point.y, z: point.z }, apertureSettings)
@@ -1208,17 +1229,39 @@ export function prepareApertureField(waves, experimentMode, apertureSettings = D
       const frame = calculateWaveFrame(wave, emitterPosition.x, emitterPosition.y, emitterPosition.z);
       const beamProfile = Math.exp(-(frame.transverseRadius ** 2) / (2 * beamWaist ** 2));
       const longitudinalFraction = computeWaveLongitudinalFraction(wave);
+      const phase = isCircularLeft
+        ? waveNumber * frame.transverseRadius + phaseOffset + frame.angle
+        : isCircularRight
+          ? waveNumber * frame.transverseRadius + phaseOffset - frame.angle
+          : isHelical
+            ? waveNumber * frame.longitudinal + phaseOffset + oamCharge * frame.angle
+            : waveNumber * frame.longitudinal + phaseOffset;
+      const transverse = chiralSlip !== 0
+        ? {
+          x: frame.transverse.x * chiralCos + frame.side.x * chiralSin,
+          y: frame.transverse.y * chiralCos + frame.side.y * chiralSin,
+          z: frame.transverse.z * chiralCos + frame.side.z * chiralSin
+        }
+        : frame.transverse;
+      const side = chiralSlip !== 0
+        ? {
+          x: frame.side.x * chiralCos - frame.transverse.x * chiralSin,
+          y: frame.side.y * chiralCos - frame.transverse.y * chiralSin,
+          z: frame.side.z * chiralCos - frame.transverse.z * chiralSin
+        }
+        : frame.side;
       emitters.push({
         x: emitterPosition.x,
         y: emitterPosition.y,
         z: emitterPosition.z,
         waveNumber,
         phaseRate,
-        phase: waveNumber * frame.longitudinal + phaseOffset,
+        phase,
         amplitude: amplitude * calculateWaveEnvelope(wave, frame.longitudinal) * beamProfile * point.weight,
-        transverse: frame.transverse,
-        side: frame.side,
-        ...(longitudinalFraction > 0 ? { longitudinalFraction } : {})
+        transverse,
+        side,
+        ...(longitudinalFraction > 0 ? { longitudinalFraction } : {}),
+        ...(circularHandedness !== 0 ? { circularHandedness } : {})
       });
     }
   }
@@ -1232,7 +1275,7 @@ export function prepareApertureField(waves, experimentMode, apertureSettings = D
 export function sampleApertureFieldFast(preparedField, x, y, z, time) {
   const packed = getPackedApertureEmitters(preparedField);
   if (!packed) return 0;
-  const { count, hasLongitudinal, x: ex, y: ey, z: ez, waveNumber, phaseRate, phase: ephase, amplitude: eamp, tx, ty, tz, sx, sy, sz, longitudinalFraction, sourcePolarizationMag } = packed;
+  const { count, hasLongitudinal, hasCircular, x: ex, y: ey, z: ez, waveNumber, phaseRate, phase: ephase, amplitude: eamp, tx, ty, tz, sx, sy, sz, longitudinalFraction, sourcePolarizationMag, circularHandedness } = packed;
   let electricX = 0;
   let electricY = 0;
   let electricZ = 0;
@@ -1254,29 +1297,46 @@ export function sampleApertureFieldFast(preparedField, x, y, z, time) {
     let polarizationX = etx - polarizationAlongRay * propagationX;
     let polarizationY = ety - polarizationAlongRay * propagationY;
     let polarizationZ = etz - polarizationAlongRay * propagationZ;
+    const esx = sx[i];
+    const esy = sy[i];
+    const esz = sz[i];
+    const sideAlongRay = esx * propagationX + esy * propagationY + esz * propagationZ;
+    let sidePolX = esx - sideAlongRay * propagationX;
+    let sidePolY = esy - sideAlongRay * propagationY;
+    let sidePolZ = esz - sideAlongRay * propagationZ;
     if (polarizationX * polarizationX + polarizationY * polarizationY + polarizationZ * polarizationZ < 1e-12) {
-      const esx = sx[i];
-      const esy = sy[i];
-      const esz = sz[i];
-      const sideAlongRay = esx * propagationX + esy * propagationY + esz * propagationZ;
-      polarizationX = esx - sideAlongRay * propagationX;
-      polarizationY = esy - sideAlongRay * propagationY;
-      polarizationZ = esz - sideAlongRay * propagationZ;
+      polarizationX = sidePolX;
+      polarizationY = sidePolY;
+      polarizationZ = sidePolZ;
     }
+    let lf = 0;
     if (hasLongitudinal) {
-      const lf = longitudinalFraction[i];
+      lf = longitudinalFraction[i];
       if (lf > 0) {
         const srcMag = sourcePolarizationMag[i];
         polarizationX = polarizationX * (1 - lf) + propagationX * srcMag * lf;
         polarizationY = polarizationY * (1 - lf) + propagationY * srcMag * lf;
         polarizationZ = polarizationZ * (1 - lf) + propagationZ * srcMag * lf;
+        sidePolX *= (1 - lf);
+        sidePolY *= (1 - lf);
+        sidePolZ *= (1 - lf);
       }
     }
     const ph = waveNumber[i] * distance + ephase[i] - phaseRate[i] * time;
-    const fieldAmplitude = eamp[i] * Math.sin(ph) * invDist;
-    electricX += polarizationX * fieldAmplitude;
-    electricY += polarizationY * fieldAmplitude;
-    electricZ += polarizationZ * fieldAmplitude;
+    const baseAmp = eamp[i] * invDist;
+    const ch = hasCircular ? circularHandedness[i] : 0;
+    if (ch !== 0) {
+      const tAmp = baseAmp * Math.cos(ph);
+      const sAmp = baseAmp * ch * Math.sin(ph);
+      electricX += polarizationX * tAmp + sidePolX * sAmp;
+      electricY += polarizationY * tAmp + sidePolY * sAmp;
+      electricZ += polarizationZ * tAmp + sidePolZ * sAmp;
+    } else {
+      const fieldAmplitude = baseAmp * Math.sin(ph);
+      electricX += polarizationX * fieldAmplitude;
+      electricY += polarizationY * fieldAmplitude;
+      electricZ += polarizationZ * fieldAmplitude;
+    }
   }
   return electricX * electricX + electricY * electricY + electricZ * electricZ;
 }
@@ -1296,7 +1356,7 @@ export function sampleApertureFieldCombined(preparedField, x, y, z, time, out = 
     out.referenceWaveNumber = 1;
     return out;
   }
-  const { count, hasLongitudinal, x: ex, y: ey, z: ez, waveNumber, phaseRate, phase: ephase, amplitude: eamp, tx, ty, tz, sx, sy, sz, longitudinalFraction, sourcePolarizationMag } = packed;
+  const { count, hasLongitudinal, hasCircular, x: ex, y: ey, z: ez, waveNumber, phaseRate, phase: ephase, amplitude: eamp, tx, ty, tz, sx, sy, sz, longitudinalFraction, sourcePolarizationMag, circularHandedness } = packed;
   let electricX = 0;
   let electricY = 0;
   let electricZ = 0;
@@ -1325,14 +1385,17 @@ export function sampleApertureFieldCombined(preparedField, x, y, z, time, out = 
     let polarizationY = ety - polarizationAlongRay * propagationY;
     let polarizationZ = etz - polarizationAlongRay * propagationZ;
     let polarizationLength = Math.sqrt(polarizationX * polarizationX + polarizationY * polarizationY + polarizationZ * polarizationZ);
+    const esx = sx[i];
+    const esy = sy[i];
+    const esz = sz[i];
+    const sideAlongRay = esx * propagationX + esy * propagationY + esz * propagationZ;
+    let sidePolX = esx - sideAlongRay * propagationX;
+    let sidePolY = esy - sideAlongRay * propagationY;
+    let sidePolZ = esz - sideAlongRay * propagationZ;
     if (polarizationLength < 1e-6) {
-      const esx = sx[i];
-      const esy = sy[i];
-      const esz = sz[i];
-      const sideAlongRay = esx * propagationX + esy * propagationY + esz * propagationZ;
-      polarizationX = esx - sideAlongRay * propagationX;
-      polarizationY = esy - sideAlongRay * propagationY;
-      polarizationZ = esz - sideAlongRay * propagationZ;
+      polarizationX = sidePolX;
+      polarizationY = sidePolY;
+      polarizationZ = sidePolZ;
       polarizationLength = Math.sqrt(polarizationX * polarizationX + polarizationY * polarizationY + polarizationZ * polarizationZ);
     }
     if (hasLongitudinal) {
@@ -1343,6 +1406,9 @@ export function sampleApertureFieldCombined(preparedField, x, y, z, time, out = 
         polarizationY = polarizationY * (1 - lf) + propagationY * srcMag * lf;
         polarizationZ = polarizationZ * (1 - lf) + propagationZ * srcMag * lf;
         polarizationLength = Math.sqrt(polarizationX * polarizationX + polarizationY * polarizationY + polarizationZ * polarizationZ);
+        sidePolX *= (1 - lf);
+        sidePolY *= (1 - lf);
+        sidePolZ *= (1 - lf);
       }
     }
     const k = waveNumber[i];
@@ -1350,10 +1416,19 @@ export function sampleApertureFieldCombined(preparedField, x, y, z, time, out = 
     const cosine = Math.cos(ph);
     const sine = Math.sin(ph);
     const baseAmp = eamp[i] * invDist;
-    const fieldAmplitude = baseAmp * sine;
-    electricX += polarizationX * fieldAmplitude;
-    electricY += polarizationY * fieldAmplitude;
-    electricZ += polarizationZ * fieldAmplitude;
+    const ch = hasCircular ? circularHandedness[i] : 0;
+    if (ch !== 0) {
+      const tAmp = baseAmp * cosine;
+      const sAmp = baseAmp * ch * sine;
+      electricX += polarizationX * tAmp + sidePolX * sAmp;
+      electricY += polarizationY * tAmp + sidePolY * sAmp;
+      electricZ += polarizationZ * tAmp + sidePolZ * sAmp;
+    } else {
+      const fieldAmplitude = baseAmp * sine;
+      electricX += polarizationX * fieldAmplitude;
+      electricY += polarizationY * fieldAmplitude;
+      electricZ += polarizationZ * fieldAmplitude;
+    }
     const scalarAmplitude = baseAmp * polarizationLength;
     const amplitudeDerivative = -scalarAmplitude * propagationX * invDist;
     const phaseDerivative = k * propagationX;
@@ -1392,12 +1467,15 @@ export function sampleApertureField(preparedField, x, y, z, time) {
     let polarizationX = emitter.transverse.x - polarizationAlongRay * propagationX;
     let polarizationY = emitter.transverse.y - polarizationAlongRay * propagationY;
     let polarizationZ = emitter.transverse.z - polarizationAlongRay * propagationZ;
+    const sideAlongRay = emitter.side.x * propagationX + emitter.side.y * propagationY + emitter.side.z * propagationZ;
+    let sidePolX = emitter.side.x - sideAlongRay * propagationX;
+    let sidePolY = emitter.side.y - sideAlongRay * propagationY;
+    let sidePolZ = emitter.side.z - sideAlongRay * propagationZ;
     const polarizationLength = Math.hypot(polarizationX, polarizationY, polarizationZ);
     if (polarizationLength < 1e-6) {
-      const sideAlongRay = emitter.side.x * propagationX + emitter.side.y * propagationY + emitter.side.z * propagationZ;
-      polarizationX = emitter.side.x - sideAlongRay * propagationX;
-      polarizationY = emitter.side.y - sideAlongRay * propagationY;
-      polarizationZ = emitter.side.z - sideAlongRay * propagationZ;
+      polarizationX = sidePolX;
+      polarizationY = sidePolY;
+      polarizationZ = sidePolZ;
     }
     const longitudinalFraction = Math.min(1, Math.max(0, Number(emitter.longitudinalFraction) || 0));
     if (longitudinalFraction > 0) {
@@ -1405,16 +1483,33 @@ export function sampleApertureField(preparedField, x, y, z, time) {
       polarizationX = polarizationX * (1 - longitudinalFraction) + propagationX * sourcePolarizationMagnitude * longitudinalFraction;
       polarizationY = polarizationY * (1 - longitudinalFraction) + propagationY * sourcePolarizationMagnitude * longitudinalFraction;
       polarizationZ = polarizationZ * (1 - longitudinalFraction) + propagationZ * sourcePolarizationMagnitude * longitudinalFraction;
+      sidePolX *= (1 - longitudinalFraction);
+      sidePolY *= (1 - longitudinalFraction);
+      sidePolZ *= (1 - longitudinalFraction);
     }
     const phase = emitter.waveNumber * distance + emitter.phase - emitter.phaseRate * time;
-    const fieldAmplitude = emitter.amplitude * Math.sin(phase) / distance;
-    const constructiveAmplitude = Math.abs(fieldAmplitude);
-    electric.x += polarizationX * fieldAmplitude;
-    electric.y += polarizationY * fieldAmplitude;
-    electric.z += polarizationZ * fieldAmplitude;
-    constructiveElectric.x += polarizationX * constructiveAmplitude;
-    constructiveElectric.y += polarizationY * constructiveAmplitude;
-    constructiveElectric.z += polarizationZ * constructiveAmplitude;
+    const circularHandedness = Number(emitter.circularHandedness) || 0;
+    if (circularHandedness !== 0) {
+      const tAmp = emitter.amplitude * Math.cos(phase) / distance;
+      const sAmp = emitter.amplitude * circularHandedness * Math.sin(phase) / distance;
+      const absTAmp = Math.abs(tAmp);
+      const absSAmp = Math.abs(sAmp);
+      electric.x += polarizationX * tAmp + sidePolX * sAmp;
+      electric.y += polarizationY * tAmp + sidePolY * sAmp;
+      electric.z += polarizationZ * tAmp + sidePolZ * sAmp;
+      constructiveElectric.x += polarizationX * absTAmp + sidePolX * absSAmp;
+      constructiveElectric.y += polarizationY * absTAmp + sidePolY * absSAmp;
+      constructiveElectric.z += polarizationZ * absTAmp + sidePolZ * absSAmp;
+    } else {
+      const fieldAmplitude = emitter.amplitude * Math.sin(phase) / distance;
+      const constructiveAmplitude = Math.abs(fieldAmplitude);
+      electric.x += polarizationX * fieldAmplitude;
+      electric.y += polarizationY * fieldAmplitude;
+      electric.z += polarizationZ * fieldAmplitude;
+      constructiveElectric.x += polarizationX * constructiveAmplitude;
+      constructiveElectric.y += polarizationY * constructiveAmplitude;
+      constructiveElectric.z += polarizationZ * constructiveAmplitude;
+    }
   }
   return {
     electric,

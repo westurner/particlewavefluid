@@ -12,7 +12,7 @@ export const QUANTUM_CIRCUIT_MODELS = Object.freeze([
   { value: 'ideal', label: 'Ideal state-vector intensity' },
   { value: 'classical-detector', label: 'Wave detector / Classical intensity' },
   { value: 'rust-fast-circuit', label: 'Signals: RustFastCircuit (Sparse Plücker + QFIM QNG)' },
-  { value: 'mna-ngspice-oracle', label: 'Signals: Apache-2.0 MNA + ngspice-42 Oracle' }
+  //{ value: 'mna-ngspice-oracle', label: 'Signals: MNA + ngspice-42 Oracle' }
 ]);
 export const LONGITUDINAL_FIELD_MODE_OPTIONS = Object.freeze([
   { value: 'transverse', label: 'Transverse / free-space' },
