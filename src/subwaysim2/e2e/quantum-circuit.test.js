@@ -28,6 +28,11 @@ test('quantum circuit simulator builds gates and reports intensity measurements'
   assert.equal(await page.locator('.qc-gate-heading').count(), 3);
   await page.getByRole('button', { name: 'Measure one' }).click();
   assert.match(await page.locator('.qc-last-shot').textContent(), /\|[01]⟩/);
+  const clearShotCounts = page.getByRole('button', { name: 'Clear shot counts' });
+  const clearButtonBackground = await clearShotCounts.evaluate((button) => getComputedStyle(button).backgroundColor);
+  assert.notEqual(clearButtonBackground, 'rgba(0, 0, 0, 0)', 'Clear shot counts should have a dark-mode background');
+  await clearShotCounts.click();
+  assert.equal(await page.locator('.qc-clear-shots').count(), 0);
   await page.getByRole('combobox', { name: 'Gate' }).click();
   await page.getByRole('option', { name: 'X / Pauli-X' }).click();
   await page.getByRole('button', { name: 'Append X' }).click();
@@ -92,5 +97,22 @@ test('quantum circuit simulator builds gates and reports intensity measurements'
   }));
   assert.ok(mobileLayout.documentWidth <= mobileLayout.viewportWidth, 'the circuit page should not overflow the mobile viewport');
   assert.ok(mobileLayout.workbenchWidth > 0);
+
+  await page.setViewportSize({ width: 1365, height: 900 });
+  const circuitModel = page.getByRole('combobox', { name: 'Circuit model' });
+  await circuitModel.selectOption('rust-fast-circuit');
+  assert.equal(await page.getByRole('checkbox', { name: 'Compare circuit models' }).isChecked(), true);
+  await comparisonReference.selectOption('rust-fast-circuit');
+  await comparisonTable.waitFor();
+  assert.match(await page.locator('.qc-model-comparison').textContent(), /RustFastCircuit/);
+  assert.equal(await page.locator('.qc-model-comparison').count(), 1);
+
+  await qubitCount.selectOption('28');
+  assert.equal(await qubitCount.inputValue(), '28');
+  assert.equal(await page.locator('.qc-circuit-error').count(), 0);
+  await page.getByRole('button', { name: 'Append H' }).click();
+  assert.match(await page.locator('.qc-sparse-summary').textContent(), /Sparse support: 2 states/);
+  assert.equal(await page.locator('.qc-intensity-row').count(), 2);
+  assert.equal(await page.getByRole('checkbox', { name: 'Compare circuit models' }).isDisabled(), true);
   assert.deepEqual(pageErrors, [], `quantum circuit simulator reported page errors: ${pageErrors.join('; ')}`);
 });
