@@ -68,12 +68,15 @@ test('quantum circuit simulator builds gates and reports intensity measurements'
   assert.equal(await longitudinalReadout.getAttribute('data-longitudinal-fraction'), '0');
   await page.getByRole('checkbox', { name: 'Compare circuit models' }).check();
   const comparisonReference = page.getByRole('combobox', { name: 'Comparison reference' });
+  const comparisonCandidate = page.getByRole('combobox', { name: 'Compared model' });
   const comparisonTable = page.locator('.qc-comparison-table');
   await comparisonTable.waitFor();
   assert.match(await page.locator('.qc-model-comparison').textContent(), /Ideal state-vector intensity/);
   assert.equal(await comparisonTable.locator('tbody tr').count(), 4);
   await comparisonReference.click();
   await page.getByRole('option', { name: 'Wave detector / Classical intensity' }).click();
+  await comparisonCandidate.click();
+  await page.getByRole('option', { name: 'Ideal state-vector intensity' }).click();
   assert.match(await page.locator('.qc-model-comparison').textContent(), /Wave detector \/ Classical intensity/);
 
   const optimizeDetector = page.getByRole('button', { name: 'Optimize detector parameters' });
@@ -105,9 +108,17 @@ test('quantum circuit simulator builds gates and reports intensity measurements'
   assert.equal(await page.getByRole('checkbox', { name: 'Compare circuit models' }).isChecked(), true);
   await comparisonReference.click();
   await page.getByRole('option', { name: /RustFastCircuit/ }).click();
+  await comparisonCandidate.click();
+  await page.getByRole('option', { name: 'Ideal state-vector intensity' }).click();
   await comparisonTable.waitFor();
   assert.match(await page.locator('.qc-model-comparison').textContent(), /RustFastCircuit/);
   assert.equal(await page.locator('.qc-model-comparison').count(), 1);
+  assert.ok((await comparisonTable.locator('tbody tr td:last-child').allTextContents()).every((delta) => Number.parseFloat(delta) === 0));
+  await comparisonReference.click();
+  await page.getByRole('option', { name: 'Ideal state-vector intensity' }).click();
+  await comparisonCandidate.click();
+  await page.getByRole('option', { name: /RustFastCircuit/ }).click();
+  assert.ok((await comparisonTable.locator('tbody tr td:last-child').allTextContents()).every((delta) => Number.parseFloat(delta) === 0));
 
   await qubitCount.click();
   await page.getByRole('option', { name: '28 qubits' }).click();

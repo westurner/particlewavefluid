@@ -118,6 +118,7 @@ export default function QuantumCircuitSim({ onBack, onCircuitSnapshotChange, ini
   const [simulationModel, setSimulationModel] = useState(initialSimulationModel);
   const [comparisonEnabled, setComparisonEnabled] = useState(false);
   const [comparisonReference, setComparisonReference] = useState('ideal');
+  const [comparisonCandidate, setComparisonCandidate] = useState('classical-detector');
   const [detectorSettings, setDetectorSettings] = useState(() => ({
     ...DEFAULT_CLASSICAL_INTENSITY_SETTINGS,
     ...(initialQubitSnapshot?.metadata.detectorSettings ?? {})
@@ -174,7 +175,6 @@ export default function QuantumCircuitSim({ onBack, onCircuitSnapshotChange, ini
     ...(detectorCircuit ? { 'classical-detector': detectorCircuit } : {}),
     ...(rustCircuit ? { 'rust-fast-circuit': rustCircuit } : {})
   };
-  const comparisonCandidate = comparisonReference === 'ideal' ? 'classical-detector' : 'ideal';
   const comparisonSummary = useMemo(() => {
     const reference = modelOutputs[comparisonReference];
     const candidate = modelOutputs[comparisonCandidate];
@@ -344,7 +344,10 @@ export default function QuantumCircuitSim({ onBack, onCircuitSnapshotChange, ini
       }} />
       <label className="signal-toggle qc-comparison-toggle"><input type="checkbox" checked={comparisonEnabled} disabled={qubitCount > 2 || !idealCircuit || !detectorCircuit} onChange={(event) => setComparisonEnabled(event.target.checked)} /><span>Compare circuit models</span></label>
       {qubitCount > 2 && <p className="qc-model-note">Model comparison requires a dense basis readout and is available for 1–2 qubits only.</p>}
-      {comparisonEnabled && <ParamSelect className="signal-select" label="Comparison reference" value={comparisonReference} options={QUANTUM_CIRCUIT_COMPARISON_MODELS} onChange={setComparisonReference} />}
+      {comparisonEnabled && <>
+        <ParamSelect className="signal-select" label="Comparison reference" value={comparisonReference} options={QUANTUM_CIRCUIT_COMPARISON_MODELS} onChange={setComparisonReference} />
+        <ParamSelect className="signal-select" label="Compared model" value={comparisonCandidate} options={QUANTUM_CIRCUIT_COMPARISON_MODELS} onChange={setComparisonCandidate} />
+      </>}
       <div className="qc-preset-row" aria-label="Circuit examples">
         <button type="button" onClick={() => loadCircuit(BELL_GATES)}>Bell pair</button>
         <button type="button" onClick={() => loadCircuit(INTERFERENCE_GATES, 1)}>Phase interference</button>
