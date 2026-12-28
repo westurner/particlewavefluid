@@ -38,4 +38,19 @@ test('SimpleAttractorSim Solar System presets load orbital parameters and path h
   await page.getByRole('combobox', { name: 'Saved snapshot' }).click();
   await page.getByRole('option', { name: 'Solar System (Newtonian)', exact: true }).click();
   assert.match(await page.getByRole('combobox', { name: 'Attractor orbital dynamics' }).textContent(), /Newtonian N-body/);
+
+  const assertTurnerPreset = async (presetName, modelLabel, swirlLabel) => {
+    await page.getByRole('combobox', { name: 'Saved snapshot' }).click();
+    await page.getByRole('option', { name: presetName, exact: true }).click();
+    assert.match(await page.getByRole('combobox', { name: 'Active model' }).textContent(), new RegExp(modelLabel));
+    assert.match(await page.getByRole('combobox', { name: 'Geometric swirl mode (Gr(2,4) / QFIM / iGPE)' }).textContent(), new RegExp(swirlLabel));
+    assert.equal(await page.getByRole('checkbox', { name: 'Synthetic tangential swirl (legacy)' }).isChecked(), false);
+    assert.equal(await page.getByRole('checkbox', { name: '1.5PN Lense-Thirring frame dragging' }).isChecked(), false);
+    assert.equal(await page.getByRole('slider', { name: 'Spinning strength' }).inputValue(), '0');
+    assert.equal(await page.getByRole('slider', { name: 'Synthetic swirl scale' }).inputValue(), '0');
+    assert.equal(await page.getByRole('slider', { name: 'Kerr spin a* (Lense-Thirring)' }).inputValue(), '0');
+    assert.equal(await page.getByRole('slider', { name: 'Geometric swirl strength' }).first().inputValue(), '1');
+  };
+  await assertTurnerPreset('Solar System (Turner Model 18a)', 'Turner 18a', 'Berry-Gyro');
+  await assertTurnerPreset('Solar System (Turner Model 18b)', 'Turner 18b', 'Plücker Vortex');
 });

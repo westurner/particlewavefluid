@@ -34,6 +34,7 @@ import {
 import {
   advanceAttractorOrbit,
   createSolarSystemAttractorPreset,
+  createSolarSystemTurnerPreset,
   normalizeAttractorSpinAxis,
   SIMPLE_ATTRACTOR_ORBIT_DEFAULTS,
   SIMPLE_ATTRACTOR_ORBIT_MODEL_OPTIONS,
@@ -767,7 +768,9 @@ function createPresetLibrary(variant) {
     'Nine Fixed Attractors': makeBodyPreset(base),
     ...(solarSystemPreset ? {
       'Solar System (GR 1.5PN)': solarSystemPreset,
-      'Solar System (Newtonian)': { ...clone(solarSystemPreset), orbitalDynamicsModel: 'newtonian' }
+      'Solar System (Newtonian)': { ...clone(solarSystemPreset), orbitalDynamicsModel: 'newtonian' },
+      'Solar System (Turner Model 18a)': createSolarSystemTurnerPreset(solarSystemPreset, 'turner-18a'),
+      'Solar System (Turner Model 18b)': createSolarSystemTurnerPreset(solarSystemPreset, 'turner-18b')
     } : {}),
     'blackhole with orbiting body at zero radius': { ...clone(base),
       // "attractorMassExponent": 7,

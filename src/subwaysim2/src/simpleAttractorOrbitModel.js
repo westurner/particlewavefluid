@@ -112,6 +112,39 @@ export function createSolarSystemAttractorPreset(base, orbitalDynamicsModel = 'g
   };
 }
 
+export function createSolarSystemTurnerPreset(solarSystemPreset, model) {
+  const geometricSwirlMode = {
+    'turner-18a': 'berry-gyro',
+    'turner-18b': 'plucker-vortex'
+  }[model];
+  if (!geometricSwirlMode) throw new RangeError(`Unsupported Solar System Turner model: ${model}`);
+
+  return {
+    ...solarSystemPreset,
+    spinningStrength: 0,
+    attractors: solarSystemPreset.attractors.map((attractor) => ({
+      ...attractor,
+      simple: { ...attractor.simple, spinMultiplier: 0 }
+    })),
+    fieldMechanics: {
+      ...solarSystemPreset.fieldMechanics,
+      enabled: true,
+      model,
+      spinPhaseCoupling: 0,
+      geometryCoupling: 0,
+      geometrySpinCoupling: 0,
+      tangentialSwirlEnabled: false,
+      tangentialSwirlScale: 0,
+      lenseThirringEnabled: false,
+      lenseThirringSpinParam: 0,
+      geometricSwirlMode,
+      geometricSwirlScale: 1,
+      turnerAlphaQg: 0,
+      turnerKappaIr: 0
+    }
+  };
+}
+
 export function advanceAttractorOrbit(items, elapsedYears, configuration = {}) {
   const settings = sanitizeSimpleAttractorOrbitSettings(configuration);
   if (settings.orbitalDynamicsModel === 'legacy' || items.length === 0 || elapsedYears === 0) return { substeps: 0 };
