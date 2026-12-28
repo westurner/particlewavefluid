@@ -83,6 +83,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: branch-coverage
-          path: src/subwaysim2/.tmp/coverage/lcov.info
+          path: .tmp/coverage/lcov.info
           if-no-files-found: error
           retention-days: 14
