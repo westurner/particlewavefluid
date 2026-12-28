@@ -1660,6 +1660,7 @@
     }
   },
   "quantumcircuitsim": {
+    "circuitDomain": "qubit",
     "qubitCount": 2,
     "initialState": "00",
     "gates": [
@@ -1676,6 +1677,7 @@
     "simulationModel": "ideal",
     "comparisonEnabled": false,
     "comparisonReference": "ideal",
+    "comparisonCandidate": "classical-detector",
     "detectorSettings": {
       "fieldMode": "transverse",
       "wavelength": 1.5,
@@ -1688,6 +1690,17 @@
       "plasmaFrequencyRatio": 0.8,
       "thermalSpeedRatio": 0.02,
       "screenSamples": 128
+    },
+    "oamSettings": {
+      "operator": "beam-splitter",
+      "angleDegrees": 45,
+      "quditDimension": 7,
+      "amplitudeA": 1,
+      "amplitudeB": 0.7,
+      "phaseA": 0,
+      "phaseB": 90,
+      "modeA": 1,
+      "modeB": -1
     }
   },
   "solitonbuscircuitsim": {

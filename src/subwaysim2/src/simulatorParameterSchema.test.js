@@ -105,7 +105,9 @@ test('parameter registry covers every simulator route and preserves special sche
 
   const gates = registry.$defs.quantumcircuitsim.properties.gates.items;
   assert.ok(gates.properties.control);
-  assert.deepEqual(gates.required, ['type', 'target']);
+  assert.ok(gates.properties.angleDegrees);
+  assert.ok(gates.properties.type.enum.includes('controlled-oam-sum'));
+  assert.deepEqual(gates.required, ['type']);
   assert.equal(gates.additionalProperties, false);
   assert.equal(SIMULATOR_PARAMETER_PROFILES.quantumcircuitsim.meta.qubitCount.maximum, 28);
 

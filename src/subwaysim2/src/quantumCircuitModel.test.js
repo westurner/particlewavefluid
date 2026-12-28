@@ -6,6 +6,7 @@ import {
   normalizeClassicalIntensitySettings,
   optimizeClassicalIntensitySettings,
   QUANTUM_CIRCUIT_COMPARISON_MODELS,
+  QUANTUM_CIRCUIT_GATES,
   QUANTUM_CIRCUIT_MODELS,
   RUST_FAST_CIRCUIT_MAX_QUBITS,
   sampleIntensityMeasurement,
@@ -117,6 +118,15 @@ test('sparse RustFastCircuit rejects over-limit dimensions and support growth ex
     gates: [{ type: 'H', target: 0 }, { type: 'H', target: 1 }],
     maximumSupport: 2
   }), /support exceeded 2/);
+});
+
+test('quantum circuit gate catalog includes the full OAM operator family by register domain', () => {
+  const qubitGates = QUANTUM_CIRCUIT_GATES.filter(({ domain }) => domain === 'qubit');
+  const oamGates = QUANTUM_CIRCUIT_GATES.filter(({ domain }) => domain === 'oam-hybrid');
+  assert.deepEqual(qubitGates.map(({ id }) => id), ['H', 'X', 'Z', 'S', 'CNOT']);
+  assert.equal(oamGates.length, 21);
+  assert.equal(new Set(oamGates.map(({ id }) => id)).size, 21);
+  assert.throws(() => simulateIntensityCircuit({ gates: [{ type: 'beam-splitter', target: 0 }] }), /not a supported qubit gate/);
 });
 
 test('Classical-intensity detector integrates Wave lab field intensity into output ports', () => {

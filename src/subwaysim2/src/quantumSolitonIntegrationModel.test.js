@@ -10,6 +10,7 @@ import {
   simulateCircuitDocument
 } from './quantumSolitonIntegrationModel.js';
 import { OAM_OPERATOR_OPTIONS } from './oamSolitonModel.js';
+import { QUANTUM_CIRCUIT_GATES, simulateIntensityCircuit } from './quantumCircuitModel.js';
 import { DEFAULT_OAM_OPERATOR_SETTINGS, simulateSolitonBusFallback } from './solitonBusCircuitModel.js';
 
 test('integrated catalog exposes every OAM operator and maps legacy quantum gates', () => {
@@ -64,6 +65,26 @@ test('canonical OAM documents execute ordered operators and preserve measurement
   assert.equal(result.instructions.length, 2);
   assert.ok(result.measurements.totalIntensity > 0);
   assert.ok(result.outputState.amplitudes.flat().every(({ re, im }) => Number.isFinite(re) && Number.isFinite(im)));
+});
+
+test('all 21 OAM operators are available and executable as hybrid circuit gates', () => {
+  const hybridGates = QUANTUM_CIRCUIT_GATES.filter(({ domain }) => domain === 'oam-hybrid');
+  assert.deepEqual(hybridGates.map(({ id }) => id), OAM_OPERATOR_OPTIONS.map(({ value }) => value));
+  for (const operator of OAM_OPERATOR_OPTIONS) {
+    const dimension = Math.max(4, operator.minimumQuditDimension);
+    const result = simulateCircuitDocument(createOamCircuitDocument({
+      settings: {
+        ...DEFAULT_OAM_OPERATOR_SETTINGS,
+        operator: operator.value,
+        quditDimension: dimension
+      }
+    }));
+    assert.equal(result.instructions[0].operator, operator.value);
+    assert.equal(result.outcomes.length, 2 * 7);
+    assert.ok(result.outcomes.every(({ intensity, amplitude }) => Number.isFinite(intensity) && Number.isFinite(amplitude.real) && Number.isFinite(amplitude.imaginary)));
+    assert.ok(result.totalIntensity > 0);
+  }
+  assert.throws(() => simulateIntensityCircuit({ gates: [{ type: 'fredkin-cswap', target: 0 }] }), /not a supported qubit gate/);
 });
 
 test('bus readout accepts circuit results as an explicit telemetry-only handoff', () => {

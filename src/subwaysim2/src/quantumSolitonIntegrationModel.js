@@ -98,7 +98,7 @@ export function createQubitCircuitSnapshot({ qubitCount, initialState, gates, ci
   });
 }
 
-export function createOamCircuitDocument({ settings }) {
+export function createOamCircuitDocument({ settings, instructions, legacySimulatorId = 'oamsolitonsim' }) {
   const operator = OAM_OPERATOR_OPTIONS.find(({ value }) => value === settings.operator);
   if (!operator) throw new RangeError(`Unknown OAM operator: ${settings.operator}`);
   const input = createOamInputState({
@@ -116,18 +116,18 @@ export function createOamCircuitDocument({ settings }) {
       { id: 'dual-rail', kind: 'dual-rail-qubit', count: 1, dimension: 2, encoding: 'rail-a/rail-b' },
       { id: 'oam', kind: 'oam-qudit', count: 1, dimension: settings.quditDimension, encoding: 'orbital-mode' }
     ],
-    instructions: [{
+    instructions: instructions ?? [{
       operator: operator.value,
       controls: operator.controls,
       targets: operator.targets,
       parameters: operator.parameter ? { [operator.parameter.name]: settings.angleDegrees, unit: operator.parameter.unit } : {}
     }],
     inputState: { settings, amplitudes: input },
-    metadata: { legacySimulatorId: 'oamsolitonsim', operatorLabel: operator.label, operatorKind: operator.matrixKind }
+    metadata: { legacySimulatorId, operatorLabel: operator.label, operatorKind: operator.matrixKind }
   };
 }
 
-export function createOamCircuitSnapshot({ settings, input, output, measurement, instructions }) {
+export function createOamCircuitSnapshot({ settings, input, output, measurement, instructions, legacySimulatorId = 'oamsolitonsim' }) {
   const operator = OAM_OPERATOR_OPTIONS.find(({ value }) => value === settings.operator);
   if (!operator) throw new RangeError(`Unknown OAM operator: ${settings.operator}`);
   return createCircuitSnapshot({
@@ -149,7 +149,7 @@ export function createOamCircuitSnapshot({ settings, input, output, measurement,
       railProbabilities: measurement.railProbabilities,
       modeProbabilities: measurement.modeProbabilities
     },
-    metadata: { legacySimulatorId: 'oamsolitonsim', operatorLabel: operator.label, operatorKind: operator.matrixKind }
+    metadata: { legacySimulatorId, operatorLabel: operator.label, operatorKind: operator.matrixKind }
   });
 }
 
@@ -221,13 +221,26 @@ export function simulateCircuitDocument(document) {
         quditDimension: oamRegister.dimension
       });
     }
-    return createOamCircuitSnapshot({
+    const measurement = measureOamState(output);
+    const snapshot = createOamCircuitSnapshot({
       settings: { ...initial, operator: document.instructions.at(-1)?.operator ?? 'identity', quditDimension: oamRegister.dimension },
       input,
       output,
-      measurement: measureOamState(output),
-      instructions: document.instructions
+      measurement,
+      instructions: document.instructions,
+      legacySimulatorId: document.metadata?.legacySimulatorId ?? 'oamsolitonsim'
     });
+    const outcomes = output.flatMap((railAmplitudes, modeIndex) => railAmplitudes.map((amplitude, rail) => ({
+      state: `${rail === 0 ? 'A' : 'B'}, ℓ=${OAM_MODES[modeIndex]}`,
+      amplitude: { real: amplitude.re, imaginary: amplitude.im },
+      intensity: amplitude.re ** 2 + amplitude.im ** 2
+    })));
+    return {
+      ...snapshot,
+      amplitudes: outcomes.map(({ amplitude }) => amplitude),
+      outcomes,
+      totalIntensity: measurement.totalIntensity
+    };
   }
 
   throw new RangeError(`Unsupported circuit domain: ${document.domain}`);

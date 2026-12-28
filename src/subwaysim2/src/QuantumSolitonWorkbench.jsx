@@ -17,14 +17,16 @@ export default function QuantumSolitonWorkbench({ initialView, onBack }) {
   const initialViewId = QUANTUM_SOLITON_SIMULATOR_IDS.includes(initialView) ? initialView : 'quantumcircuitsim';
   const [activeView, setActiveView] = useState(initialViewId);
   const [snapshots, setSnapshots] = useState({});
+  const [lastCircuitDomain, setLastCircuitDomain] = useState('qubit');
   const [handoffSnapshot, setHandoffSnapshot] = useState(null);
   const view = WORKBENCH_VIEWS.find(({ id }) => id === activeView) ?? WORKBENCH_VIEWS[0];
   const { Component } = view;
   const publishSnapshot = useCallback((snapshot) => {
     setSnapshots((current) => ({ ...current, [snapshot.domain]: snapshot }));
+    setLastCircuitDomain(snapshot.domain);
   }, []);
   const sendOutputToBus = () => {
-    const sourceDomain = view.domain;
+    const sourceDomain = view.id === 'quantumcircuitsim' ? lastCircuitDomain : view.domain;
     const snapshot = sourceDomain ? snapshots[sourceDomain] : null;
     if (!snapshot) return;
     setHandoffSnapshot(snapshot);
@@ -83,7 +85,9 @@ export default function QuantumSolitonWorkbench({ initialView, onBack }) {
           <Component
             onBack={onBack}
             onCircuitSnapshotChange={publishSnapshot}
-            initialCircuitSnapshot={view.domain ? snapshots[view.domain] : undefined}
+            initialCircuitSnapshot={view.id === 'quantumcircuitsim'
+              ? snapshots[lastCircuitDomain] ?? snapshots.qubit
+              : view.domain ? snapshots[view.domain] : undefined}
             circuitSnapshot={activeView === 'solitonbuscircuitsim' ? handoffSnapshot : undefined}
           />
         </Suspense>

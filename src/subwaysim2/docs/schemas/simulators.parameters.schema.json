@@ -10403,6 +10403,16 @@
       "title": "quantumcircuitsim parameters",
       "type": "object",
       "properties": {
+        "circuitDomain": {
+          "type": "string",
+          "default": "qubit",
+          "enum": [
+            "qubit",
+            "oam-hybrid"
+          ],
+          "title": "Circuit Domain",
+          "description": "The selected circuit domain option."
+        },
         "qubitCount": {
           "type": "integer",
           "default": 2,
@@ -10444,7 +10454,28 @@
                   "X",
                   "Z",
                   "S",
-                  "CNOT"
+                  "CNOT",
+                  "beam-splitter",
+                  "phase-shift",
+                  "hadamard",
+                  "swap",
+                  "pauli-x",
+                  "pauli-y",
+                  "pauli-z",
+                  "rotation-x",
+                  "rotation-y",
+                  "rotation-z",
+                  "phase-s",
+                  "phase-t",
+                  "oam-rotation",
+                  "identity",
+                  "controlled-oam-sum",
+                  "controlled-oam-phase",
+                  "cnot",
+                  "cz",
+                  "toffoli",
+                  "fredkin-cswap",
+                  "all-optical-lif"
                 ],
                 "title": "Gates Type",
                 "description": "The selected gates type option."
@@ -10460,11 +10491,16 @@
                 "default": 0,
                 "title": "Gates Control",
                 "description": "Numeric value for gates control."
+              },
+              "angleDegrees": {
+                "type": "number",
+                "default": 45,
+                "title": "Gates Angle Degrees",
+                "description": "Numeric value for gates angle degrees."
               }
             },
             "required": [
-              "type",
-              "target"
+              "type"
             ],
             "additionalProperties": false,
             "title": "Gates",
@@ -10497,11 +10533,21 @@
           "enum": [
             "ideal",
             "classical-detector",
-            "rust-fast-circuit",
-            "mna-ngspice-oracle"
+            "rust-fast-circuit"
           ],
           "title": "Comparison Reference",
           "description": "The selected comparison reference option."
+        },
+        "comparisonCandidate": {
+          "type": "string",
+          "default": "classical-detector",
+          "enum": [
+            "ideal",
+            "classical-detector",
+            "rust-fast-circuit"
+          ],
+          "title": "Comparison Candidate",
+          "description": "The selected comparison candidate option."
         },
         "detectorSettings": {
           "type": "object",
@@ -10624,16 +10670,156 @@
           "additionalProperties": false,
           "title": "Detector Settings",
           "description": "A group of related detector settings settings."
+        },
+        "oamSettings": {
+          "type": "object",
+          "properties": {
+            "operator": {
+              "type": "string",
+              "default": "beam-splitter",
+              "enum": [
+                "beam-splitter",
+                "phase-shift",
+                "hadamard",
+                "swap",
+                "pauli-x",
+                "pauli-y",
+                "pauli-z",
+                "rotation-x",
+                "rotation-y",
+                "rotation-z",
+                "phase-s",
+                "phase-t",
+                "oam-rotation",
+                "identity",
+                "controlled-oam-sum",
+                "controlled-oam-phase",
+                "cnot",
+                "cz",
+                "toffoli",
+                "fredkin-cswap",
+                "all-optical-lif"
+              ],
+              "title": "Oam Settings Operator",
+              "description": "The selected oam settings operator option."
+            },
+            "angleDegrees": {
+              "type": "number",
+              "default": 45,
+              "minimum": -180,
+              "maximum": 180,
+              "x-step": 1,
+              "title": "Oam Settings Angle Degrees",
+              "description": "Numeric value for oam settings angle degrees."
+            },
+            "quditDimension": {
+              "type": "integer",
+              "default": 7,
+              "enum": [
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "title": "Oam Settings Qudit Dimension",
+              "description": "The selected oam settings qudit dimension option."
+            },
+            "amplitudeA": {
+              "type": "number",
+              "default": 1,
+              "minimum": 0,
+              "maximum": 1,
+              "x-step": 0.05,
+              "title": "Oam Settings Amplitude A",
+              "description": "Numeric value for oam settings amplitude a."
+            },
+            "amplitudeB": {
+              "type": "number",
+              "default": 0.7,
+              "minimum": 0,
+              "maximum": 1,
+              "x-step": 0.05,
+              "title": "Oam Settings Amplitude B",
+              "description": "Numeric value for oam settings amplitude b."
+            },
+            "phaseA": {
+              "type": "number",
+              "default": 0,
+              "minimum": -180,
+              "maximum": 180,
+              "x-step": 5,
+              "title": "Oam Settings Phase A",
+              "description": "Numeric value for oam settings phase a."
+            },
+            "phaseB": {
+              "type": "number",
+              "default": 90,
+              "minimum": -180,
+              "maximum": 180,
+              "x-step": 5,
+              "title": "Oam Settings Phase B",
+              "description": "Numeric value for oam settings phase b."
+            },
+            "modeA": {
+              "type": "integer",
+              "default": 1,
+              "enum": [
+                -3,
+                -2,
+                -1,
+                0,
+                1,
+                2,
+                3
+              ],
+              "title": "Oam Settings Mode A",
+              "description": "The selected oam settings mode a option."
+            },
+            "modeB": {
+              "type": "integer",
+              "default": -1,
+              "enum": [
+                -3,
+                -2,
+                -1,
+                0,
+                1,
+                2,
+                3
+              ],
+              "title": "Oam Settings Mode B",
+              "description": "The selected oam settings mode b option."
+            }
+          },
+          "required": [
+            "operator",
+            "angleDegrees",
+            "quditDimension",
+            "amplitudeA",
+            "amplitudeB",
+            "phaseA",
+            "phaseB",
+            "modeA",
+            "modeB"
+          ],
+          "additionalProperties": false,
+          "title": "Oam Settings",
+          "description": "A group of related oam settings settings."
         }
       },
       "required": [
+        "circuitDomain",
         "qubitCount",
         "initialState",
         "gates",
         "simulationModel",
         "comparisonEnabled",
         "comparisonReference",
-        "detectorSettings"
+        "comparisonCandidate",
+        "detectorSettings",
+        "oamSettings"
       ],
       "additionalProperties": false
     },

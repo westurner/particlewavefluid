@@ -128,5 +128,17 @@ test('quantum circuit simulator builds gates and reports intensity measurements'
   assert.match(await page.locator('.qc-sparse-summary').textContent(), /Sparse support: 2 states/);
   assert.equal(await page.locator('.qc-intensity-row').count(), 2);
   assert.equal(await page.getByRole('checkbox', { name: 'Compare circuit models' }).isDisabled(), true);
+
+  const registerSystem = page.getByRole('combobox', { name: 'Register system' });
+  await registerSystem.click();
+  await page.getByRole('option', { name: 'Dual-rail + OAM qudit' }).click();
+  const gateSelector = page.getByRole('combobox', { name: 'Gate' });
+  await gateSelector.click();
+  assert.equal(await page.getByRole('option').count(), 21);
+  await page.getByRole('option', { name: /Controlled OAM SUM/ }).click();
+  await page.getByRole('button', { name: 'Append controlled-oam-sum' }).click();
+  assert.equal(await page.locator('.qc-hybrid-gate').count(), 2);
+  assert.equal(await page.locator('.qc-intensity-row').count(), 14);
+  assert.equal(await page.locator('.qc-circuit-error').count(), 0);
   assert.deepEqual(pageErrors, [], `quantum circuit simulator reported page errors: ${pageErrors.join('; ')}`);
 });

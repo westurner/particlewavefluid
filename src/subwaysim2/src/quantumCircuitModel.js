@@ -1,12 +1,14 @@
 import { summarizeModelDifference } from './lib/model-comparison.js';
 import { sampleApertureField } from './waveModel.js';
+import { OAM_OPERATOR_OPTIONS } from './oamSolitonModel.js';
 
 export const QUANTUM_CIRCUIT_GATES = Object.freeze([
-  { id: 'H', label: 'Hadamard' },
-  { id: 'X', label: 'Pauli-X' },
-  { id: 'Z', label: 'Pauli-Z' },
-  { id: 'S', label: 'Phase-S' },
-  { id: 'CNOT', label: 'Controlled-X' }
+  { id: 'H', label: 'Hadamard', domain: 'qubit' },
+  { id: 'X', label: 'Pauli-X', domain: 'qubit' },
+  { id: 'Z', label: 'Pauli-Z', domain: 'qubit' },
+  { id: 'S', label: 'Phase-S', domain: 'qubit' },
+  { id: 'CNOT', label: 'Controlled-X', domain: 'qubit' },
+  ...OAM_OPERATOR_OPTIONS.map(({ value, label }) => ({ id: value, label, domain: 'oam-hybrid' }))
 ]);
 export const QUANTUM_CIRCUIT_MODELS = Object.freeze([
   { value: 'ideal', label: 'Ideal state-vector intensity', max_qubits: 2, max_support: 4 },
@@ -111,7 +113,10 @@ function validateCircuit({ qubitCount, initialState, gates }, maximumQubits = 2)
   }
   if (!Array.isArray(gates)) throw new TypeError('Circuit gates must be an array.');
   gates.forEach((gate, index) => {
-    if (!gate || !GATE_IDS.has(gate.type)) throw new TypeError(`Gate ${index + 1} has an unsupported type.`);
+    const gateDefinition = gate && QUANTUM_CIRCUIT_GATES.find(({ id }) => id === gate.type);
+    if (!gateDefinition || gateDefinition.domain !== 'qubit' || !GATE_IDS.has(gate.type)) {
+      throw new TypeError(`Gate ${index + 1} is not a supported qubit gate.`);
+    }
     if (!Number.isInteger(gate.target) || gate.target < 0 || gate.target >= qubitCount) {
       throw new RangeError(`Gate ${index + 1} has an invalid target qubit.`);
     }

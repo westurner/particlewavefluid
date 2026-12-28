@@ -10,7 +10,7 @@ import { FTLE_FLOW_PRESETS } from './ftleModel.js';
 import { QUANTUM_FLUID_PRESETS } from './quantumFluidModel.js';
 import { THERMAL_FLUID_OPTIONS } from './thermalLoopModel.js';
 import { SIGNAL_EVENT_PRESETS } from './phaseSignalModel.js';
-import { DEFAULT_CLASSICAL_INTENSITY_SETTINGS, LONGITUDINAL_FIELD_MODE_OPTIONS, QUANTUM_CIRCUIT_MODELS } from './quantumCircuitModel.js';
+import { DEFAULT_CLASSICAL_INTENSITY_SETTINGS, LONGITUDINAL_FIELD_MODE_OPTIONS, QUANTUM_CIRCUIT_COMPARISON_MODELS, QUANTUM_CIRCUIT_GATES, QUANTUM_CIRCUIT_MODELS } from './quantumCircuitModel.js';
 import { DEFAULT_TWISTOR_PARAMETERS } from './twistorModel.js';
 import { DEFAULT_HALBACH_MOTOR_SETTINGS, HALBACH_ARRANGEMENT_OPTIONS } from './halbachMotorModel.js';
 import { SPACE_TIE_DEFAULTS, SPACE_TIE_OPERATOR_OPTIONS, SPACE_TIE_WIDGETS } from './spaceTieModel.js';
@@ -779,16 +779,25 @@ export const SIMULATOR_PARAMETER_PROFILES = Object.freeze({
     arrayBounds: {}
   }),
   quantumcircuitsim: profile({
+    circuitDomain: 'qubit',
     qubitCount: 2,
     initialState: '00',
     gates: [{ type: 'H', target: 0 }, { type: 'CNOT', control: 0, target: 1 }],
     simulationModel: 'ideal',
     comparisonEnabled: false,
     comparisonReference: 'ideal',
-    detectorSettings: { ...DEFAULT_CLASSICAL_INTENSITY_SETTINGS }
+    comparisonCandidate: 'classical-detector',
+    detectorSettings: { ...DEFAULT_CLASSICAL_INTENSITY_SETTINGS },
+    oamSettings: { ...DEFAULT_OAM_OPERATOR_SETTINGS }
   }, {
     ranges: {
       qubitCount: [1, 28, 1],
+      'oamSettings.amplitudeA': [0, 1, 0.05],
+      'oamSettings.amplitudeB': [0, 1, 0.05],
+      'oamSettings.phaseA': [-180, 180, 5],
+      'oamSettings.phaseB': [-180, 180, 5],
+      'oamSettings.angleDegrees': [-180, 180, 1],
+      'gates[].angleDegrees': [-180, 180, 1],
       'detectorSettings.wavelength': [0.25, 6, 0.05],
       'detectorSettings.railSpacing': [0.4, 4, 0.05],
       'detectorSettings.detectorDistance': [0.5, 10, 0.1],
@@ -801,21 +810,28 @@ export const SIMULATOR_PARAMETER_PROFILES = Object.freeze({
       'detectorSettings.screenSamples': [32, 512, 1]
     },
     enums: {
+      circuitDomain: ['qubit', 'oam-hybrid'],
       simulationModel: QUANTUM_CIRCUIT_MODELS.map(({ value }) => value),
-      comparisonReference: QUANTUM_CIRCUIT_MODELS.map(({ value }) => value),
-      'detectorSettings.fieldMode': LONGITUDINAL_FIELD_MODE_OPTIONS.map(({ value }) => value)
+      comparisonReference: QUANTUM_CIRCUIT_COMPARISON_MODELS.map(({ value }) => value),
+      comparisonCandidate: QUANTUM_CIRCUIT_COMPARISON_MODELS.map(({ value }) => value),
+      'detectorSettings.fieldMode': LONGITUDINAL_FIELD_MODE_OPTIONS.map(({ value }) => value),
+      'oamSettings.operator': OAM_OPERATOR_OPTIONS.map(({ value }) => value),
+      'oamSettings.quditDimension': QUDIT_DIMENSIONS,
+      'oamSettings.modeA': OAM_MODES,
+      'oamSettings.modeB': OAM_MODES
     },
-    integers: ['qubitCount', 'detectorSettings.screenSamples', 'gates[].control', 'gates[].target'],
+    integers: ['qubitCount', 'detectorSettings.screenSamples', 'gates[].control', 'gates[].target', 'gates[].angleDegrees', 'oamSettings.quditDimension', 'oamSettings.modeA', 'oamSettings.modeB'],
     arrayBounds: { gates: [0, 64] },
     arrayItems: {
       gates: {
         type: 'object',
         properties: {
-          type: { type: 'enum', default: 'H', values: ['H', 'X', 'Z', 'S', 'CNOT'] },
+          type: { type: 'enum', default: 'H', values: QUANTUM_CIRCUIT_GATES.map(({ id }) => id) },
           target: { type: 'integer', default: 0 },
-          control: { type: 'integer', default: 0 }
+          control: { type: 'integer', default: 0 },
+          angleDegrees: { type: 'number', default: 45 }
         },
-        required: ['type', 'target'],
+        required: ['type'],
         additionalProperties: false
       }
     }
