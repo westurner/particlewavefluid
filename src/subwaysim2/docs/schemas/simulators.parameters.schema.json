@@ -10420,7 +10420,7 @@
           "maximum": 28,
           "x-step": 1,
           "title": "Qubit Count",
-          "description": "Numeric value for qubit count."
+          "description": "Number of qubits to simulate. Each Circuit Model supports a max number of qubits."
         },
         "initialState": {
           "type": "string",
@@ -10519,7 +10519,7 @@
             "mna-ngspice-oracle"
           ],
           "title": "Simulation Model",
-          "description": "The selected simulation model option."
+          "description": "Quantum circuit simulation model"
         },
         "comparisonEnabled": {
           "type": "boolean",

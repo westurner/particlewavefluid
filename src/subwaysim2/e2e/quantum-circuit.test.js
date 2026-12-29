@@ -19,6 +19,8 @@ test('quantum circuit simulator builds gates and reports intensity measurements'
   assert.match(await page.locator('.qc-intensity-row').nth(3).textContent(), /\|11⟩[\s\S]*50\.0%/);
 
   await page.getByRole('button', { name: 'Phase interference' }).click();
+  assert.equal(await page.locator('.qc-measurement-section').evaluate((section) => section.closest('.qc-panel') !== null), true);
+  assert.equal(await page.locator('.qc-preset-row').evaluate((row) => row.nextElementSibling?.classList.contains('qc-measurement-section')), true);
   assert.equal(await page.locator('.qc-gate-heading').count(), 3);
   assert.match(await page.locator('.qc-intensity-row').first().textContent(), /\|0⟩[\s\S]*50\.0%/);
   assert.match(await page.locator('.qc-intensity-row').nth(1).textContent(), /\|1⟩[\s\S]*50\.0%/);
@@ -28,6 +30,11 @@ test('quantum circuit simulator builds gates and reports intensity measurements'
   assert.equal(await page.locator('.qc-gate-heading').count(), 3);
   await page.getByRole('button', { name: 'Measure one' }).click();
   assert.match(await page.locator('.qc-last-shot').textContent(), /\|[01]⟩/);
+  const firstIntensityRow = page.locator('.qc-intensity-row').first();
+  assert.equal(await firstIntensityRow.locator('small').evaluate((small) => Boolean(small.compareDocumentPosition(small.parentElement.querySelector('.qc-probability')) & Node.DOCUMENT_POSITION_FOLLOWING)), true);
+  const intensitySectionWidth = await page.locator('.qc-intensity-section').evaluate((section) => section.getBoundingClientRect().width);
+  const outputGridWidth = await page.locator('.qc-output-grid').evaluate((grid) => grid.getBoundingClientRect().width);
+  assert.ok(Math.abs(intensitySectionWidth - outputGridWidth) < 1, 'intensity section should span its full parent width');
   const clearShotCounts = page.getByRole('button', { name: 'Clear shot counts' });
   const clearButtonBackground = await clearShotCounts.evaluate((button) => getComputedStyle(button).backgroundColor);
   assert.notEqual(clearButtonBackground, 'rgba(0, 0, 0, 0)', 'Clear shot counts should have a dark-mode background');

@@ -138,9 +138,9 @@ function IntensityReadout({ circuit, shotCounts, modelLabel, showFieldMode = fal
           <div className="qc-intensity-track" role="img" aria-label={`Intensity for state ${state}: ${(probability * 100).toFixed(1)} percent`}>
             <span style={{ width: `${Math.max(0, Math.min(100, probability * 100))}%` }} />
           </div>
+          <small className="qc-shot-count" aria-hidden={totalShots === 0 || undefined}>{totalShots > 0 ? `${shots} / ${totalShots} shots` : ''}</small>
           <strong className="qc-probability">{(probability * 100).toFixed(1)}%</strong>
           <code>{formatAmplitude(amplitude)}</code>
-          {totalShots > 0 && <small>{shots} / {totalShots} shots</small>}
         </div>;
       })}
     </div>
@@ -443,13 +443,6 @@ export default function QuantumCircuitSim({ onBack, onCircuitSnapshotChange, ini
             showFieldMode={circuitDomain === 'qubit' && simulationModel === 'classical-detector'}
           />
           : <section className="qc-circuit-error" role="alert">Circuit simulation failed: {circuitError}</section>}
-        <section className="qc-measurement-section" aria-label="Circuit measurement">
-          <div className="qc-section-heading"><span>MEASUREMENT</span><strong>{lastMeasurement ? `|${lastMeasurement}⟩` : 'NO SHOT'}</strong></div>
-          <p>Each shot samples an outcome according to its normalized intensity.</p>
-          <div className="qc-measurement-actions"><button type="button" disabled={!circuit} onClick={() => measureShots(1)}>Measure one</button><button type="button" disabled={!circuit} onClick={() => measureShots(100)}>Run 100 shots</button></div>
-          {lastMeasurement && <div className="qc-last-shot" role="status">Last result <strong>|{lastMeasurement}⟩</strong></div>}
-          {Object.keys(shotCounts).length > 0 && <button className="qc-clear-shots" type="button" onClick={clearMeasurements}>Clear shot counts</button>}
-        </section>
       </div>
       {comparisonEnabled && comparisonSummary && circuitDomain === 'qubit' && idealCircuit && qubitCount <= 2 && <section className="qc-model-comparison">
         <div className="qc-section-heading"><span>MODEL COMPARISON</span><strong>{comparisonSummary.scorePoints.toFixed(2)}% normalized RMS</strong></div>
@@ -517,6 +510,13 @@ export default function QuantumCircuitSim({ onBack, onCircuitSnapshotChange, ini
         <button type="button" onClick={() => loadCircuit(BELL_GATES)}>Bell pair</button>
         <button type="button" onClick={() => loadCircuit(INTERFERENCE_GATES, 1)}>Phase interference</button>
       </div>}
+      <section className="qc-measurement-section" aria-label="Circuit measurement">
+        <div className="qc-section-heading"><span>MEASUREMENT</span><strong>{lastMeasurement ? `|${lastMeasurement}⟩` : 'NO SHOT'}</strong></div>
+        <p>Each shot samples an outcome according to its normalized intensity.</p>
+        <div className="qc-measurement-actions"><button type="button" disabled={!circuit} onClick={() => measureShots(1)}>Measure one</button><button type="button" disabled={!circuit} onClick={() => measureShots(100)}>Run 100 shots</button></div>
+        {lastMeasurement && <div className="qc-last-shot" role="status">Last result <strong>|{lastMeasurement}⟩</strong></div>}
+        {Object.keys(shotCounts).length > 0 && <button className="qc-clear-shots" type="button" onClick={clearMeasurements}>Clear shot counts</button>}
+      </section>
       <details className="qc-gate-editor" open>
         <summary>Append a gate</summary>
         <ParamSelect className="signal-select" label="Gate" value={gateType} options={availableGates} onChange={selectGateType} />

@@ -1082,14 +1082,15 @@ input[type='range'] { width: 100%; height: 3px; margin: 0; accent-color: rgb(var
 .qc-cnot-connector { position: absolute; z-index: 1; width: 2px; transform: translateX(-50%); background: rgb(var(--color-rgb-72c7c0)); box-shadow: 0 0 5px rgba(var(--color-rgb-72c7c0), 0.5); pointer-events: none; }
 .qc-output-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(190px, 0.8fr); gap: 22px; }
 .qc-intensity-section, .qc-measurement-section { min-width: 0; padding-top: 12px; border-top: 1px solid rgba(var(--color-rgb-92d4cc), 0.2); }
+.qc-output-grid > .qc-intensity-section { grid-column: 1 / -1; width: 100%; }
 .qc-intensity-list { display: grid; gap: 9px; }
-.qc-intensity-row { display: grid; grid-template-columns: 42px minmax(50px, 1fr) 50px minmax(100px, auto); align-items: center; gap: 8px; min-width: 0; }
+.qc-intensity-row { display: grid; grid-template-columns: 42px minmax(50px, 1fr) minmax(100px, auto) 50px minmax(100px, auto); align-items: center; gap: 8px; min-width: 0; }
 .qc-ket { color: rgb(var(--color-rgb-f1d4a0)); font: 11px 'DM Mono', monospace; font-weight: 400; }
 .qc-intensity-track { height: 8px; overflow: hidden; background: rgba(var(--color-rgb-72c7c0), 0.14); }
 .qc-intensity-track span { display: block; height: 100%; background: linear-gradient(90deg, rgb(var(--color-rgb-72c7c0)), rgb(var(--color-rgb-f0a23a))); transition: width 180ms ease-out; }
 .qc-probability { color: rgb(var(--color-rgb-e8f0eb)); font: 10px 'DM Mono', monospace; font-weight: 400; text-align: right; }
 .qc-intensity-row code { overflow: hidden; color: rgb(var(--color-rgb-8da9a0)); font: 8px 'DM Mono', monospace; text-overflow: ellipsis; white-space: nowrap; }
-.qc-intensity-row small { grid-column: 2 / -1; color: rgb(var(--color-rgb-8da9a0)); font: 8px 'DM Mono', monospace; }
+.qc-intensity-row small { grid-column: auto; color: rgb(var(--color-rgb-8da9a0)); font: 8px 'DM Mono', monospace; text-align: right; white-space: nowrap; }
 .qc-sparse-summary { display: block; margin: -3px 0 9px; color: rgb(var(--color-rgb-9bb9b2)); font: 8px 'DM Mono', monospace; line-height: 1.45; }
 .qc-circuit-error { align-self: start; padding: 10px; border: 1px solid rgba(var(--color-rgb-e98567), 0.55); border-radius: 4px; color: rgb(var(--color-rgb-fff0ce)); background: rgba(var(--color-rgb-131618), 0.9); font: 10px 'DM Mono', monospace; }
 .qc-initial-state-input input { box-sizing: border-box; width: 100%; margin-top: 5px; padding: 7px 8px; border: 1px solid rgba(var(--color-rgb-72c7c0), 0.42); border-radius: 4px; color: rgb(var(--color-rgb-e8f0eb)); background: rgba(var(--color-rgb-08181b), 0.82); font: 10px 'DM Mono', monospace; }
@@ -1104,15 +1105,16 @@ input[type='range'] { width: 100%; height: 3px; margin: 0; accent-color: rgb(var
 .qc-comparison-table th:first-child, .qc-comparison-table tbody th { text-align: left; }
 .qc-comparison-table tbody th { color: rgb(var(--color-rgb-f1d4a0)); font-weight: 400; }
 .qc-measurement-actions, .qc-preset-row { display: flex; flex-wrap: wrap; gap: 7px; }
-.qc-workbench .qc-measurement-actions button { flex: 1 1 auto; min-height: 34px; padding: 7px 9px; border: 1px solid rgba(var(--color-rgb-72c7c0), 0.42); color: rgb(var(--color-rgb-e8f0eb)); background: rgba(var(--color-rgb-08181b), 0.72); font: 9px 'DM Mono', monospace; cursor: pointer; }
+.qc-workbench .qc-measurement-actions button, button.qc-clear-shots { flex: 1 1 auto; min-height: 34px; padding: 7px 9px; border: 1px solid rgba(var(--color-rgb-72c7c0), 0.42); color: rgb(var(--color-rgb-e8f0eb)); background: rgba(var(--color-rgb-08181b), 0.72); font: 9px 'DM Mono', monospace; cursor: pointer; }
 .qc-workbench .qc-measurement-actions button:first-child, .signal-panel .qc-append-gate { color: rgb(var(--color-rgb-071b23)); background: rgb(var(--color-rgb-72c7c0)); }
 .qc-workbench .qc-measurement-actions button:hover, .signal-panel .qc-preset-row button:hover { border-color: rgb(var(--color-rgb-f0a23a)); color: rgb(var(--color-rgb-fff0ce)); }
 .signal-panel .qc-preset-row button { flex: 1 1 auto; min-height: 34px; border-color: rgba(var(--color-rgb-72c7c0), 0.42); }
 .qc-last-shot { display: flex; justify-content: space-between; margin-top: 10px; padding: 9px 0; border-bottom: 1px solid rgba(var(--color-rgb-92d4cc), 0.16); color: rgb(var(--color-rgb-8da9a0)); font: 9px 'DM Mono', monospace; }
 .qc-last-shot strong { color: rgb(var(--color-rgb-f1d4a0)); font-size: 13px; font-weight: 400; }
 .signal-panel .qc-clear-shots { width: 100%; min-height: 34px; margin-top: 8px; padding: 7px 9px; border: 1px solid rgba(var(--color-rgb-72c7c0), 0.42); border-radius: 4px; color: rgb(var(--color-rgb-e8f0eb)); background: rgba(var(--color-rgb-08181b), 0.82); font: 9px 'DM Mono', monospace; cursor: pointer; }
-.signal-panel .qc-clear-shots:hover { border-color: rgb(var(--color-rgb-f0a23a)); color: rgb(var(--color-rgb-fff0ce)); background: rgba(var(--color-rgb-101b2c), 0.96); }
-.signal-panel .qc-clear-shots:focus-visible { outline: 2px solid rgb(var(--color-rgb-72c7c0)); outline-offset: 2px; }
+.signal-panel .qc-clear-shots:hover, button.qc-clear-shots:hover { border-color: rgb(var(--color-rgb-f0a23a)); color: rgb(var(--color-rgb-fff0ce)); background: rgba(var(--color-rgb-101b2c), 0.96); }
+.signal-panel .qc-clear-shots:focus-visible, button.qc-clear-shots:focus-visible { outline: 2px solid rgb(var(--color-rgb-72c7c0)); outline-offset: 2px; }
+button.qc-clear-shots { background: rgb(var(--color-rgb-722720)); }
 .qc-preset-row { margin-top: 14px; }
 .signal-panel .qc-preset-row button { min-height: 31px; }
 .qc-gate-editor .signal-select { margin-top: 10px; }
@@ -1653,4 +1655,32 @@ input[type='range'] { width: 100%; height: 3px; margin: 0; accent-color: rgb(var
 
 a, footer a {
   color: rgb(var(--color-rgb-7dd1c5));
+}
+
+
+
+/* Inline | http://localhost:33859/#sim/quantumcircuitsim */
+
+.qc-workbench .qc-measurement-actions button:first-child, .signal-panel .qc-append-gate {
+  /* color: rgb(var(--color-rgb-071b23)); */
+  color: rgb(2,2,2);
+  font-weight: bold;
+}
+
+
+/* Inline | http://localhost:5175/#sim/quantumcircuitsim */
+
+.qc-intensity-row code {
+  /* font: 8px 'DM Mono', monospace; */
+  font: 12px 'DM Mono', monospace;
+}
+
+.qc-intensity-row small {
+  /* font: 8px 'DM Mono', monospace; */
+  font: 12px 'DM Mono', monospace;
+}
+
+.qc-ket {
+  /* font: 11px 'DM Mono', monospace; */
+  font: 16px 'DM Mono', monospace;
 }
