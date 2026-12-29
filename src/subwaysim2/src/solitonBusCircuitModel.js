@@ -72,6 +72,53 @@ export const WORKBENCH_MODES = Object.freeze([
   Object.freeze({ id: 'stratton-chu', label: 'Stratton–Chu / E_rel' })
 ]);
 
+export const SOLITON_BUS_VIEW_SETTINGS_KEY = 'sqgsim-solitonbus-view';
+export const SOLITON_BUS_MIN_ZOOM = 0.5;
+export const SOLITON_BUS_MAX_ZOOM = 3;
+export const DEFAULT_SOLITON_BUS_VIEW_SETTINGS = Object.freeze({
+  zoom: 1,
+  pan: Object.freeze({ x: 0, y: 0 })
+});
+
+export function normalizeSolitonBusViewSettings(value = {}) {
+  const numericZoom = Number(value.zoom);
+  const pan = value.pan && typeof value.pan === 'object' ? value.pan : {};
+  const numericPanX = Number(pan.x);
+  const numericPanY = Number(pan.y);
+  return {
+    zoom: Number.isFinite(numericZoom)
+      ? Math.min(SOLITON_BUS_MAX_ZOOM, Math.max(SOLITON_BUS_MIN_ZOOM, numericZoom))
+      : DEFAULT_SOLITON_BUS_VIEW_SETTINGS.zoom,
+    pan: {
+      x: Number.isFinite(numericPanX) ? numericPanX : DEFAULT_SOLITON_BUS_VIEW_SETTINGS.pan.x,
+      y: Number.isFinite(numericPanY) ? numericPanY : DEFAULT_SOLITON_BUS_VIEW_SETTINGS.pan.y
+    }
+  };
+}
+
+export function readSolitonBusViewSettings(storage) {
+  try {
+    const target = storage ?? (typeof window === 'undefined' ? null : window.localStorage);
+    const saved = JSON.parse(target?.getItem(SOLITON_BUS_VIEW_SETTINGS_KEY) ?? 'null');
+    return saved && typeof saved === 'object' && !Array.isArray(saved)
+      ? normalizeSolitonBusViewSettings(saved)
+      : normalizeSolitonBusViewSettings();
+  } catch {
+    return normalizeSolitonBusViewSettings();
+  }
+}
+
+export function writeSolitonBusViewSettings(storage, settings) {
+  try {
+    const target = storage ?? (typeof window === 'undefined' ? null : window.localStorage);
+    if (!target || typeof target.setItem !== 'function') return false;
+    target.setItem(SOLITON_BUS_VIEW_SETTINGS_KEY, JSON.stringify(normalizeSolitonBusViewSettings(settings)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const DEFAULT_OAM_OPERATOR_SETTINGS = Object.freeze({
   operator: 'beam-splitter',
   angleDegrees: 45,

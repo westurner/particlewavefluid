@@ -5,14 +5,19 @@ import {
   buildStrattonChuLadderPoints,
   DEFAULT_OAM_OPERATOR_SETTINGS,
   DEFAULT_SOLITON_BUS_PARAMS,
+  DEFAULT_SOLITON_BUS_VIEW_SETTINGS,
   evalOamAndNoisyOsidViaWasm,
   findNearestPoint,
   OAM_MODES,
   OAM_OPERATOR_OPTIONS,
   QUDIT_DIMENSIONS,
+  readSolitonBusViewSettings,
+  SOLITON_BUS_MAX_ZOOM,
+  SOLITON_BUS_MIN_ZOOM,
   simulateOamOperatorCircuit,
   simulateSolitonBusViaWasm,
   SOLITON_BUS_PRESETS,
+  writeSolitonBusViewSettings,
   WORKBENCH_MODES
 } from './solitonBusCircuitModel.js';
 import { createSolitonBusReadoutHandoff } from './quantumSolitonIntegrationModel.js';
@@ -91,6 +96,7 @@ function drawOperatorCircuit(ctx, width, height, circuit) {
 
 export default function SolitonBusCircuitSim({ onBack, circuitSnapshot }) {
   const [mode, setMode] = useState('soliton-bus');
+  const [mobileCanvasLayout, setMobileCanvasLayout] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 760);
   const [params, setParams] = useState({ ...DEFAULT_SOLITON_BUS_PARAMS });
   const [operatorSettings, setOperatorSettings] = useState({ ...DEFAULT_OAM_OPERATOR_SETTINGS });
   const [wasmMod, setWasmMod] = useState(null);
@@ -98,18 +104,60 @@ export default function SolitonBusCircuitSim({ onBack, circuitSnapshot }) {
   const [hovered, setHovered] = useState(null);
   const [pinnedId, setPinnedId] = useState('tautochrone');
   const [running, setRunning] = useState(true);
-  const [zoom, setZoom] = useState(1);
+  const [initialViewSettings] = useState(() => readSolitonBusViewSettings());
+  const [zoom, setZoom] = useState(initialViewSettings.zoom ?? DEFAULT_SOLITON_BUS_VIEW_SETTINGS.zoom);
+  const [pan, setPan] = useState(initialViewSettings.pan ?? DEFAULT_SOLITON_BUS_VIEW_SETTINGS.pan);
+  const [viewStorageWarning, setViewStorageWarning] = useState(false);
+  const [isPanning, setIsPanning] = useState(false);
   const [showHud, setShowHud] = useState(true);
   const [hudCompact, setHudCompact] = useState(false);
   const [hudOpacity, setHudOpacity] = useState(0.95);
   const canvasWrapRef = useRef(null);
   const canvasRef = useRef(null);
   const timeRef = useRef(0);
-  const MIN_ZOOM = 0.5;
-  const MAX_ZOOM = 3;
-  const zoomIn = () => setZoom((z) => Math.min(MAX_ZOOM, Math.round(z * 1.25 * 100) / 100));
-  const zoomOut = () => setZoom((z) => Math.max(MIN_ZOOM, Math.round((z / 1.25) * 100) / 100));
-  const resetZoom = () => setZoom(1);
+  const dragRef = useRef(null);
+  const activePointersRef = useRef(new Map());
+  const pinchRef = useRef(null);
+  const suppressClickRef = useRef(false);
+  const zoomIn = () => setZoom((z) => Math.min(SOLITON_BUS_MAX_ZOOM, Math.round(z * 1.25 * 100) / 100));
+  const zoomOut = () => setZoom((z) => Math.max(SOLITON_BUS_MIN_ZOOM, Math.round((z / 1.25) * 100) / 100));
+  const resetZoom = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  };
+  const zoomAt = (requestedZoom, clientX, clientY) => {
+    const rect = canvasWrapRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const nextZoom = Math.min(SOLITON_BUS_MAX_ZOOM, Math.max(SOLITON_BUS_MIN_ZOOM, requestedZoom));
+    if (nextZoom === zoom) return;
+    const scale = nextZoom / zoom;
+    const offsetX = clientX - rect.left - rect.width / 2;
+    const offsetY = clientY - rect.top - rect.height / 2;
+    setPan((current) => ({
+      x: offsetX - scale * (offsetX - current.x),
+      y: offsetY - scale * (offsetY - current.y)
+    }));
+    setZoom(nextZoom);
+  };
+  const handleCanvasWheel = (event) => {
+    if (event.target instanceof Element && event.target.closest('[role="toolbar"]')) return;
+    event.preventDefault();
+    zoomAt(zoom * Math.exp(-event.deltaY * 0.001), event.clientX, event.clientY);
+  };
+
+  useEffect(() => {
+    const updateCanvasLayout = () => setMobileCanvasLayout(window.innerWidth <= 760);
+    window.addEventListener('resize', updateCanvasLayout);
+    return () => window.removeEventListener('resize', updateCanvasLayout);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const timeoutId = window.setTimeout(() => {
+      setViewStorageWarning(!writeSolitonBusViewSettings(undefined, { zoom, pan }));
+    }, 200);
+    return () => window.clearTimeout(timeoutId);
+  }, [pan, zoom]);
 
   useEffect(() => {
     let active = true;
@@ -174,7 +222,7 @@ export default function SolitonBusCircuitSim({ onBack, circuitSnapshot }) {
         for (let y = 0; y < H; y += 36) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
 
         ctx.save();
-        ctx.translate(W / 2, H / 2);
+        ctx.translate(W / 2 + pan.x, H / 2 + pan.y);
         ctx.scale(zoom, zoom);
         ctx.translate(-W / 2, -H / 2);
 
@@ -263,23 +311,165 @@ export default function SolitonBusCircuitSim({ onBack, circuitSnapshot }) {
     };
     rafId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(rafId);
-  }, [mode, points, snapshot, operatorCircuit, pinnedId, hovered, running, zoom]);
+  }, [mode, points, snapshot, operatorCircuit, pinnedId, hovered, running, zoom, pan]);
 
-  const handleMouseMove = (event) => {
+  const updateHoveredPoint = (event) => {
     const rect = canvasWrapRef.current?.getBoundingClientRect();
     if (!rect || mode === 'oam-phase' || mode === 'operator-circuit') { setHovered(null); return; }
     const sx = event.clientX - rect.left;
     const sy = event.clientY - rect.top;
-    const wx = rect.width / 2 + (sx - rect.width / 2) / zoom;
-    const wy = rect.height / 2 + (sy - rect.height / 2) / zoom;
+    const wx = rect.width / 2 + (sx - rect.width / 2 - pan.x) / zoom;
+    const wy = rect.height / 2 + (sy - rect.height / 2 - pan.y) / zoom;
     const hit = findNearestPoint(points, wx, wy, rect.width, rect.height, 30 / zoom);
     setHovered(hit ? {
       ...hit,
-      x: rect.width / 2 + (hit.x - rect.width / 2) * zoom,
-      y: rect.height / 2 + (hit.y - rect.height / 2) * zoom,
+      x: rect.width / 2 + pan.x + (hit.x - rect.width / 2) * zoom,
+      y: rect.height / 2 + pan.y + (hit.y - rect.height / 2) * zoom,
       width: rect.width,
       height: rect.height
     } : null);
+  };
+
+  const handlePointerDown = (event) => {
+    if (event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const activePointers = activePointersRef.current;
+    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY, pointerType: event.pointerType });
+    const activeTouches = [...activePointers.entries()].filter(([, pointer]) => pointer.pointerType === 'touch');
+    if (event.pointerType === 'touch' && activeTouches.length >= 2) {
+      const [[firstId, first], [secondId, second]] = activeTouches.slice(-2);
+      pinchRef.current = {
+        pointerIds: [firstId, secondId],
+        startDistance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
+        startZoom: zoom,
+        startPan: pan,
+        startCenterX: (first.x + second.x) / 2,
+        startCenterY: (first.y + second.y) / 2
+      };
+      dragRef.current = null;
+      suppressClickRef.current = true;
+      setIsPanning(false);
+      setHovered(null);
+      return;
+    }
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startPan: pan,
+      moved: false
+    };
+    suppressClickRef.current = false;
+    setIsPanning(true);
+  };
+  const handlePointerMove = (event) => {
+    const activePointers = activePointersRef.current;
+    if (activePointers.has(event.pointerId)) {
+      activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY, pointerType: event.pointerType });
+    }
+    const pinch = pinchRef.current;
+    if (pinch?.pointerIds.includes(event.pointerId)) {
+      const first = activePointers.get(pinch.pointerIds[0]);
+      const second = activePointers.get(pinch.pointerIds[1]);
+      const rect = canvasWrapRef.current?.getBoundingClientRect();
+      if (!first || !second || !rect) return;
+      const distance = Math.max(1, Math.hypot(second.x - first.x, second.y - first.y));
+      const centerX = (first.x + second.x) / 2;
+      const centerY = (first.y + second.y) / 2;
+      const nextZoom = Math.min(SOLITON_BUS_MAX_ZOOM, Math.max(
+        SOLITON_BUS_MIN_ZOOM,
+        pinch.startZoom * distance / pinch.startDistance
+      ));
+      const scale = nextZoom / pinch.startZoom;
+      const startOffsetX = pinch.startCenterX - rect.left - rect.width / 2;
+      const startOffsetY = pinch.startCenterY - rect.top - rect.height / 2;
+      const currentOffsetX = centerX - rect.left - rect.width / 2;
+      const currentOffsetY = centerY - rect.top - rect.height / 2;
+      setZoom(nextZoom);
+      setPan({
+        x: currentOffsetX - scale * (startOffsetX - pinch.startPan.x),
+        y: currentOffsetY - scale * (startOffsetY - pinch.startPan.y)
+      });
+      suppressClickRef.current = true;
+      return;
+    }
+
+    const drag = dragRef.current;
+    if (drag && drag.pointerId === event.pointerId) {
+      const deltaX = event.clientX - drag.startX;
+      const deltaY = event.clientY - drag.startY;
+      if (!drag.moved && Math.hypot(deltaX, deltaY) > 3) {
+        drag.moved = true;
+        suppressClickRef.current = true;
+        setHovered(null);
+      }
+      if (drag.moved) setPan({ x: drag.startPan.x + deltaX, y: drag.startPan.y + deltaY });
+      return;
+    }
+    if (event.pointerType === 'mouse') updateHoveredPoint(event);
+    else setHovered(null);
+  };
+  const releasePointer = (event) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+  const handlePointerUp = (event) => {
+    const activePointers = activePointersRef.current;
+    activePointers.delete(event.pointerId);
+    const pinch = pinchRef.current;
+    if (pinch?.pointerIds.includes(event.pointerId)) {
+      pinchRef.current = null;
+      suppressClickRef.current = true;
+      const remainingTouch = [...activePointers.entries()].find(([, pointer]) => pointer.pointerType === 'touch');
+      if (remainingTouch) {
+        const [pointerId, pointer] = remainingTouch;
+        dragRef.current = {
+          pointerId,
+          startX: pointer.x,
+          startY: pointer.y,
+          startPan: pan,
+          moved: true
+        };
+        setIsPanning(true);
+      } else {
+        dragRef.current = null;
+        setIsPanning(false);
+      }
+      releasePointer(event);
+      return;
+    }
+    const drag = dragRef.current;
+    if (drag?.pointerId === event.pointerId) {
+      suppressClickRef.current = drag.moved;
+      dragRef.current = null;
+      setIsPanning(false);
+    }
+    releasePointer(event);
+  };
+  const handlePointerCancel = (event) => {
+    activePointersRef.current.delete(event.pointerId);
+    const pinch = pinchRef.current;
+    if (pinch?.pointerIds.includes(event.pointerId)) {
+      pinchRef.current = null;
+      dragRef.current = null;
+      activePointersRef.current.clear();
+      suppressClickRef.current = false;
+      setIsPanning(false);
+      return;
+    }
+    if (dragRef.current?.pointerId === event.pointerId) {
+      dragRef.current = null;
+      suppressClickRef.current = false;
+      setIsPanning(false);
+    }
+  };
+  const handleCanvasClick = () => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    if (hovered) setPinnedId(hovered.node.id);
   };
 
   return (
@@ -311,7 +501,14 @@ export default function SolitonBusCircuitSim({ onBack, circuitSnapshot }) {
         opacity={hudOpacity}
       />
 
-      <section style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '275px 1fr 295px', overflow: 'hidden' }}>
+      <section style={{
+        flex: 1,
+        minHeight: 0,
+        display: 'grid',
+        gridTemplateColumns: mobileCanvasLayout ? 'minmax(0, 1fr)' : '275px minmax(0, 1fr) 295px',
+        gridTemplateRows: mobileCanvasLayout ? 'minmax(100px, 0.8fr) minmax(180px, 1.4fr) minmax(100px, 0.8fr)' : undefined,
+        overflow: 'hidden'
+      }}>
         <aside style={{ background: '#0f172a', borderRight: '1px solid #263552', padding: '0.75rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
           <label style={{ fontSize: '0.72rem', textTransform: 'uppercase', color: '#94a3b8' }}>Preset
             <select onChange={(e) => { const pr = SOLITON_BUS_PRESETS.find((x) => x.id === e.target.value); if (pr) setParams({ ...pr.params }); }} style={{ width: '100%', marginTop: 4, background: '#162238', color: '#e2e8f0', border: '1px solid #263552', borderRadius: 6, padding: '0.35rem' }}>
@@ -400,13 +597,36 @@ export default function SolitonBusCircuitSim({ onBack, circuitSnapshot }) {
           ))}
         </aside>
 
-        <div ref={canvasWrapRef} style={{ position: 'relative', minWidth: 0, minHeight: 0, overflow: 'hidden', background: 'radial-gradient(circle at 50% 45%, #11203d 0%, #070d19 72%)' }}>
-          <canvas ref={canvasRef} onMouseMove={handleMouseMove} onMouseLeave={() => setHovered(null)} onClick={() => { if (hovered) setPinnedId(hovered.node.id); }} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', cursor: 'crosshair' }} />
+        <div ref={canvasWrapRef} onWheel={handleCanvasWheel} style={{ position: 'relative', minWidth: 0, minHeight: 0, overflow: 'hidden', background: 'radial-gradient(circle at 50% 45%, #11203d 0%, #070d19 72%)' }}>
+          <canvas
+            ref={canvasRef}
+            data-pan-x={pan.x}
+            data-pan-y={pan.y}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerCancel}
+            onLostPointerCapture={handlePointerUp}
+            onPointerLeave={(event) => {
+              if (event.pointerType === 'mouse' && !dragRef.current) setHovered(null);
+            }}
+            onClick={handleCanvasClick}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              display: 'block',
+              touchAction: 'none',
+              cursor: isPanning ? 'grabbing' : 'grab'
+            }}
+          />
           <div role="toolbar" aria-label="Canvas zoom controls" style={{ position: 'absolute', top: 10, right: 10, zIndex: 2, display: 'flex', alignItems: 'center', gap: 4, padding: '4px', background: 'rgba(15,23,42,0.88)', border: '1px solid #263552', borderRadius: 8 }}>
-            <button type="button" aria-label="Zoom out" title="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={zoomOut} style={{ width: 28, height: 28, background: '#162238', color: zoom <= MIN_ZOOM ? '#475569' : '#e2e8f0', border: '1px solid #263552', borderRadius: 6, cursor: zoom <= MIN_ZOOM ? 'not-allowed' : 'pointer', fontSize: '1rem', lineHeight: 1 }}>−</button>
+            <button type="button" aria-label="Zoom out" title="Zoom out" disabled={zoom <= SOLITON_BUS_MIN_ZOOM} onClick={zoomOut} style={{ width: 28, height: 28, background: '#162238', color: zoom <= SOLITON_BUS_MIN_ZOOM ? '#475569' : '#e2e8f0', border: '1px solid #263552', borderRadius: 6, cursor: zoom <= SOLITON_BUS_MIN_ZOOM ? 'not-allowed' : 'pointer', fontSize: '1rem', lineHeight: 1 }}>−</button>
             <span aria-live="polite" style={{ minWidth: 42, textAlign: 'center', fontSize: '0.72rem', color: '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>{Math.round(zoom * 100)}%</span>
-            <button type="button" aria-label="Zoom in" title="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={zoomIn} style={{ width: 28, height: 28, background: '#162238', color: zoom >= MAX_ZOOM ? '#475569' : '#e2e8f0', border: '1px solid #263552', borderRadius: 6, cursor: zoom >= MAX_ZOOM ? 'not-allowed' : 'pointer', fontSize: '1rem', lineHeight: 1 }}>+</button>
-            <button type="button" aria-label="Reset zoom" title="Reset zoom" disabled={zoom === 1} onClick={resetZoom} style={{ height: 28, padding: '0 8px', background: '#162238', color: zoom === 1 ? '#475569' : '#38bdf8', border: '1px solid #263552', borderRadius: 6, cursor: zoom === 1 ? 'not-allowed' : 'pointer', fontSize: '0.72rem' }}>Reset</button>
+            <button type="button" aria-label="Zoom in" title="Zoom in" disabled={zoom >= SOLITON_BUS_MAX_ZOOM} onClick={zoomIn} style={{ width: 28, height: 28, background: '#162238', color: zoom >= SOLITON_BUS_MAX_ZOOM ? '#475569' : '#e2e8f0', border: '1px solid #263552', borderRadius: 6, cursor: zoom >= SOLITON_BUS_MAX_ZOOM ? 'not-allowed' : 'pointer', fontSize: '1rem', lineHeight: 1 }}>+</button>
+            <button type="button" aria-label="Reset zoom" title="Reset zoom and pan" disabled={zoom === 1 && pan.x === 0 && pan.y === 0} onClick={resetZoom} style={{ height: 28, padding: '0 8px', background: '#162238', color: zoom === 1 && pan.x === 0 && pan.y === 0 ? '#475569' : '#38bdf8', border: '1px solid #263552', borderRadius: 6, cursor: zoom === 1 && pan.x === 0 && pan.y === 0 ? 'not-allowed' : 'pointer', fontSize: '0.72rem' }}>Reset</button>
+            {viewStorageWarning && <span role="alert" style={{ color: '#fbbf24', fontSize: '0.65rem', padding: '0 4px' }}>View settings not saved</span>}
           </div>
           {hovered && (
             <div role="tooltip" style={{ position: 'absolute', pointerEvents: 'none', left: Math.max(8, Math.min((hovered.width || 600) - 258, hovered.x + 14)), top: Math.max(8, Math.min((hovered.height || 400) - 120, hovered.y - 12)), background: 'rgba(15,23,42,0.96)', border: '1px solid #38bdf8', borderRadius: 8, padding: '0.55rem 0.7rem', fontSize: '0.74rem', maxWidth: 250, boxShadow: '0 10px 30px rgba(0,0,0,0.5)' }}>

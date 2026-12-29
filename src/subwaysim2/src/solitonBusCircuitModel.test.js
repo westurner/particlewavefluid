@@ -5,12 +5,16 @@ import {
   buildStrattonChuLadderPoints,
   DEFAULT_OAM_OPERATOR_SETTINGS,
   DEFAULT_SOLITON_BUS_PARAMS,
+  DEFAULT_SOLITON_BUS_VIEW_SETTINGS,
   evalOamAndNoisyOsidViaWasm,
   findNearestPoint,
   OAM_OPERATOR_OPTIONS,
+  readSolitonBusViewSettings,
   simulateOamOperatorCircuit,
   simulateSolitonBusFallback,
-  simulateSolitonBusViaWasm
+  simulateSolitonBusViaWasm,
+  SOLITON_BUS_VIEW_SETTINGS_KEY,
+  writeSolitonBusViewSettings
 } from './solitonBusCircuitModel.js';
 
 function assertCloseTo(actual, expected, precision) {
@@ -121,5 +125,21 @@ describe('solitonBusCircuitModel', () => {
   it('rejects unknown operators and dimensions below the selected operator minimum', () => {
     assert.throws(() => simulateOamOperatorCircuit({ operator: 'unknown' }), RangeError);
     assert.throws(() => simulateOamOperatorCircuit({ operator: 'toffoli', quditDimension: 3 }), RangeError);
+  });
+
+  it('persists normalized canvas zoom and pan settings through local storage', () => {
+    let stored = null;
+    const storage = {
+      getItem: (key) => key === SOLITON_BUS_VIEW_SETTINGS_KEY ? stored : null,
+      setItem: (key, value) => {
+        if (key === SOLITON_BUS_VIEW_SETTINGS_KEY) stored = value;
+      }
+    };
+    assert.deepEqual(readSolitonBusViewSettings(storage), DEFAULT_SOLITON_BUS_VIEW_SETTINGS);
+    assert.equal(writeSolitonBusViewSettings(storage, { zoom: 99, pan: { x: 125, y: -42 } }), true);
+    assert.deepEqual(readSolitonBusViewSettings(storage), { zoom: 3, pan: { x: 125, y: -42 } });
+    stored = '{invalid';
+    assert.deepEqual(readSolitonBusViewSettings(storage), DEFAULT_SOLITON_BUS_VIEW_SETTINGS);
+    assert.equal(writeSolitonBusViewSettings({ setItem: () => { throw new Error('storage blocked'); } }, {}), false);
   });
 });
