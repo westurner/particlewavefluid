@@ -1048,7 +1048,7 @@ input[type='range'] { width: 100%; height: 3px; margin: 0; accent-color: rgb(var
 .signal-event-list { margin-top: 6px; }
 .quantum-circuit-app { background: radial-gradient(ellipse at 32% 24%, rgba(var(--color-rgb-0e232f), 0.72), var(--color-transparent) 48%), linear-gradient(132deg, rgb(var(--color-rgb-071316)), rgb(var(--color-rgb-101b2c)) 58%, rgb(var(--color-rgb-131618))); }
 .quantum-circuit-app .signal-mark { border-color: rgb(var(--color-rgb-f0a23a)); color: rgb(var(--color-rgb-f0a23a)); }
-.qc-workbench { display: flex; flex-direction: column; gap: 15px; }
+.qc-workbench { display: flex; flex-direction: column; gap: 15px; scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); scrollbar-width: thin; }
 .qc-heading { margin-bottom: 0; }
 .qc-heading h1 { max-width: 720px; line-height: 1.08; }
 .qc-heading p { max-width: 720px; line-height: 1.55; }
@@ -1084,13 +1084,18 @@ input[type='range'] { width: 100%; height: 3px; margin: 0; accent-color: rgb(var
 .qc-intensity-section, .qc-measurement-section { min-width: 0; padding-top: 12px; border-top: 1px solid rgba(var(--color-rgb-92d4cc), 0.2); }
 .qc-output-grid > .qc-intensity-section { grid-column: 1 / -1; width: 100%; }
 .qc-intensity-list { display: grid; gap: 9px; }
-.qc-intensity-row { display: grid; grid-template-columns: 42px minmax(50px, 1fr) minmax(100px, auto) 50px minmax(100px, auto); align-items: center; gap: 8px; min-width: 0; }
+.qc-intensity-row { display: grid; grid-template-columns: 42px minmax(0, 1fr) minmax(0, 1fr) 50px minmax(0, 120px); align-items: center; gap: 8px; min-width: 0; }
+@media (max-width: 900px) {
+  .qc-intensity-row { grid-template-columns: 38px minmax(0, 1fr) minmax(0, 1fr) 46px; gap: 6px; }
+  .qc-intensity-row small.qc-shot-count { grid-column: auto; overflow-wrap: anywhere; text-align: center; white-space: normal; }
+  .qc-intensity-row code { grid-column: 2 / -1; width: auto; }
+}
 .qc-ket { color: rgb(var(--color-rgb-f1d4a0)); font: 11px 'DM Mono', monospace; font-weight: 400; }
 .qc-intensity-track { height: 8px; overflow: hidden; background: rgba(var(--color-rgb-72c7c0), 0.14); }
 .qc-intensity-track span { display: block; height: 100%; background: linear-gradient(90deg, rgb(var(--color-rgb-72c7c0)), rgb(var(--color-rgb-f0a23a))); transition: width 180ms ease-out; }
 .qc-probability { color: rgb(var(--color-rgb-e8f0eb)); font: 10px 'DM Mono', monospace; font-weight: 400; text-align: right; }
 .qc-intensity-row code { overflow: hidden; color: rgb(var(--color-rgb-8da9a0)); font: 8px 'DM Mono', monospace; text-overflow: ellipsis; white-space: nowrap; }
-.qc-intensity-row small { grid-column: auto; color: rgb(var(--color-rgb-8da9a0)); font: 8px 'DM Mono', monospace; text-align: right; white-space: nowrap; }
+.qc-intensity-row small { grid-column: auto; min-width: 0; overflow: hidden; color: rgb(var(--color-rgb-8da9a0)); font: 8px 'DM Mono', monospace; line-height: 1.2; text-align: center; text-overflow: ellipsis; overflow-wrap: anywhere; white-space: normal; }
 .qc-sparse-summary { display: block; margin: -3px 0 9px; color: rgb(var(--color-rgb-9bb9b2)); font: 8px 'DM Mono', monospace; line-height: 1.45; }
 .qc-circuit-error { align-self: start; padding: 10px; border: 1px solid rgba(var(--color-rgb-e98567), 0.55); border-radius: 4px; color: rgb(var(--color-rgb-fff0ce)); background: rgba(var(--color-rgb-131618), 0.9); font: 10px 'DM Mono', monospace; }
 .qc-initial-state-input input { box-sizing: border-box; width: 100%; margin-top: 5px; padding: 7px 8px; border: 1px solid rgba(var(--color-rgb-72c7c0), 0.42); border-radius: 4px; color: rgb(var(--color-rgb-e8f0eb)); background: rgba(var(--color-rgb-08181b), 0.82); font: 10px 'DM Mono', monospace; }
@@ -1264,6 +1269,7 @@ button.qc-clear-shots { background: rgb(var(--color-rgb-722720)); }
 .frc-net-electric strong { color: rgb(var(--color-rgb-ff9a8e)); font-size: 26px; }
 .frc-net-electric.is-positive { border-color: rgba(var(--color-rgb-74d6bd), 0.55); }
 .frc-net-electric.is-positive strong { color: rgb(var(--color-rgb-9bddaa)); }
+aside { scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); scrollbar-width: thin; }
 .frc-panel { top: 90px; right: 28px; bottom: 22px; z-index: 20; width: 350px; overflow-y: auto; padding: 19px; border: 1px solid rgba(var(--color-rgb-92d4cc), 0.24); background: rgba(var(--color-rgb-07191d), 0.77); box-shadow: 0 22px 60px rgba(var(--color-rgb-000000), 0.35); backdrop-filter: blur(16px); scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);  }
 .frc-panel::-webkit-scrollbar { width: 9px; }
 .frc-panel::-webkit-scrollbar-track { background: var(--scrollbar-track); }
@@ -1362,8 +1368,7 @@ button.qc-clear-shots { background: rgb(var(--color-rgb-722720)); }
   .amplitude-title, .ftle-title, .quantum-title, .thermal-title { display: none; }
   .signal-workbench { inset: 72px 12px 12px; padding-right: 0; }
   .qc-output-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .qc-intensity-row { grid-template-columns: 38px minmax(30px, 1fr) 46px; gap: 6px; }
-  .qc-intensity-row code { grid-column: 2 / -1; }
+  .qc-intensity-row { grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr) 42px; gap: 4px; }
   .qc-workbench { gap: 12px; }
   .oam-workbench.is-3d { inset: 72px 0 0; padding: 16px; }
   .oam-workbench.is-3d .oam-heading { top: 60px; left: 16px; max-width: calc(100vw - 32px); }

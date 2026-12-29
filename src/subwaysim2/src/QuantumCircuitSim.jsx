@@ -138,7 +138,7 @@ function IntensityReadout({ circuit, shotCounts, modelLabel, showFieldMode = fal
           <div className="qc-intensity-track" role="img" aria-label={`Intensity for state ${state}: ${(probability * 100).toFixed(1)} percent`}>
             <span style={{ width: `${Math.max(0, Math.min(100, probability * 100))}%` }} />
           </div>
-          <small className="qc-shot-count" aria-hidden={totalShots === 0 || undefined}>{totalShots > 0 ? `${shots} / ${totalShots} shots` : ''}</small>
+          <small className="qc-shot-count" aria-hidden={totalShots === 0 || undefined}>{totalShots > 0 ? `${shots} / ${totalShots} samples` : ''}</small>
           <strong className="qc-probability">{(probability * 100).toFixed(1)}%</strong>
           <code>{formatAmplitude(amplitude)}</code>
         </div>;
