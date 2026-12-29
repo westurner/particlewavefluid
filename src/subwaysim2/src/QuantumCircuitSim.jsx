@@ -480,8 +480,6 @@ export default function QuantumCircuitSim({ onBack, onCircuitSnapshotChange, ini
           setSimulationModel(model);
           clearMeasurements();
         }} />
-        <label className="signal-toggle qc-comparison-toggle"><input type="checkbox" checked={comparisonEnabled} disabled={qubitCount > 2 || !idealCircuit || !detectorCircuit} onChange={(event) => setComparisonEnabled(event.target.checked)} /><span>Compare circuit models</span></label>
-        {qubitCount > 2 && <p className="qc-model-note">Model comparison requires a dense basis readout and is available for 1–2 qubits only.</p>}
       </>}
       {circuitDomain === 'oam-hybrid' && <>
         <ParamSelect className="signal-select" label="OAM qudit dimension" value={oamSettings.quditDimension} options={QUDIT_DIMENSIONS.filter((dimension) => dimension >= (oamOperator?.minimumQuditDimension ?? 2)).map((dimension) => ({ value: dimension, label: `${dimension} OAM levels` }))} onChange={(value) => updateOamSetting('quditDimension', value)} />
@@ -512,10 +510,10 @@ export default function QuantumCircuitSim({ onBack, onCircuitSnapshotChange, ini
       </div>}
       <section className="qc-measurement-section" aria-label="Circuit measurement">
         <div className="qc-section-heading"><span>MEASUREMENT</span><strong>{lastMeasurement ? `|${lastMeasurement}⟩` : 'NO SHOT'}</strong></div>
-        <p>Each shot samples an outcome according to its normalized intensity.</p>
-        <div className="qc-measurement-actions"><button type="button" disabled={!circuit} onClick={() => measureShots(1)}>Measure one</button><button type="button" disabled={!circuit} onClick={() => measureShots(100)}>Run 100 shots</button></div>
+        <p>Sample the circuit outcome using the quantum circuit simulator</p>
+        <div className="qc-measurement-actions"><button type="button" disabled={!circuit} onClick={() => measureShots(1)}>Measure 1 time</button><button type="button" disabled={!circuit} onClick={() => measureShots(100)}>Measure 100 times</button></div>
         {lastMeasurement && <div className="qc-last-shot" role="status">Last result <strong>|{lastMeasurement}⟩</strong></div>}
-        {Object.keys(shotCounts).length > 0 && <button className="qc-clear-shots" type="button" onClick={clearMeasurements}>Clear shot counts</button>}
+        {Object.keys(shotCounts).length > 0 && <button className="qc-clear-shots" type="button" onClick={clearMeasurements}>Clear measurements</button>}
       </section>
       <details className="qc-gate-editor" open>
         <summary>Append a gate</summary>
@@ -529,6 +527,17 @@ export default function QuantumCircuitSim({ onBack, onCircuitSnapshotChange, ini
         {circuitDomain === 'oam-hybrid' && <span className="qc-model-note">{oamOperator?.controls.length ? `Controls: ${oamOperator.controls.join('; ')}` : 'No control register'} · Targets: {(oamOperator?.targets ?? []).join('; ')}</span>}
         {gateError && <p className="qc-optimization-error" role="alert">{gateError}</p>}
         <button className="qc-append-gate" type="button" onClick={appendGate}>Append {gateType}</button>
+      </details>
+      <details className="qc-gate-key">
+        <summary>Gate actions</summary>
+        {availableGates.map(({ value, label }) => <div className="qc-gate-description" key={value}><strong>{value}</strong><span>{label}</span></div>)}
+        <button className="qc-reset-circuit" type="button" onClick={() => { setGates([]); clearMeasurements(); }}>Clear circuit</button>
+      </details>
+
+      <details className="qc-TODO-TODO">
+        <summary>Circuit simulator</summary>
+                <label className="signal-toggle qc-comparison-toggle"><input type="checkbox" checked={comparisonEnabled} disabled={qubitCount > 2 || !idealCircuit || !detectorCircuit} onChange={(event) => setComparisonEnabled(event.target.checked)} /><span>Compare circuit models</span></label>
+        {qubitCount > 2 && <p className="qc-model-note">Model comparison requires a dense basis readout and is available for 1–2 qubits only.</p>}
       </details>
       {circuitDomain === 'qubit' && (simulationModel === 'classical-detector' || comparisonEnabled) && <details className="qc-detector-settings" open>
         <summary>Wave detector parameters</summary>
@@ -561,11 +570,6 @@ export default function QuantumCircuitSim({ onBack, onCircuitSnapshotChange, ini
           <button className="qc-apply-optimization" type="button" disabled={optimizationIsStale} onClick={applyOptimizedSettings}>Apply best settings</button>
         </div>}
       </details>}
-      <details className="qc-gate-key">
-        <summary>Gate actions</summary>
-        {availableGates.map(({ value, label }) => <div className="qc-gate-description" key={value}><strong>{value}</strong><span>{label}</span></div>)}
-        <button className="qc-reset-circuit" type="button" onClick={() => { setGates([]); clearMeasurements(); }}>Clear circuit</button>
-      </details>
     </aside>
   </SimulatorBase>;
 }

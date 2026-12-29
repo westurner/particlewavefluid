@@ -28,17 +28,23 @@ test('quantum circuit simulator builds gates and reports intensity measurements'
   assert.equal(await page.locator('.qc-gate-heading').count(), 4);
   await page.getByRole('button', { name: 'Remove gate 4' }).click();
   assert.equal(await page.locator('.qc-gate-heading').count(), 3);
-  await page.getByRole('button', { name: 'Measure one' }).click();
+  await page.getByRole('button', { name: 'Measure 1 time' }).click();
   assert.match(await page.locator('.qc-last-shot').textContent(), /\|[01]⟩/);
+  assert.match(await page.locator('.qc-shot-count').first().textContent(), /samples$/);
+  await page.getByRole('button', { name: 'Measure 100 times' }).click();
+  const intensityWidths = await page.locator('.qc-intensity-track').evaluateAll((tracks) => tracks.map((track) => track.getBoundingClientRect().width));
+  const sampleColumnWidths = await page.locator('.qc-shot-count').evaluateAll((counts) => counts.map((count) => count.getBoundingClientRect().width));
+  assert.ok(intensityWidths.every((width) => Math.abs(width - intensityWidths[0]) < 1), `bar widths differ: ${intensityWidths.join(', ')}`);
+  assert.ok(sampleColumnWidths.every((width) => Math.abs(width - sampleColumnWidths[0]) < 1), `sample column widths differ: ${sampleColumnWidths.join(', ')}`);
   const firstIntensityRow = page.locator('.qc-intensity-row').first();
   assert.equal(await firstIntensityRow.locator('small').evaluate((small) => Boolean(small.compareDocumentPosition(small.parentElement.querySelector('.qc-probability')) & Node.DOCUMENT_POSITION_FOLLOWING)), true);
   const intensitySectionWidth = await page.locator('.qc-intensity-section').evaluate((section) => section.getBoundingClientRect().width);
   const outputGridWidth = await page.locator('.qc-output-grid').evaluate((grid) => grid.getBoundingClientRect().width);
   assert.ok(Math.abs(intensitySectionWidth - outputGridWidth) < 1, 'intensity section should span its full parent width');
-  const clearShotCounts = page.getByRole('button', { name: 'Clear shot counts' });
-  const clearButtonBackground = await clearShotCounts.evaluate((button) => getComputedStyle(button).backgroundColor);
-  assert.notEqual(clearButtonBackground, 'rgba(0, 0, 0, 0)', 'Clear shot counts should have a dark-mode background');
-  await clearShotCounts.click();
+  const clearMeasurements = page.getByRole('button', { name: 'Clear measurements' });
+  const clearButtonBackground = await clearMeasurements.evaluate((button) => getComputedStyle(button).backgroundColor);
+  assert.notEqual(clearButtonBackground, 'rgba(0, 0, 0, 0)', 'Clear measurements should have a dark-mode background');
+  await clearMeasurements.click();
   assert.equal(await page.locator('.qc-clear-shots').count(), 0);
   await page.getByRole('combobox', { name: 'Gate' }).click();
   await page.getByRole('option', { name: 'X / Pauli-X' }).click();
@@ -100,6 +106,11 @@ test('quantum circuit simulator builds gates and reports intensity measurements'
   assert.equal(await page.locator('.qc-optimization-stale').count(), 0);
 
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Measure 100 times' }).click();
+  const narrowBarWidths = await page.locator('.qc-intensity-track').evaluateAll((tracks) => tracks.map((track) => track.getBoundingClientRect().width));
+  const narrowSampleColumnWidths = await page.locator('.qc-shot-count').evaluateAll((counts) => counts.map((count) => count.getBoundingClientRect().width));
+  assert.ok(narrowBarWidths.every((width) => Math.abs(width - narrowBarWidths[0]) < 1), `narrow bar widths differ: ${narrowBarWidths.join(', ')}`);
+  assert.ok(narrowSampleColumnWidths.every((width) => Math.abs(width - narrowSampleColumnWidths[0]) < 1), `narrow sample column widths differ: ${narrowSampleColumnWidths.join(', ')}`);
   const mobileLayout = await page.evaluate(() => ({
     viewportWidth: window.innerWidth,
     documentWidth: document.documentElement.scrollWidth,
